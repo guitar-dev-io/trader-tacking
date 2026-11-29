@@ -7,8 +7,12 @@ import { main } from '../chart/chart';
 import { connStatus, switchSymbol } from './app-data';
 import { mount, flushSync } from 'svelte';
 import Positions from '../ui/tabs/Positions.svelte';
-import { posView } from '../ui/tabs/positions-view';
+import { posView, eaSpecs } from '../ui/tabs/positions-view';
+import type { EaSpec } from '../ui/tabs/positions-view';
+import { ui } from '../ui/registry';
 import type { PositionsSnapshot } from '../main/ipc';
+import * as M from '../core/money';
+import type { MoneyPosition } from '../core/money';
 
 // "My orders" (MT5, READ-ONLY): the EA reports the user's own open positions, pending orders and deal history.
 // Shown in the ราคา tab and as lines/markers on the chart. Nothing here can place, change or close an order.
@@ -18,7 +22,40 @@ const POSITIONS = (() => {
   const opt: { onChart: boolean; hist: boolean; days: number } = { onChart: store.get('posOnChart', true), hist: store.get('posHist', false), days: store.get('posDays', 7) };
   const base = (s: any) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
   const same = (a: string, b: string) => a && b && (a === b || a.toUpperCase() === b.toUpperCase() || base(a) === base(b));
-  const money = (v: number, cur?: string) => (v >= 0 ? '+' : '') + Number(v).toFixed(2) + (cur ? ' ' + cur : '');
+  const cur = () => (data && data.acct && data.acct.currency) || 'USD';
+  const money = (v: number | null | undefined, o: M.FmtOpts = {}) => M.fmtMoney(v, cur(), o);
+  // account money for a 1.0 price move per 1.0 lot needs quote→USD for cross pairs (EURJPY …) when the EA doesn't say
+  const rate = (p: MoneyPosition): number | null => {
+    const q = M.quoteCurrency(p.s); if (!q || q === 'USD') return q ? 1 : null;
+    const base = String(p.s).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3), Q: Record<string, any> = S.quotes || {};
+    const find = (k: string) => Object.keys(Q).find((x) => x.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 6) === k);
+    if (base === 'USD') { const px = p.price || p.open; return px ? 1 / px : null; }
+    const d = find(q + 'USD'), i = find('USD' + q);
+    return d && Q[d].bid ? Q[d].bid : i && Q[i].bid ? 1 / Q[i].bid : null;
+  };
+  const vpu = (p: MoneyPosition) => M.valuePerUnit(p, rate(p));
+  const pctOfBal = (v: number | null) => { const b = data && data.acct && data.acct.balance; return v != null && b ? ` (${M.fmtPct((v / b) * 100)})` : ''; };
+  const pxFmt = (p: { dg?: number }, x: number) => (p.dg != null ? x.toFixed(p.dg) : String(x));
+  let todayRealized: number | null = null, todayAt = 0;
+  /** money view for the panel (Positions.svelte) and the header pill */
+  function moneyView() {
+    if (!data) return null;
+    const c = cur(), pos = data.positions || [];
+    const t = M.accountTotals(data.acct, pos, rate);
+    const bal = t.balance, pct = (x: number | null) => (x != null && bal ? (x / bal) * 100 : null);
+    const rows = pos.map((p) => { const v = vpu(p), sl = M.riskAtSL(p, v), tp = M.rewardAtTP(p, v); return { ticket: p.ticket, fl: M.floating(p), sl, tp, slPct: pct(sl), tpPct: pct(tp), noSL: !(p.sl > 0), pts: M.points(p.price, p.open, p.dg), ea: !!(p.tv && p.tsz) }; });
+    const bySym: Record<string, MoneyPosition[]> = {};
+    for (const p of pos) (bySym[p.s] = bySym[p.s] || []).push(p);
+    const groups = Object.entries(bySym).filter(([, l]) => l.length > 1).map(([sym, l]) => ({ sym, ...M.aggregate(l) }));
+    const today = todayRealized == null ? null : todayRealized + t.floating;
+    return { cur: c, cent: M.isCentCurrency(c), t, rows, groups, today, todayRealized };
+  }
+  async function loadToday() {
+    if (!data || Date.now() - todayAt < 60000) return;
+    todayAt = Date.now();
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    try { const ds = await vcg.mt5Deals(d0.getTime() / 1000, 0); todayRealized = M.realized(ds as any, d0.getTime() / 1000); render(); } catch (_: any) { /* old EA or offline: no today figure */ }
+  }
   const ORD: Record<string, any> = { buy_limit: 'Buy Limit', sell_limit: 'Sell Limit', buy_stop: 'Buy Stop', sell_stop: 'Sell Stop', buy_stop_limit: 'Buy Stop Limit', sell_stop_limit: 'Sell Stop Limit' };
 
   function panel() {
@@ -45,7 +82,8 @@ const POSITIONS = (() => {
     el.classList.toggle('hidden', !show);
     if (!show) return;
     if (!mounted) { mounted = true; el.replaceChildren(); mount(Positions, { target: el, props: { onRow: (sym: string) => { if (!same(sym, S.symbol)) switchSymbol(sym); }, onOpt: setOpt } }); }
-    posView.set({ data, deals, opt: { ...opt }, mt5: (connStatus || {}).mt5 || {}, same: (x: string) => !!same(x, S.symbol) }); flushSync();
+    posView.set({ data, deals, opt: { ...opt }, mt5: (connStatus || {}).mt5 || {}, same: (x: string) => !!same(x, S.symbol), m: moneyView() }); flushSync();
+    pill();
   }
 
   // ------------------------------------------------------------ chart
@@ -66,15 +104,24 @@ const POSITIONS = (() => {
       if (!(price > 0)) return;
       lines.push({ s: main, l: main.createPriceLine({ price, color, lineWidth: w, lineStyle: style, axisLabelVisible: true, title }) });
     };
-    for (const p of (data && data.positions) || []) {
-      if (!same(p.s, S.symbol)) continue;
-      const c = p.side === 'buy' ? '#2962ff' : '#e91e63';
-      add(p.open, c, `${p.side === 'buy' ? 'BUY' : 'SELL'} ${p.vol} ${money(p.profit + p.swap)}`, LS.Solid, 2);
-      add(p.sl, '#ef5350', 'SL', LS.Dashed); add(p.tp, '#26a69a', 'TP', LS.Dashed);
+    // labels carry the money: entry = lot · floating P/L (incl. swap) · points; SL/TP = price · money there (% of balance)
+    const mine = ((data && data.positions) || []).filter((p) => same(p.s, S.symbol));
+    for (const p of mine) {
+      const c = p.side === 'buy' ? '#2962ff' : '#e91e63', v = vpu(p), pts = M.points(p.price, p.open, p.dg);
+      add(p.open, c, `${p.side === 'buy' ? 'BUY' : 'SELL'} ${p.vol} · ${money(M.floating(p))}${pts != null ? ` · ${pts.toLocaleString('en-US')} pts` : ''}`, LS.Solid, 2);
+      if (p.sl > 0) { const r = M.riskAtSL(p, v); add(p.sl, '#ef5350', `SL ${pxFmt(p, p.sl)}${r != null ? ` · ${money(r)}${pctOfBal(r)}` : ''}`, LS.Dashed); }
+      if (p.tp > 0) { const r = M.rewardAtTP(p, v); add(p.tp, '#26a69a', `TP ${pxFmt(p, p.tp)}${r != null ? ` · ${money(r)}${pctOfBal(r)}` : ''}`, LS.Dashed); }
+    }
+    if (mine.length > 1) {
+      const g = M.aggregate(mine);
+      if (g.be != null) add(g.be, '#f5a623', `รวม ${g.n} ไม้ · ${g.netLots} lot ${g.side === 'buy' ? 'BUY' : 'SELL'} · จุดคุ้มทุน · ${money(g.floating)}`, LS.LargeDashed, 1);
     }
     for (const o of (data && data.orders) || []) {
       if (!same(o.s, S.symbol)) continue;
-      add(o.price, '#9e9e9e', ORD[o.type] || o.type, LS.Dotted, 1); add(o.sl, '#ef535088', 'SL', LS.Dotted); add(o.tp, '#26a69a88', 'TP', LS.Dotted);
+      const side: 'buy' | 'sell' = /^sell/.test(o.type) ? 'sell' : 'buy', op: MoneyPosition = { ...o, side, open: o.price, price: o.price, profit: 0 }, v = vpu(op);
+      add(o.price, '#9e9e9e', `${ORD[o.type] || o.type} ${o.vol}`, LS.Dotted, 1);
+      if (o.sl > 0) { const r = M.riskAtSL(op, v); add(o.sl, '#ef535088', `SL${r != null ? ` · ${money(r)}${pctOfBal(r)}` : ''}`, LS.Dotted); }
+      if (o.tp > 0) { const r = M.rewardAtTP(op, v); add(o.tp, '#26a69a88', `TP${r != null ? ` · ${money(r)}${pctOfBal(r)}` : ''}`, LS.Dotted); }
     }
     if (opt.hist && deals && LightweightCharts.createSeriesMarkers) {
       const mk = deals.filter((x: { s: any; }) => same(x.s, S.symbol)).map((x: { time: number; side: string; entry: string; vol: any; profit: any; commission: any; swap: any; }) => ({
@@ -93,15 +140,50 @@ const POSITIONS = (() => {
     catch (e: any) { deals = []; toast('อ่านประวัติจาก MT5 ไม่ได้: ' + e.message, 'warn', 6000); }
     lastKey = ''; render(); drawChart();
   }
-  function update(p: PositionsSnapshot | null) { data = p; render(); drawChart(); }
+  function update(p: PositionsSnapshot | null) { data = p; if (!p) { todayRealized = null; todayAt = 0; } specs(); render(); drawChart(); loadToday(); }
+  // broker tick value/size per symbol (EA ≥ 1.04) → the planner ("คำนวณ" tab) uses it instead of the typical contract size
+  let specKey = '';
+  function specs() {
+    const c = cur(), list: EaSpec[] = [];
+    for (const x of [...((data && data.positions) || []), ...((data && data.orders) || [])]) {
+      if (x.tv && x.tsz && x.tv > 0 && x.tsz > 0 && !list.some((y) => y.s === x.s)) list.push({ s: x.s, tv: x.tv, tsz: x.tsz, cs: x.cs, dg: x.dg, cur: c });
+    }
+    const ac = (data && data.acct && data.acct.currency) || null, k = JSON.stringify([ac, list]);
+    if (k === specKey) return;
+    specKey = k; eaSpecs.set(list, ac);
+    if (ui.planner) ui.planner.render();
+  }
+
+  // ------------------------------------------------------------ header pill: floating P/L while positions are open (click → panel)
+  let pillEl: HTMLButtonElement | null = null;
+  function pill() {
+    const host = $('titlebar'); if (!host) return;
+    if (!pillEl) {
+      pillEl = document.createElement('button'); pillEl.id = 'pnl-pill'; pillEl.className = 'hidden'; pillEl.type = 'button';
+      pillEl.onclick = () => { const b = document.querySelector('#tabs [data-tab="market"]') as HTMLElement | null; if (b) b.click(); setTimeout(() => { const e = $('positions-panel'); if (e) e.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60); };
+      host.insertBefore(pillEl, $('net') || null);
+    }
+    const n = (data && data.positions && data.positions.length) || 0;
+    const show = S.source === 'mt5' && !!(connStatus && connStatus.mt5 && connStatus.mt5.connected) && n > 0;
+    pillEl.classList.toggle('hidden', !show);
+    if (!show) return;
+    const fl = data!.positions.reduce((a, p) => a + M.floating(p), 0), c = cur();
+    const txt = `${n} ไม้ · ${M.fmtMoney(fl, c)}`;
+    if (pillEl.dataset.t !== txt) {
+      pillEl.dataset.t = txt;
+      pillEl.className = 'pnl-' + (M.signCls(fl) || 'flat');
+      pillEl.textContent = txt;
+      pillEl.title = `กำไร/ขาดทุนลอยตัวของออเดอร์ที่เปิดอยู่ (รวม swap)${M.isCentCurrency(c) ? ' · ' + M.usdEquivalent(fl, c) : ''} — กดเพื่อดูรายละเอียด · อ่านอย่างเดียว`;
+    }
+  }
 
   vcg.onPositions(update);
   setInterval(() => {
     const want = S.source === 'mt5';
-    if (want !== subscribed) { subscribed = want; vcg.mt5Positions(want).then((p) => { if (want && p) update(p); }).catch(() => {}); if (!want) { data = null; deals = null; } }
+    if (want !== subscribed) { subscribed = want; vcg.mt5Positions(want).then((p) => { if (want && p) update(p); }).catch(() => {}); if (!want) { data = null; deals = null; specs(); } }
     if (want && opt.hist && !deals) { deals = []; loadDeals(); }
     if (dealsSym && dealsSym !== S.symbol) { dealsSym = S.symbol; lastKey = ''; }
-    render(); drawChart();          // also re-adds the lines after the chart series is rebuilt (timeframe / chart type)
+    loadToday(); render(); drawChart();          // also re-adds the lines after the chart series is rebuilt (timeframe / chart type)
   }, 1000);
 
   return { data: () => data, deals: () => deals, refresh: () => { lastKey = ''; render(); drawChart(); } };

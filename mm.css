@@ -55,3 +55,4 @@
 /* calculator: account type */
 #planner .pl-acct-hint { font-size: 11px; color: var(--muted); margin-top: 3px; }
 #planner .pl-cent { color: var(--accent); }
+#planner .pl-ea { display: flex; align-items: center; gap: 4px; } #planner .pl-ea .ic { color: var(--up); }

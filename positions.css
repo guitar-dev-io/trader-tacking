@@ -25,3 +25,30 @@
 #positions-panel .pos-sum { color: var(--muted); margin-bottom: 4px; }
 #positions-panel .pos-ro { display: inline-flex; align-items: center; }
 #positions-panel .pos-ro .ic { margin-right: 3px; }
+/* money (src/core/money.ts): currency on every amount, risk/reward totals, no-SL badge, subtotals */
+#positions-panel .pos-acct span small, #positions-panel .pos-risk span small { color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+#positions-panel .pos-acct .pos-cur { margin-left: auto; }
+#positions-panel .pos-risk { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 2px 0 8px; padding: 6px 8px; border-radius: 8px; background: var(--surface-2, rgba(127,127,127,.06)); color: var(--muted); }
+#positions-panel .pos-risk span { display: flex; flex-direction: column; min-width: 0; }
+#positions-panel .pos-risk b { color: var(--text); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+#positions-panel .pos-risk b.up, #positions-panel .pos-acct b.up { color: var(--up); }
+#positions-panel .pos-risk b.down, #positions-panel .pos-acct b.down { color: var(--down); }
+#positions-panel .pos-nosl { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 6px; font-size: 10px; line-height: 15px; color: var(--warn-fg, var(--warn)); background: var(--warn-bg, rgba(245,166,35,.14)); border: 1px solid var(--warn); vertical-align: 1px; }
+#positions-panel .pos-t td small { font-size: 10.5px; }
+#positions-panel .pos-t tr.pos-sub td { color: var(--muted); font-size: 11px; border-top-style: dashed; cursor: default; }
+#positions-panel .pos-t tr.pos-sub td:last-child { font-weight: 600; }
+/* header pill: floating P/L while positions are open */
+#pnl-pill { -webkit-app-region: no-drag; margin: 0 6px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface, transparent); color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; white-space: nowrap; }
+#pnl-pill.hidden { display: none; }
+#pnl-pill.pnl-up { color: var(--up); border-color: color-mix(in srgb, var(--up) 45%, transparent); }
+#pnl-pill.pnl-down { color: var(--down); border-color: color-mix(in srgb, var(--down) 45%, transparent); }
+#pnl-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+body.mobile #pnl-pill { font-size: 11px; padding: 1px 8px; }
+/* per-position SL/TP money, no-MT5-data state */
+#positions-panel .pos-sltp span { display: inline; } #positions-panel .pos-sltp span + span::before { content: ' · '; }
+#positions-panel .pos-nodata { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 8px; padding: 10px 12px; border-radius: 8px; border: 1px dashed var(--line); color: var(--muted); }
+#positions-panel .pos-nodata > .ic { flex: none; margin-top: 1px; color: var(--muted); }
+#positions-panel .pos-nodata[data-why="old"] > .ic { color: var(--warn); }
+#positions-panel .pos-nodata b { color: var(--text); font-size: 12.5px; }
+#positions-panel .pos-nodata p { margin: 3px 0; line-height: 1.45; }
+#positions-panel .pos-nodata small { font-size: 10.5px; line-height: 1.4; display: block; }

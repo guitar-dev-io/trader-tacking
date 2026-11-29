@@ -7,7 +7,7 @@
   import { S, fmt } from '../../app/app-core';
 
   interface Api {
-    computePlan: () => any; autoVpp: (s: string) => number | null; contractSize: (s: string) => number; isCentAcct: () => boolean; CUR: () => string;
+    computePlan: () => any; autoVpp: (s: string) => number | null; vppInfo: () => { v: number | null; src: 'manual' | 'ea' | 'auto' }; contractSize: (s: string) => number; isCentAcct: () => boolean; CUR: () => string;
     money: (v: number | null | undefined) => string; lotFmt: (x: number, step: number) => string; pointSize: () => number; toPts: (d: number) => number;
     savePlan: () => void; changed: () => void; activeSignal: () => any;
   }
@@ -15,9 +15,9 @@
 
   const v = $derived.by(() => {
     $plannerTick;
-    const p = S.plan, r = api.computePlan(), step = +p.lotStep || 0.01, q = S.quotes[S.symbol], av = api.autoVpp(S.symbol);
+    const p = S.plan, r = api.computePlan(), step = +p.lotStep || 0.01, q = S.quotes[S.symbol], vi = api.vppInfo(), av = vi.src === 'ea' ? vi.v : api.autoVpp(S.symbol), ea = vi.src === 'ea';
     const e = parseFloat(p.entry), sl = parseFloat(p.sl), tp1 = parseFloat(p.tp1);
-    return { p, r, step, q, av, cent: api.isCentAcct(), cur: api.CUR(), sym: S.symbol, contract: api.contractSize(S.symbol), pt: api.pointSize(),
+    return { p, r, step, q, av, ea, cent: api.isCentAcct(), cur: api.CUR(), sym: S.symbol, contract: api.contractSize(S.symbol), pt: api.pointSize(),
       slPts: isFinite(e) && isFinite(sl) ? api.toPts(e - sl) : '', tpPts: isFinite(e) && isFinite(tp1) ? api.toPts(tp1 - e) : '',
       spPts: parseFloat(p.spacing) > 0 ? api.toPts(parseFloat(p.spacing)) : '', last: r.rows.length ? r.rows[r.rows.length - 1] : null,
       hasTrail: r.rows.some((x: any) => x.trailSL != null), slDist: Math.abs(e - sl) };
@@ -98,7 +98,8 @@
   {@render inp('vpp', `มูลค่า 1.0 ราคา ต่อ 1 lot (${v.cur})`, v.av ? String(v.av) : 'ใส่เอง')}
   {@render inp('lotStep', 'lot step')}
 </div>
-<p class="muted">อัตโนมัติ: {v.sym} 1 lot = {v.contract.toLocaleString()} หน่วย{#if v.av} → ราคาขยับ 1.0 = {v.cent ? v.av.toLocaleString() + ' USC ต่อ cent lot' : '$' + v.av.toLocaleString() + ' ต่อ lot'}{/if}{v.cent ? ' (บัญชีเซ็นต์: 1 cent lot = 1/100 ของ lot มาตรฐาน)' : ''} · ตรวจกับสเปกโบรกเกอร์อีกครั้ง</p>
+{#if v.ea}<p class="muted pl-ea" data-vpp-src="ea"><Icon name="check" size={12} />จาก MT5 (tick value ของโบรกเกอร์): {v.sym} ราคาขยับ 1.0 = {v.av != null ? api.money(v.av) : '—'} ต่อ {v.cent ? 'cent lot' : 'lot'}</p>
+{:else}<p class="muted" data-vpp-src="auto">อัตโนมัติ: {v.sym} 1 lot = {v.contract.toLocaleString()} หน่วย{#if v.av} → ราคาขยับ 1.0 = {v.cent ? v.av.toLocaleString() + ' USC ต่อ cent lot' : '$' + v.av.toLocaleString() + ' ต่อ lot'}{/if}{v.cent ? ' (บัญชีเซ็นต์: 1 cent lot = 1/100 ของ lot มาตรฐาน)' : ''} · ตรวจกับสเปกโบรกเกอร์อีกครั้ง</p>{/if}
 {#each v.r.warn as w}<div class="warn"><Icon name="triangle-alert" size={14} />{w}</div>{/each}
 {#if v.r.rows.length}
   <div class="sum">

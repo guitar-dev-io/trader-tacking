@@ -5,10 +5,12 @@ import { $, DOWN, S, TC, UP, digits, fmt, store, qs } from './app-core';
 import { activeSignal } from './app-analysis';
 import { el, label, yOf } from '../ui/overlay';
 import { mount, flushSync } from 'svelte';
+import { fmtMoney, isCentCurrency, CENT } from '../core/money';
+import { eaSpecs } from '../ui/tabs/positions-view';
 import Planner from '../ui/tabs/Planner.svelte';
 import { plannerTick } from '../ui/tabs/planner-view';
 import { ui } from '../ui/registry';
-def({ savePlan: [() => savePlan], computePlan: [() => computePlan], renderPlanner: [() => renderPlanner] });
+def({ savePlan: [() => savePlan], computePlan: [() => computePlan], renderPlanner: [() => renderPlanner], vppInfo: [() => vppInfo] });
 // Position & scale-in calculator ("คำนวณ" tab): lot size from risk, add-on (เติมไม้) levels, average price,
 // loss at SL, profit at TP, and the plan drawn on the chart.
 
@@ -43,19 +45,36 @@ function quoteToUSD(sym: string) {
 }
 // USD value of a 1.0 price move for 1.0 lot
 function autoVpp(sym: any) { const c = quoteToUSD(sym); return c == null ? null : contractSize(sym) * c; }
-function vpp() { const v = parseFloat(S.plan.vpp); return isFinite(v) && v > 0 ? v : autoVpp(S.symbol); }
+/**
+ * Value of a 1.0 price move per 1.0 lot from the broker's own tick value/size (EA ≥ 1.04, sent with a position or
+ * pending order on this symbol), converted to the planner currency (USD ↔ USC). null when MT5 hasn't sent one or the
+ * account currency is neither USD nor a cent account.
+ */
+function eaVpp(sym: string): number | null {
+  if (S.source !== 'mt5') return null;
+  const sp = eaSpecs.find(sym); if (!sp) return null;
+  const v = sp.tv / sp.tsz, c = String(sp.cur || '').toUpperCase(), eaCent = isCentCurrency(c);
+  if (!eaCent && c !== 'USD') return null;
+  const r = eaCent === isCentAcct() ? v : eaCent ? v / CENT : v * CENT;
+  return isFinite(r) && r > 0 ? r : null;
+}
+/** where the value per 1.0 move comes from: typed by the user, MT5 tick value, or the typical contract size */
+function vppInfo(): { v: number | null; src: 'manual' | 'ea' | 'auto' } {
+  const m = parseFloat(S.plan.vpp); if (isFinite(m) && m > 0) return { v: m, src: 'manual' };
+  const e = eaVpp(S.symbol); if (e != null) return { v: e, src: 'ea' };
+  return { v: autoVpp(S.symbol), src: 'auto' };
+}
+function vpp() { return vppInfo().v; }
 // Account type: standard (USD) or cent (USC). Cent: balance and risk in USC, lots in cent lots (1.00 cent lot = 0.01 lot).
 // The formulas stay the same when money is counted in USC: gold 1.00 cent lot = 1 USC per point, like 1.00 lot = $1.
-// 'auto' guesses from the symbol suffix (XAUUSDc, EURUSD.c, …cent).
-const isCentAcct = () => S.plan.account === 'cent' || (S.plan.account !== 'std' && typeof MM !== 'undefined' && MM.isCentSymbol(S.symbol));
+// 'auto' guesses from the symbol suffix (XAUUSDc, EURUSD.c, …cent) or, with MT5, from the account currency (USC).
+const mt5Cent = () => S.source === 'mt5' && isCentCurrency(eaSpecs.currency());
+const isCentAcct = () => S.plan.account === 'cent' || (S.plan.account !== 'std' && ((typeof MM !== 'undefined' && MM.isCentSymbol(S.symbol)) || mt5Cent()));
 const CUR = () => (isCentAcct() ? 'USC' : 'USD');
 const floorStep = (x: number, step: number) => Math.floor(x / step + 1e-9) * step;
 const lotFmt = (x: number, step: number) => x.toFixed(Math.max(0, -Math.floor(Math.log10(step))));
-const money = (v: number | null | undefined) => {
-  if (v == null || !isFinite(v)) return '—';
-  const a = Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
-  return (v < 0 ? '-' : '') + (isCentAcct() ? a + ' USC' : '$' + a);
-};
+// same formatter as the MT5 panel/journal (src/core/money.ts): "$1,234.56", "−$19.30", "1,930.00 USC"
+const money = (v: number | null | undefined) => fmtMoney(v, CUR(), { sign: false });
 function riskAmount() { const p = S.plan; return p.riskMode === 'pct' ? (+p.balance * +p.risk) / 100 : +p.risk; }
 
 // lot for a single entry (used by the Long/Short drawing tool)
@@ -135,7 +154,7 @@ function drawPlanner(W: number) {
 }
 
 ui.planner = { save: savePlan, render: renderPlanner, lot: (e, sl) => plannerLot(e, sl), from: (d) => plannerFrom(d), draw: (W) => drawPlanner(W) };
-mount(Planner, { target: $('planner'), props: { api: { computePlan, autoVpp, contractSize, isCentAcct, CUR, money, lotFmt, pointSize, toPts, savePlan, activeSignal,
+mount(Planner, { target: $('planner'), props: { api: { computePlan, autoVpp, vppInfo, contractSize, isCentAcct, CUR, money, lotFmt, pointSize, toPts, savePlan, activeSignal,
   changed: () => { renderPlanner(); view.dirty = true; } } } });
 qs('#tabs [data-tab="calc"]').addEventListener('click', () => { renderPlanner(); view.dirty = true; });
-export { autoVpp, computePlan, isCentAcct, plannerLot, renderPlanner, savePlan, vpp };
+export { autoVpp, eaVpp, vppInfo, computePlan, isCentAcct, plannerLot, renderPlanner, savePlan, vpp };

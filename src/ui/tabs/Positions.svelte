@@ -4,35 +4,55 @@
   // into `posView`. Nothing here can place, change or close an order.
   import Icon from '../Icon.svelte';
   import { posView } from './positions-view';
+  import { fmtMoney, usdEquivalent, fmtPct, signCls } from '../../core/money';
 
   let { onRow, onOpt }: { onRow: (sym: string) => void; onOpt: (k: 'onChart' | 'hist' | 'days', v: boolean | number) => void } = $props();
   const ORD: Record<string, string> = { buy_limit: 'Buy Limit', sell_limit: 'Sell Limit', buy_stop: 'Buy Stop', sell_stop: 'Sell Stop', buy_stop_limit: 'Buy Stop Limit', sell_stop_limit: 'Sell Stop Limit' };
-  const money = (v: number) => (v >= 0 ? '+' : '') + Number(v).toFixed(2);
-  const cls = (v: number) => (v > 0 ? 'up' : v < 0 ? 'down' : '');
+  const cls = signCls;
   const when = (t: number) => new Date(t * 1000).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
   const v = $derived($posView);
+  const C = $derived((v.m && v.m.cur) || (v.data && v.data.acct && v.data.acct.currency) || 'USD');
+  const money = (x: number | null | undefined, sign = true) => fmtMoney(x, C, { sign });
+  const eq = (x: number | null | undefined) => usdEquivalent(x, C);
+  const row = (t: number) => (v.m ? v.m.rows.find((r: any) => r.ticket === t) : null);
+  const FL_TIP = 'กำไร/ขาดทุนลอยตัวตาม MT5 = profit + swap (ค่าคอมมิชชันตอนเปิดไม้ถูกหักไปจาก Balance แล้ว)';
   const a = $derived((v.data && v.data.acct) || {});
   const hist = $derived.by(() => {
     if (!v.deals) return null;
     const closed = v.deals.filter((x: any) => x.entry === 'out' || x.entry === 'inout' || x.entry === 'outby');
     const net = closed.reduce((s: number, x: any) => s + x.profit + x.commission + x.swap, 0) + v.deals.filter((x: any) => x.entry === 'in').reduce((s: number, x: any) => s + x.commission, 0);
-    const win = closed.filter((x: any) => x.profit > 0).length;
+    const win = closed.filter((x: any) => x.profit + x.commission + x.swap > 0).length;
     return { closed, net, wr: closed.length ? Math.round((win / closed.length) * 100) : 0, rows: closed.slice(-15).reverse() };
   });
 </script>
 
 <div class="pos-h"><b>ออเดอร์ของฉัน (MT5)</b><span class="pos-ro" title="แอปนี้อ่านอย่างเดียว ส่ง/แก้/ปิดออเดอร์ไม่ได้"><Icon name="lock" size={11} />อ่านอย่างเดียว</span>{#if v.data}<span class="pos-acc {a.demo ? 'demo' : 'real'}">{a.demo ? 'DEMO' : 'REAL'}</span>{/if}</div>
 {#if !v.data}
-  <p class="muted pos-empty">{!v.mt5.connected ? 'รอ EA ใน MT5 เชื่อมต่อ…' : v.mt5.eaVersion && v.mt5.eaVersion < 2 ? 'EA ใน MT5 เป็นรุ่นเก่า — กด "เปิด MT5 พร้อม EA" ในคู่มือ หรือติดตั้ง EA ใหม่ เพื่อดูออเดอร์ของคุณ' : 'กำลังอ่านข้อมูลบัญชี…'}</p>
+  {@const why = !v.mt5.connected ? 'off' : v.mt5.eaVersion && v.mt5.eaVersion < 2 ? 'old' : 'wait'}
+  <div class="pos-nodata" data-why={why} role="status">
+    <Icon name={why === 'wait' ? 'hourglass' : 'plug'} size={18} />
+    <div><b>ยังไม่มีข้อมูลบัญชีจาก MT5</b>
+      <p>{why === 'off' ? 'EA ใน MT5 ยังไม่ได้เชื่อมต่อ — เปิด MT5 แล้วลาก EA PriceTrackerBridge ลงกราฟ (หรือกด "เปิด MT5 พร้อม EA" ในคู่มือ)' : why === 'old' ? 'EA ใน MT5 เป็นรุ่นเก่า — กด "เปิด MT5 พร้อม EA" ในคู่มือ หรือติดตั้ง EA ใหม่ เพื่อดูออเดอร์ของคุณ' : 'เชื่อมต่อ EA แล้ว กำลังอ่านข้อมูลบัญชี…'}</p>
+      <small>Balance, Equity, กำไร/ขาดทุน และเงินที่ SL/TP จะแสดงเมื่อ EA ส่งข้อมูลบัญชีมา (ตอนนี้ไม่ใช่ 0 แต่ยังไม่รู้)</small></div>
+  </div>
 {:else}
-  {@const fl = (a.equity || 0) - (a.balance || 0)}
-  <div class="pos-acct"><span>Balance<b>{Number(a.balance || 0).toFixed(2)}</b></span><span>Equity<b>{Number(a.equity || 0).toFixed(2)}</b></span><span>ลอยตัว<b class={cls(fl)}>{money(fl)}</b></span><small>{a.currency || ''}{a.leverage ? ' · 1:' + a.leverage : ''}</small></div>
+  {@const t = v.m && v.m.t}
+  {@const fl = t ? t.floating : (a.equity || 0) - (a.balance || 0)}
+  <div class="pos-acct"><span>Balance<b>{money(a.balance, false)}</b>{#if eq(a.balance)}<small>{eq(a.balance)}</small>{/if}</span><span>Equity<b>{money(a.equity, false)}</b>{#if eq(a.equity)}<small>{eq(a.equity)}</small>{/if}</span><span title={FL_TIP}>ลอยตัว<b class={cls(fl)}>{money(fl)}</b>{#if eq(fl)}<small>{eq(fl)}</small>{/if}</span><small class="pos-cur">{C}{a.leverage ? ' · 1:' + a.leverage : ''}</small></div>
+  {#if t}<div class="pos-risk">
+    <span class="pos-margin" title="Margin ที่ใช้อยู่ · Margin level = Equity ÷ Margin">Margin<b>{money(t.margin, false)}</b><small>{t.marginLevel != null ? 'level ' + t.marginLevel.toFixed(0) + '%' : 'ไม่มีไม้เปิด'}</small></span>
+    <span class="pos-free" title="Free margin = Equity − Margin">Free margin<b>{money(t.free, false)}</b>{#if eq(t.free)}<small>{eq(t.free)}</small>{/if}</span>
+    <span class="pos-today" title="กำไร/ขาดทุนที่ปิดแล้ววันนี้ (รวมค่าคอม + swap ไม่รวมฝาก/ถอน)">ปิดแล้ววันนี้<b class={cls(v.m.todayRealized)}>{v.m.todayRealized != null ? money(v.m.todayRealized) : '—'}</b><small>{v.m.today != null ? 'รวมลอยตัว ' + money(v.m.today) : 'กำลังอ่านประวัติ…'}</small></span>
+    {#if v.data.positions.length}<span class="pos-sl" title="ถ้าทุกไม้โดน SL พร้อมกัน (เฉพาะไม้ที่ตั้ง SL)">ถ้าโดน SL ทั้งหมด<b class={cls(t.risk)}>{money(t.risk)}</b><small>{t.riskPct != null ? fmtPct(t.riskPct) + ' ของ Balance' : ''}{t.noSL ? ` · ${t.noSL} ไม้ไม่มี SL` : ''}</small></span>
+    <span title="ถ้าทุกไม้ถึง TP (เฉพาะไม้ที่ตั้ง TP)">ถ้าถึง TP ทั้งหมด<b class={cls(t.reward)}>{money(t.reward)}</b><small>{t.noTP ? `${t.noTP} ไม้ไม่มี TP` : ''}</small></span>{/if}
+  </div>{/if}
   {#if v.data.positions.length || v.data.orders.length}
     <table class="pos-t"><tbody>
-      {#each v.data.positions as p}<tr data-s={p.s} class={v.same(p.s) ? 'cur' : ''} onclick={() => onRow(p.s)}><td>{p.s}</td>
-        <td class={p.side === 'buy' ? 'up' : 'down'}>{p.side === 'buy' ? 'Buy' : 'Sell'} {p.vol}</td><td>{p.open}<small>→ {p.price}</small></td>
-        <td class={cls(p.profit + p.swap)}>{money(p.profit + p.swap)}</td></tr>{/each}
+      {#each v.data.positions as p}{@const r = row(p.ticket)}<tr data-s={p.s} data-ticket={p.ticket} class={v.same(p.s) ? 'cur' : ''} onclick={() => onRow(p.s)}><td>{p.s}{#if r && r.noSL}<span class="pos-nosl" title="ไม้นี้ไม่ได้ตั้ง Stop Loss — ความเสี่ยงไม่จำกัด">ไม่มี SL</span>{/if}</td>
+        <td class={p.side === 'buy' ? 'up' : 'down'}>{p.side === 'buy' ? 'Buy' : 'Sell'} {p.vol}</td><td>{p.open}<small>→ {p.price}{r && r.pts != null ? ` · ${r.pts.toLocaleString('en-US')} pts` : ''}</small></td>
+        <td class={cls(p.profit + p.swap)} title={FL_TIP}>{money(p.profit + p.swap)}{#if r && (r.sl != null || r.tp != null)}<small class="pos-sltp">{#if r.sl != null}<span data-k="sl">SL {money(r.sl)}{r.slPct != null ? ` (${fmtPct(r.slPct, 2)})` : ''}</span>{/if}{#if r.tp != null}<span data-k="tp">TP {money(r.tp)}</span>{/if}</small>{/if}</td></tr>{/each}
+      {#each (v.m && v.m.groups) || [] as g}<tr class="pos-sub" data-sub={g.sym}><td>รวม {g.sym}</td><td>{g.n} ไม้ · {g.lots} lot</td><td>{g.be != null ? 'คุ้มทุน ' + g.be.toFixed(2) : 'hedge เท่ากัน'}</td><td class={cls(g.floating)}>{money(g.floating)}</td></tr>{/each}
       {#each v.data.orders as o}<tr data-s={o.s} class={v.same(o.s) ? 'cur' : ''} onclick={() => onRow(o.s)}><td>{o.s}</td><td>{ORD[o.type] || o.type} {o.vol}</td><td>{o.price}</td><td class="muted">รอ</td></tr>{/each}
     </tbody></table>
   {:else}<p class="muted pos-empty">ไม่มีออเดอร์เปิดอยู่</p>{/if}
@@ -41,7 +61,7 @@
   <label class="chk"><input type="checkbox" data-o="hist" checked={v.opt.hist} onchange={(e) => onOpt('hist', (e.currentTarget as HTMLInputElement).checked)}> ประวัติ</label>
   {#if v.opt.hist}<select data-o="days" value={v.opt.days} onchange={(e) => onOpt('days', +(e.currentTarget as HTMLSelectElement).value)}>{#each [1, 7, 30, 90] as n}<option value={n}>{n} วัน</option>{/each}</select>{/if}</div>
 {#if hist}
-  <div class="pos-hist"><div class="pos-sum">ปิดไป <b>{hist.closed.length}</b> ครั้ง · ชนะ <b>{hist.wr}%</b> · สุทธิ <b class={cls(hist.net)}>{money(hist.net)}</b></div>
-    {#if hist.rows.length}<table class="pos-t"><tbody>{#each hist.rows as x}<tr data-s={x.s} onclick={() => onRow(x.s)}><td>{when(x.time)}</td><td>{x.s}</td><td>{x.side === 'sell' ? 'ปิด Buy' : 'ปิด Sell'} {x.vol}</td><td class={cls(x.profit)}>{money(x.profit + x.commission + x.swap)}</td></tr>{/each}</tbody></table>
+  <div class="pos-hist"><div class="pos-sum">ปิดไป <b>{hist.closed.length}</b> ครั้ง · ชนะ <b>{hist.wr}%</b> · สุทธิ <b class={cls(hist.net)}>{money(hist.net)}</b>{#if eq(hist.net)} <small>{eq(hist.net)}</small>{/if}</div>
+    {#if hist.rows.length}<table class="pos-t"><tbody>{#each hist.rows as x}<tr data-s={x.s} onclick={() => onRow(x.s)}><td>{when(x.time)}</td><td>{x.s}</td><td>{x.side === 'sell' ? 'ปิด Buy' : 'ปิด Sell'} {x.vol}</td><td class={cls(x.profit + x.commission + x.swap)} title="กำไรสุทธิ = profit + ค่าคอม + swap">{money(x.profit + x.commission + x.swap)}</td></tr>{/each}</tbody></table>
     {:else}<p class="muted pos-empty">ไม่มีการซื้อขายในช่วงนี้</p>{/if}</div>
 {/if}

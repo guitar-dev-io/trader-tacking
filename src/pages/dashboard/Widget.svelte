@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fmtMoney, usdEquivalent, signCls } from '../../core/money';
   // One dashboard widget: header (drag handle, icon, symbol/name, settings, remove) + its body. The body mounts
   // lazily — only once the widget has been on screen while the dashboard is shown (charts and feeds are costly).
   import { S, store } from '../../state';
@@ -47,13 +48,15 @@
   }) as any;
   function rmAlert(id: string) { S.alerts = S.alerts.filter((a: { id: unknown }) => String(a.id) !== id); store.set('alerts', S.alerts); if (typeof renderAlerts === 'function') renderAlerts(); dash.tick++; }
   const pctCls = (p: number | null | undefined) => (p == null ? '' : p > 0 ? 'up' : p < 0 ? 'down' : '');
-  const pnl = (v: number) => (v >= 0 ? '+' : '') + Number(v).toFixed(2);
+  const C = () => (vm && vm.pos && vm.pos.acct && vm.pos.acct.currency) || 'USD';
+  const pnl = (v: number) => fmtMoney(v, C());
+  const amt = (v: number | null | undefined) => fmtMoney(v, C(), { sign: false });
 </script>
 
 {#snippet quotesBody()}{#if !vm.rows.length}<p class="wd-empty">ยังไม่มี symbol — ตั้งค่า widget เพื่อเพิ่ม</p>{:else}<table class="wd-q"><thead><tr><th>Symbol</th><th>Bid</th><th>Ask</th><th>%</th><th></th></tr></thead><tbody>{#each vm.rows as r}<tr data-sym={r.s} onclick={() => onsym(r.s)}><td><b>{r.s}</b></td><td>{fx(r.q && r.q.bid, r.d)}</td><td>{fx(r.q && r.q.ask, r.d)}</td><td class={r.p > 0 ? 'up' : r.p < 0 ? 'down' : ''}>{r.p == null ? '—' : (r.p >= 0 ? '+' : '') + r.p.toFixed(2)}</td><td>{#if r.sp}<svg width="56" height="20" class="spark {r.sp.up ? 'up' : 'down'}"><polyline points={r.sp.pts} fill="none" stroke="currentColor" stroke-width="1.5"/></svg>{:else}<svg width="56" height="20"></svg>{/if}</td></tr>{/each}</tbody></table>{/if}{/snippet}
 
-{#snippet positionsBody()}{#if vm.src !== 'mt5'}<p class="wd-empty">ใช้ได้เมื่อเลือก MT5 เป็นแหล่งราคา<br><small>อ่านออเดอร์ของคุณอย่างเดียว ส่งออเดอร์ไม่ได้</small></p>{:else if !vm.pos}<p class="wd-empty">รอข้อมูลบัญชีจาก EA…</p>{:else}{@const a = vm.pos.acct || {}}{@const fl = (a.equity || 0) - (a.balance || 0)}<div class="wd-acct"><span>Balance<b>{fx(a.balance, 2)}</b></span><span>Equity<b>{fx(a.equity, 2)}</b></span><span>ลอยตัว<b class={fl > 0 ? 'up' : fl < 0 ? 'down' : ''}>{pnl(fl)}</b></span></div>
-        {#if vm.pos.positions.length}<table class="wd-q"><tbody>{#each vm.pos.positions as p}<tr data-sym={p.s} onclick={() => onsym(p.s)}><td><b>{p.s}</b></td><td class={p.side === 'buy' ? 'up' : 'down'}>{p.side === 'buy' ? 'Buy' : 'Sell'} {p.vol}</td><td>{p.open}</td><td class={p.profit > 0 ? 'up' : p.profit < 0 ? 'down' : ''}>{pnl(p.profit + p.swap)}</td></tr>{/each}</tbody></table>{:else}<p class="wd-empty">ไม่มีโพซิชันเปิดอยู่</p>{/if}{/if}{/snippet}
+{#snippet positionsBody()}{#if vm.src !== 'mt5'}<p class="wd-empty">ใช้ได้เมื่อเลือก MT5 เป็นแหล่งราคา<br><small>อ่านออเดอร์ของคุณอย่างเดียว ส่งออเดอร์ไม่ได้</small></p>{:else if !vm.pos}<p class="wd-empty">รอข้อมูลบัญชีจาก EA…</p>{:else}{@const a = vm.pos.acct || {}}{@const fl = (vm.pos.positions || []).reduce((s: number, p: any) => s + p.profit + p.swap, 0)}<div class="wd-acct"><span>Balance<b>{amt(a.balance)}</b></span><span>Equity<b>{amt(a.equity)}</b></span><span title="profit + swap ของไม้ที่เปิดอยู่">ลอยตัว<b class={signCls(fl)}>{pnl(fl)}</b>{#if usdEquivalent(fl, C())}<small>{usdEquivalent(fl, C())}</small>{/if}</span></div>
+        {#if vm.pos.positions.length}<table class="wd-q"><tbody>{#each vm.pos.positions as p}<tr data-sym={p.s} onclick={() => onsym(p.s)}><td><b>{p.s}</b></td><td class={p.side === 'buy' ? 'up' : 'down'}>{p.side === 'buy' ? 'Buy' : 'Sell'} {p.vol}</td><td>{p.open}</td><td class={signCls(p.profit + p.swap)}>{pnl(p.profit + p.swap)}{#if !(p.sl > 0)} <small class="wd-nosl" title="ไม่ได้ตั้ง Stop Loss">ไม่มี SL</small>{/if}</td></tr>{/each}</tbody></table>{:else}<p class="wd-empty">ไม่มีโพซิชันเปิดอยู่</p>{/if}{/if}{/snippet}
 
 {#snippet newsBody()}{#if !vm.list.length}<p class="wd-empty">ยังไม่มีข่าว (กำลังโหลด)</p>{:else}<ul class="wd-news">{#each vm.list as n}<li><a href={n.link} target="_blank" rel="noopener">{n.title}</a><small>{n.source} · {n.ago}</small></li>{/each}</ul>{/if}{/snippet}
 

@@ -390,6 +390,14 @@ app.whenReady().then(async () => {
     const lay = JSON.parse(await js(`JSON.stringify((() => { const r = (id) => document.getElementById(id).getBoundingClientRect(); return { shot: Math.round(r('shot').right), side: Math.round(r('side').left) }; })())`));
     check('layout: toolbar does not overlap side panel', lay.shot <= lay.side, lay);
     await A.shot('layout');
+    // MT5 selected but no account data yet: a clear "no MT5 data" state, never $0.00 figures, no header pill
+    await js(`PT.S.source = 'mt5'; true`); send('positions', null);
+    send('status', { connected: true, loggedIn: true, stage: 'connected', symbols: ['XAUUSD'], traySymbol: 'XAUUSD', source: 'mt5', mt5: { connected: false, listening: true, symbols: [] } });
+    await new Promise((r) => setTimeout(r, 1300));
+    const nd = JSON.parse(await js(`(() => { const el = document.getElementById('positions-panel'), b = el.querySelector('.pos-nodata'), pill = document.getElementById('pnl-pill');
+      return JSON.stringify({ shown: !el.classList.contains('hidden'), why: b && b.dataset.why, text: b ? b.textContent : '', money: /\$|USC/.test(el.textContent), table: !!el.querySelector('.pos-t, .pos-acct'), pill: !!pill && !pill.classList.contains('hidden') }); })()`));
+    await shot('money-nodata');
+    check('money: "no MT5 data" state (EA not connected) — explains, no money figures, no pill', nd.shown && nd.why === 'off' && /ยังไม่มีข้อมูลบัญชีจาก MT5/.test(nd.text) && /EA/.test(nd.text) && !nd.money && !nd.table && !nd.pill, nd);
     // MT5 read-only account panel + chart lines (positions.ts)
     const pz = JSON.parse(await js(`(async () => { const prev = PT.S.source; PT.S.source = 'mt5'; const px = PT.S.candles.at(-1).close;
       window.__posTest = { acct: { currency: 'USD', balance: 1000, equity: 987.5, demo: true, leverage: 500 },
@@ -403,6 +411,74 @@ app.whenReady().then(async () => {
     await shot('positions-panel');
     check('mt5 positions: read-only panel with position + pending order', pp.shown && pp.rows === 2 && pp.ro && pp.eq, pp);
     check('mt5 positions: entry/SL/TP + order lines on the chart', pp.lines === -1 || pp.lines >= 4, pp.lines);
+    // money on the lines and in the panel (src/core/money.ts): SL/TP amounts, break-even of several positions, no-SL badge, totals, header pill
+    send('status', { connected: true, loggedIn: true, stage: 'connected', symbols: ['XAUUSD'], traySymbol: 'XAUUSD', source: 'mt5', mt5: { connected: true, listening: true, broker: 'Test', symbols: ['XAUUSD'] } });
+    await js(`(() => { const px = PT.S.candles.at(-1).close, sym = PT.S.symbol;
+      window.__posMoney = { acct: { currency: 'USD', balance: 1000, equity: 995.3, margin: 40, free: 955.3, demo: true, leverage: 500 },
+        positions: [
+          { ticket: 11, s: sym, side: 'sell', vol: 0.02, open: +px.toFixed(2), sl: +(px + 9.65).toFixed(2), tp: +(px - 15).toFixed(2), price: +px.toFixed(2), profit: 0, swap: 0, time: 1, dg: 2 },
+          { ticket: 12, s: sym, side: 'sell', vol: 0.01, open: +(px + 6).toFixed(2), sl: 0, tp: 0, price: +px.toFixed(2), profit: 6, swap: -0.7, time: 2, dg: 2 }],
+        orders: [] }; return true; })()`);
+    // today's closed trades (mocked MT5 history): a deposit must not count as profit
+    const nowS = Math.floor(Date.now() / 1000) - 5;
+    ipcMain.removeHandler('mt5-deals'); ipcMain.handle('mt5-deals', () => [
+      { ticket: 90, pos: 0, s: '', side: 'balance', entry: 'in', vol: 0, price: 0, profit: 500, commission: 0, swap: 0, time: nowS },
+      { ticket: 91, pos: 7, s: 'XAUUSD', side: 'buy', entry: 'in', vol: 0.01, price: 2000, profit: 0, commission: -0.5, swap: 0, time: nowS },
+      { ticket: 92, pos: 7, s: 'XAUUSD', side: 'sell', entry: 'out', vol: 0.01, price: 2012.5, profit: 12.5, commission: -0.5, swap: -0.2, time: nowS }]);
+    send('positions', null); await new Promise((r) => setTimeout(r, 150));
+    send('positions', await js('window.__posMoney'));
+    await new Promise((r) => setTimeout(r, 1300));
+    const mt = JSON.parse(await js(`(() => { const el = document.getElementById('positions-panel'), q = (s) => (el.querySelector(s) || {}).textContent || '';
+      return JSON.stringify({ slRow: q('tr[data-ticket="11"] [data-k=sl]'), tpRow: q('tr[data-ticket="11"] [data-k=tp]'), noRow: q('tr[data-ticket="12"] .pos-sltp'), fl12: q('tr[data-ticket="12"] td:last-child'),
+        bal: q('.pos-acct span:nth-child(1) b'), eq: q('.pos-acct span:nth-child(2) b'), open: q('.pos-acct span:nth-child(3) b'),
+        margin: q('.pos-margin b'), level: q('.pos-margin small'), free: q('.pos-free b'), today: q('.pos-today b'), todayAll: q('.pos-today small') }); })()`));
+    check('money: per position — P/L at SL with % of balance, P/L at TP, floating P/L', mt.slRow === 'SL −$19.30 (−1.93%)' && mt.tpRow === 'TP +$30.00' && mt.noRow === '' && /^\+\$5\.30/.test(mt.fl12), mt);
+    check('money: totals — balance, equity, open P/L, margin, free margin, realized today (deposit excluded)', mt.bal === '$1,000.00' && mt.eq === '$995.30' && mt.open === '+$5.30' && mt.margin === '$40.00' && /2488%/.test(mt.level) && mt.free === '$955.30' && mt.today === '+$11.30' && mt.todayAll === 'รวมลอยตัว +$16.60', mt);
+    ipcMain.removeHandler('mt5-deals'); ipcMain.handle('mt5-deals', () => []);
+    const mo = JSON.parse(await js(`(() => { const el = document.getElementById('positions-panel'), titles = (PT.main.priceLines ? PT.main.priceLines() : []).map((l) => l.options().title);
+      const pill = document.getElementById('pnl-pill');
+      return JSON.stringify({ titles, sl: titles.find((t) => /^SL /.test(t)) || '', tp: titles.find((t) => /^TP /.test(t)) || '', agg: titles.find((t) => /^รวม /.test(t)) || '',
+        entry: titles.find((t) => /^SELL 0.02/.test(t)) || '', nosl: el.querySelectorAll('.pos-nosl').length, sub: el.querySelectorAll('tr.pos-sub').length,
+        risk: (el.querySelector('.pos-sl b') || {}).textContent || '', riskPct: (el.querySelector('.pos-sl small') || {}).textContent || '', bal: (el.querySelector('.pos-acct b') || {}).textContent || '',
+        pill: pill && !pill.classList.contains('hidden') ? pill.textContent : null, pillCls: pill ? pill.className : '' }); })()`));
+    await shot('money-panel');
+    check('money: SL line shows the loss there (SELL 0.02, 9.65 above → −$19.30, % of balance)', /^SL [\d.]+ · −\$19\.30 \(−1\.9%\)$/.test(mo.sl), mo.sl);
+    check('money: TP line shows the profit there (+$30.00)', /· \+\$30\.00/.test(mo.tp), mo.tp);
+    check('money: entry label = lots · P/L with currency · points', /^SELL 0\.02 · \$0\.00 · 0 pts$/.test(mo.entry), mo.entry);
+    check('money: several positions → one "รวม" break-even line with lots and P/L', /^รวม 2 ไม้ · 0\.03 lot SELL · จุดคุ้มทุน · \+\$5\.30$/.test(mo.agg), mo.agg);
+    check('money: panel flags the position without SL, shows a per-symbol subtotal, totals and currency', mo.nosl === 1 && mo.sub === 1 && mo.risk === '−$19.30' && /ของ Balance/.test(mo.riskPct) && mo.bal === '$1,000.00', mo);
+    check('money: header pill shows open positions and floating P/L', mo.pill === '2 ไม้ · +$5.30' && /pnl-up/.test(mo.pillCls), { pill: mo.pill, cls: mo.pillCls });
+    // cent account: amounts in USC with the USD equivalent
+    // (EA 1.04 tick value in USC: XAUUSDc tick 0.01 = 1 USC per 1.0 lot → 2.00 lots × 9.65 = −1,930 USC = −1.93% of 100,000 USC)
+    await js(`(() => { const m = JSON.parse(JSON.stringify(window.__posMoney)); m.acct.currency = 'USC'; m.acct.balance = 100000; m.acct.equity = 99530; m.acct.margin = 4000; m.acct.free = 95530;
+      Object.assign(m.positions[0], { vol: 2, tv: 1, tsz: 0.01, cs: 100 }); window.__posCent = m; return true; })()`);
+    send('positions', await js('window.__posCent'));
+    await new Promise((r) => setTimeout(r, 1300));
+    const mc = JSON.parse(await js(`(() => { const el = document.getElementById('positions-panel'), q = (s) => (el.querySelector(s) || {}).textContent || '', titles = (PT.main.priceLines ? PT.main.priceLines() : []).map((l) => l.options().title);
+      return JSON.stringify({ bal: q('.pos-acct b'), eq: q('.pos-acct small'), pill: document.getElementById('pnl-pill').textContent, slRow: q('tr[data-ticket="11"] [data-k=sl]'), free: q('.pos-free b'), freeEq: q('.pos-free small'),
+        slLine: titles.find((t) => /^SL /.test(t)) || '', entry: titles.find((t) => /^SELL 2 /.test(t)) || '' }); })()`));
+    await shot('money-cent');
+    check('money: cent account shows USC and the USD equivalent', mc.bal === '100,000.00 USC' && mc.eq === '≈ $1,000.00' && / USC$/.test(mc.pill) && mc.free === '95,530.00 USC' && mc.freeEq === '≈ $955.30', mc);
+    check('money: cent account — SL in USC from the EA tick value, on the row and on the chart line', mc.slRow === 'SL −1,930.00 USC (−1.93%)' && /^SL [\d.]+ · −1,930\.00 USC \(−1\.9%\)$/.test(mc.slLine) && /USC/.test(mc.entry), mc);
+    // planner: uses the EA tick value of the chart symbol (here a broker quirk 1.10 per tick → 110 per 1.0 move instead of the typical 100)
+    await js(`(() => { const m = JSON.parse(JSON.stringify(window.__posMoney)); Object.assign(m.positions[0], { tv: 1.1, tsz: 0.01, cs: 100 }); window.__posTv = m; return true; })()`);
+    send('positions', await js('window.__posTv')); await new Promise((r) => setTimeout(r, 1300));
+    const pe = JSON.parse(await js(`(() => { const keep = { ...PT.S.plan }; document.querySelector('#tabs [data-tab="calc"]').click();
+      Object.assign(PT.S.plan, { account: 'auto', balance: '10000', riskMode: 'pct', risk: '1', side: 'buy', entry: '3500.00', sl: '3490.00', tp1: '', tp2: '', adds: '0', vpp: '', lotStep: 0.01, minLot: 0.01 });
+      PT.renderPlanner(); const r = PT.computePlan(), vi = PT.vppInfo(), src = document.querySelector('#planner [data-vpp-src]');
+      const out = { src: vi.src, v: vi.v, rv: r.v, lot: r.totalLot, ui: src && src.dataset.vppSrc, text: src ? src.textContent : '' };
+      PT.S.plan.vpp = '100'; PT.renderPlanner(); out.manual = PT.vppInfo().src; out.manualLot = PT.computePlan().totalLot; PT.S.plan.vpp = '';
+      document.getElementById('planner').scrollIntoView({ block: 'start' }); window.__planKeep = keep; return JSON.stringify(out); })()`));
+    await new Promise((r) => setTimeout(r, 200)); await shot('calc-ea-tickvalue');
+    await js(`Object.assign(PT.S.plan, window.__planKeep); PT.savePlan(); PT.renderPlanner(); document.querySelector('#tabs [data-tab="market"]').click(); true`);
+    check('planner: uses the EA tick value ($100 risk / (10.0 × 110) = 0.09 lot), typed value still wins', pe.src === 'ea' && Math.abs(pe.v - 110) < 1e-9 && Math.abs(pe.rv - 110) < 1e-9 && Math.abs(pe.lot - 0.09) < 1e-9 && pe.ui === 'ea' && /จาก MT5/.test(pe.text) && /\$110\.00/.test(pe.text) && pe.manual === 'manual' && Math.abs(pe.manualLot - 0.1) < 1e-9, pe);
+    // planner with a USC account (auto): EA tick value in USC, money in USC
+    send('positions', await js('window.__posCent')); await new Promise((r) => setTimeout(r, 1300));
+    const pc = JSON.parse(await js(`(() => { const keep = { ...PT.S.plan }; Object.assign(PT.S.plan, { account: 'auto', balance: '100000', riskMode: 'pct', risk: '1', side: 'buy', entry: '3500.00', sl: '3490.00', tp1: '', tp2: '', adds: '0', vpp: '', lotStep: 0.01, minLot: 0.01 });
+      PT.renderPlanner(); const r = PT.computePlan(), vi = PT.vppInfo(); Object.assign(PT.S.plan, keep); PT.savePlan(); PT.renderPlanner(); return JSON.stringify({ src: vi.src, v: vi.v, lot: r.totalLot}); })()`));
+    check('planner: MT5 cent account → USC tick value used (1,000 USC risk / 10.0 / 100 = 1.00 cent lot)', pc.src === 'ea' && Math.abs(pc.v - 100) < 1e-9 && Math.abs(pc.lot - 1) < 1e-9, pc);
+    send('positions', await js('window.__posMoney')); await new Promise((r) => setTimeout(r, 1300)); await shot('money-chart');
+    send('status', { connected: true, loggedIn: true, stage: 'connected', symbols: ['XAUUSD'], traySymbol: 'XAUUSD', source: 'vcg' });
     await js(`PT.S.source = 'vcg'; true`); send('positions', null);
     await js(`PT.PAGES.close('learn'); PT.PAGES.close('news'); PT.PAGES.close('dashboard'); true`);
     // page tabs: open Log as a full page, side panel keeps working, close puts it back
