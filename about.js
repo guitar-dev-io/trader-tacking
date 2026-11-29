@@ -29,6 +29,7 @@ const SUPPORT = {
           : '<p class="muted ad-soon">ช่องทางสนับสนุนจะเปิดเร็ว ๆ นี้</p>'}
         <p class="muted">อีกวิธีที่ช่วยได้มาก: บอกต่อเพื่อนเทรดเดอร์ หรือแจ้งปัญหา/ไอเดียให้ผู้พัฒนา</p>
         <a class="ad-link" href="${SUPPORT.repo}/issues" target="_blank" rel="noopener">${svg(I.bug)}แจ้งปัญหา / เสนอไอเดีย</a>
+        <p class="muted ad-legal"><a href="https://guitar-dev-io.github.io/trader-tacking/privacy.html" target="_blank" rel="noopener">นโยบายความเป็นส่วนตัว</a> · <a href="https://guitar-dev-io.github.io/trader-tacking/terms.html" target="_blank" rel="noopener">ข้อกำหนดและคำเตือนความเสี่ยง</a></p>
       </div></div>`;
   function mount() {
     const about = document.querySelector('[data-sec="about"]');

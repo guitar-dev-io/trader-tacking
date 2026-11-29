@@ -100,8 +100,11 @@ const SETUP = (() => {
         { h: 'ติดตั้ง MetaTrader 5', body: () => `
           <ol>
             <li>โหลด MT5 จาก ${link(MT5_DL, 'metatrader5.com')} หรือจากเว็บโบรกเกอร์ของคุณ</li>
-            <li>${win() ? 'Windows: เปิดไฟล์ติดตั้ง mt5setup.exe ตามขั้นตอน (ใช้ MT5 แบบ portable ก็ได้)' : 'Mac: เปิดไฟล์ .pkg ติดตั้งตามขั้นตอน (MT5 บน Mac รันผ่าน Wine ครั้งแรกจะช้าหน่อย)'}</li>
-            <li><b>เปิด MT5 อย่างน้อย 1 ครั้ง</b> ให้มันสร้างโฟลเดอร์ข้อมูลก่อน</li>
+            ${win() ? `<li>Windows 10/11 (64-bit): ดับเบิลคลิก <b>mt5setup.exe</b> → ถ้าขึ้น "Do you want to allow this app to make changes" กด <b>Yes</b></li>
+            <li>หน้าติดตั้ง: กด <b>Next</b> (ไม่ต้องแก้อะไร) → รอโหลดไฟล์ 1–3 นาที → <b>Finish</b> · ถ้าโหลดจากเว็บโบรกเกอร์ ชื่อโปรแกรมอาจเป็น "&lt;ชื่อโบรกเกอร์&gt; MetaTrader 5" ใช้ได้เหมือนกัน</li>
+            <li>ไม่อยากติดตั้งลงเครื่อง: ใช้ <b>แบบ portable</b> ได้ — คัดลอกโฟลเดอร์ MT5 ไปไว้ที่อื่น (เช่น <code>C:\\MT5</code>) แล้วเปิด <code>terminal64.exe /portable</code> แอปเราหาเจอและเปิดแบบ portable ให้เอง</li>
+            <li>ถ้า Windows Defender / SmartScreen เตือน ให้ตรวจว่าโหลดจาก metatrader5.com หรือเว็บโบรกเกอร์จริง แล้วกด <b>More info → Run anyway</b></li>` : '<li>Mac: เปิดไฟล์ .pkg ติดตั้งตามขั้นตอน (MT5 บน Mac รันผ่าน Wine ครั้งแรกจะช้าหน่อย)</li>'}
+            <li><b>เปิด MT5 อย่างน้อย 1 ครั้ง</b> ให้มันสร้างโฟลเดอร์ข้อมูลก่อน · ครั้งต่อไปแอปเปิด MT5 ให้เองแบบย่อหน้าต่าง</li>
           </ol>
           <p class="muted">แอปของเราอ่านราคาจาก MT5 ในเครื่องคุณ — ใช้ได้ทุกโบรกเกอร์ที่มี MT5 (ไม่ใช่ MT4)</p>` },
         { h: 'Login บัญชีโบรกเกอร์ใน MT5', body: () => `
@@ -155,7 +158,7 @@ const SETUP = (() => {
       ${card('mt5', 'monitor', 'MT5 โบรกเกอร์ของฉัน', mob ? 'ใช้ได้เฉพาะแอปบนคอม (Mac/Windows)' : 'Exness, XM, Brex ฯลฯ · EA อ่านอย่างเดียว ส่งออเดอร์ไม่ได้ — ดูออเดอร์/โพซิชันของตัวเองได้', mob)}
       <div class="su-sec">ยังไม่ได้ติดตั้ง หรืออยากอัปเดต?</div>
       ${card('install', 'download', 'วิธีติดตั้งแอป', 'Mac (zip) และ Android (apk) · แก้ปัญหาเปิดครั้งแรกไม่ได้')}
-      <p class="su-ro">${ICON.html('shield-check', 15)}แอปนี้<b>อ่านและแสดงราคาเท่านั้น</b> ไม่ส่งคำสั่งซื้อขาย · ผลวิเคราะห์มีไว้เพื่อการเรียนรู้ ไม่ใช่คำแนะนำการลงทุน</p>`;
+      <p class="su-ro">${ICON.html('shield-check', 15)}แอปนี้<b>อ่านและแสดงราคาเท่านั้น</b> ไม่ส่งคำสั่งซื้อขาย · ผลวิเคราะห์มีไว้เพื่อการเรียนรู้ ไม่ใช่คำแนะนำการลงทุน · ไม่เก็บข้อมูลของคุณ — <a href="https://guitar-dev-io.github.io/trader-tacking/privacy.html" target="_blank" rel="noopener">ความเป็นส่วนตัว</a> · <a href="https://guitar-dev-io.github.io/trader-tacking/terms.html" target="_blank" rel="noopener">ข้อกำหนด</a></p>`;
   }
   function pathHtml() {
     const P = PATHS[path], s = P.steps[step], n = P.steps.length;

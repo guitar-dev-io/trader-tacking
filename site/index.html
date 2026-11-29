@@ -68,7 +68,7 @@
 <body>
 <header class="top"><div class="wrap">
   <a class="brand" href="#"><img src="app/assets/icon-192.png" alt="">Price Tracker</a>
-  <nav><a href="#download">ดาวน์โหลด</a><a href="#req">โปรแกรมที่ต้องใช้</a><a href="#install">วิธีติดตั้ง</a><a href="#mt5">เชื่อม MT5</a><a href="#faq">คำถาม</a></nav>
+  <nav><a href="#download">ดาวน์โหลด</a><a href="#req">โปรแกรมที่ต้องใช้</a><a href="#install">วิธีติดตั้ง</a><a href="#mt5">เชื่อม MT5</a><a href="#faq">คำถาม</a><a href="privacy.html">ความเป็นส่วนตัว</a></nav>
 </div></header>
 
 <main>
@@ -172,7 +172,9 @@
   <h2>เชื่อมต่อ MT5 (Mac / Windows)</h2>
   <p class="sub">ใช้ได้ทุกโบรกเกอร์ที่มี MT5 — แอปอ่านราคา (และออเดอร์ของคุณ) จาก MT5 ในเครื่อง ไม่ส่งคำสั่งซื้อขาย</p>
   <div class="steps"><ol>
-    <li>ติดตั้ง <a href="https://www.metatrader5.com/en/download" target="_blank" rel="noopener">MetaTrader 5</a> แล้วเปิด 1 ครั้ง</li>
+    <li>ติดตั้ง <a href="https://www.metatrader5.com/en/download" target="_blank" rel="noopener">MetaTrader 5</a> (หรือจากเว็บโบรกเกอร์ของคุณ) แล้วเปิด 1 ครั้ง
+      <small><b>Windows 10/11:</b> ดับเบิลคลิก mt5setup.exe → Yes → Next → รอโหลด 1–3 นาที → Finish · ถ้า SmartScreen เตือน ตรวจว่าโหลดจากเว็บทางการ แล้วกด More info → Run anyway · ใช้แบบ portable ได้ (<code>terminal64.exe /portable</code>)</small>
+      <small><b>Mac:</b> เปิดไฟล์ .pkg แล้วลากไป Applications — MT5 บน Mac รันผ่าน Wine ครั้งแรกจะช้าหน่อย</small></li>
     <li>ใน MT5: <b>File → Login to Trade Account</b> → เลขบัญชี + รหัสผ่าน + Server ของโบรกเกอร์<small>ใช้ "รหัสผ่านนักลงทุน (investor password)" ได้ — ดูราคาได้ ส่งออเดอร์ไม่ได้</small></li>
     <li><b>Tools → Options → Expert Advisors</b> → ติ๊ก <b>Allow WebRequest for listed URL</b> → เพิ่ม <code>http://127.0.0.1</code></li>
     <li>ปิด MT5 แล้วในแอป Price Tracker: <b>คู่มือเริ่มต้น → MT5 → เปิด MT5 พร้อม EA</b><small>แอปจะคัดลอก EA, compile และเปิด MT5 พร้อม EA บนกราฟให้</small></li>
@@ -183,6 +185,7 @@
 <section id="faq"><div class="wrap">
   <h2>คำถามที่พบบ่อย</h2>
   <details><summary>แอปนี้ส่งคำสั่งซื้อขายได้ไหม</summary><p>ไม่ได้ แอปอ่านราคาและแสดงผลเท่านั้น EA ใน MT5 ก็อ่านอย่างเดียว ไม่มีคำสั่งเปิด/แก้/ปิดออเดอร์ ส่วน "ฝึกเทรด" ในแอปใช้เงินสมมติทั้งหมด</p></details>
+  <details><summary>แอปเก็บข้อมูลอะไรของฉันบ้าง</summary><p>ไม่เก็บเลย ไม่มีบัญชีผู้ใช้ ไม่มี analytics ไม่มีเซิร์ฟเวอร์ของผู้พัฒนา ข้อมูลทั้งหมด (การตั้งค่า, รูปวาด, ประวัติการเทรด) อยู่ในเครื่องคุณ — อ่าน <a href="privacy.html">นโยบายความเป็นส่วนตัว</a></p></details>
   <details><summary>รหัสผ่านปลอดภัยไหม</summary><p>รหัสผ่าน VCG กรอกในหน้าเว็บของ VCG เอง และรหัส MT5 กรอกในโปรแกรม MT5 — แอปไม่เห็นและไม่เก็บรหัสผ่าน</p></details>
   <details><summary>เสียเงินไหม</summary><p>ใช้ฟรี ถ้ามีประโยชน์ สนับสนุนผู้พัฒนาได้ในแอป: การตั้งค่า → เกี่ยวกับ</p></details>
   <details><summary>ทำไมเครื่องขึ้นคำเตือนตอนติดตั้ง</summary><p>แอปยังไม่ได้ซื้อใบรับรองจาก Apple/Microsoft และไม่ได้อยู่ใน Play Store ระบบจึงเตือนไว้ก่อน ทำตามขั้นตอนในหัวข้อวิธีติดตั้งได้เลย ซอร์สโค้ดเปิดดูได้บน GitHub</p></details>
@@ -192,7 +195,7 @@
 
 <footer><div class="wrap">
   <span>Price Tracker · พัฒนาโดย <b>guitar-dev</b> · <a href="https://github.com/guitar-dev-io/trader-tacking" target="_blank" rel="noopener">GitHub</a></span>
-  <span>เนื้อหาเพื่อการเรียนรู้ ไม่ใช่คำแนะนำการลงทุน — การเทรดมีความเสี่ยง</span>
+  <span><a href="privacy.html">นโยบายความเป็นส่วนตัว</a> · <a href="terms.html">ข้อกำหนดและคำเตือนความเสี่ยง</a> · เนื้อหาเพื่อการเรียนรู้ ไม่ใช่คำแนะนำการลงทุน</span>
 </div></footer>
 
 <script>
