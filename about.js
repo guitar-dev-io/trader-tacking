@@ -2,7 +2,7 @@
 // Developer credit + "support the developer" (settings → เกี่ยวกับ, mobile More page).
 // Fill SUPPORT.links with real channels; entries without a url are not shown.
 const SUPPORT = {
-  developer: 'guiar-dev',
+  developer: 'guitar-dev',
   repo: 'https://github.com/guitar-dev-io/trader-tacking',
   // EXAMPLES so the layout can be reviewed — replace with real channels (set example: false or remove the flag)
   links: [
