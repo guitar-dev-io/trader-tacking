@@ -420,7 +420,7 @@ app.whenReady().then(async () => {
       return JSON.stringify(r); })()`));
     check('page tabs: Log opens as a page, side tabs still work, close docks it back', Object.values(pg).every(Boolean), pg);
     await js(`PT.PAGES.open('news'); PT.PAGES.open('learn'); true`); await new Promise((r) => setTimeout(r, 300)); await shot('page-tabs'); await js(`PT.PAGES.close('learn'); PT.PAGES.close('news'); true`);
-    const abd = JSON.parse(await js(`(() => { const a = document.querySelector('[data-sec="about"] .about-dev'); return JSON.stringify({ dev: !!a && /guiar-dev/.test(a.textContent), support: !!a && /สนับสนุนผู้พัฒนา/.test(a.textContent), issues: !!a && !!a.querySelector('a[href$="/issues"]') }); })()`));
+    const abd = JSON.parse(await js(`(() => { const a = document.querySelector('[data-sec="about"] .about-dev'); return JSON.stringify({ dev: !!a && /guitar-dev/.test(a.textContent), support: !!a && /สนับสนุนผู้พัฒนา/.test(a.textContent), issues: !!a && !!a.querySelector('a[href$="/issues"]') }); })()`));
     check('about: developer credit + support section', abd.dev && abd.support && abd.issues, abd);
     // ---------------- dashboard: many symbol charts + widgets, drag & drop, themes
     {

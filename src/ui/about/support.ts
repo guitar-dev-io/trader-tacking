@@ -1,7 +1,7 @@
 // Developer credit + "support the developer" channels. Entries without a url/qr are not shown.
 export interface SupportLink { label: string; sub?: string; url?: string; qr?: string; example?: boolean }
 export const SUPPORT: { developer: string; repo: string; links: SupportLink[] } = {
-  developer: 'guiar-dev',
+  developer: 'guitar-dev',
   repo: 'https://github.com/guitar-dev-io/trader-tacking',
   // EXAMPLES so the layout can be reviewed — replace with real channels (set example: false or remove the flag)
   links: [
