@@ -13,6 +13,10 @@ import { ui } from '../ui/registry';
 import type { PositionsSnapshot } from '../main/ipc';
 import * as M from '../core/money';
 import type { MoneyPosition } from '../core/money';
+import * as RR from '../core/risk-rules';
+import type { RiskReport, RiskDeal, RiskItem } from '../core/risk-rules';
+import { riskRules, getRiskRules, liveAccount } from '../ui/risk/risk-store';
+import { riskUpdate } from './risk-guard';
 
 // "My orders" (MT5, READ-ONLY): the EA reports the user's own open positions, pending orders and deal history.
 // Shown in the ราคา tab and as lines/markers on the chart. Nothing here can place, change or close an order.
@@ -36,25 +40,49 @@ const POSITIONS = (() => {
   const vpu = (p: MoneyPosition) => M.valuePerUnit(p, rate(p));
   const pctOfBal = (v: number | null) => { const b = data && data.acct && data.acct.balance; return v != null && b ? ` (${M.fmtPct((v / b) * 100)})` : ''; };
   const pxFmt = (p: { dg?: number }, x: number) => (p.dg != null ? x.toFixed(p.dg) : String(x));
-  let todayRealized: number | null = null, todayAt = 0;
+  let todayRealized: number | null = null, todayAt = 0, todayDeals: RiskDeal[] | null = null, tradeKey = '';
+  const dayStart = () => { const d0 = new Date(); d0.setHours(0, 0, 0, 0); return d0.getTime() / 1000; };
+  const orderSide = (t: string): 'buy' | 'sell' => (/^sell/.test(t) ? 'sell' : 'buy');
+  /** personal risk rules (src/core/risk-rules.ts) per MT5 account — positions/deals may carry an `account` id (multi-account) */
+  function riskReports(): RiskReport[] {
+    const rules = getRiskRules();
+    if (!data || !RR.anyOn(rules)) return [];
+    const withAcct = (x: object) => { const o = x as { account?: string | number | null; acc?: string | number | null }; return o.account ?? o.acc ?? null; };
+    const items: RiskItem[] = [
+      ...(data.positions || []).map((p) => ({ ...p, slMoney: p.sl > 0 ? M.riskAtSL(p, vpu(p)) : null, account: withAcct(p) })),
+      ...(data.orders || []).map((o) => { const op: MoneyPosition = { ...o, side: orderSide(o.type), open: o.price, price: o.price, profit: 0 };
+        return { ...op, ticket: o.ticket, time: o.time, pending: true, slMoney: o.sl > 0 ? M.riskAtSL(op, vpu(op)) : null, account: withAcct(o) }; }),
+    ];
+    const a = data.acct as PositionsSnapshot['acct'] & { login?: string | number; id?: string | number };
+    const list = (data as PositionsSnapshot & { accounts?: RR.RiskAccount[] }).accounts;
+    const accounts: RR.RiskAccount[] = list && list.length ? list : [{ id: a.login ?? a.id ?? null, currency: a.currency, balance: a.balance, equity: a.equity }];
+    return RR.evaluateAccounts({ rules, accounts, items, deals: todayDeals || [], dayStart: dayStart(), now: Date.now() / 1000 });
+  }
   /** money view for the panel (Positions.svelte) and the header pill */
   function moneyView() {
     if (!data) return null;
     const c = cur(), pos = data.positions || [];
     const t = M.accountTotals(data.acct, pos, rate);
     const bal = t.balance, pct = (x: number | null) => (x != null && bal ? (x / bal) * 100 : null);
-    const rows = pos.map((p) => { const v = vpu(p), sl = M.riskAtSL(p, v), tp = M.rewardAtTP(p, v); return { ticket: p.ticket, fl: M.floating(p), sl, tp, slPct: pct(sl), tpPct: pct(tp), noSL: !(p.sl > 0), pts: M.points(p.price, p.open, p.dg), ea: !!(p.tv && p.tsz) }; });
+    const reports = riskReports(), rules = getRiskRules();
+    // badge per position/order: the worst level of the rules it crosses (the plain "no SL" heads-up has its own badge)
+    const rk = (t: number) => { const msgs: string[] = [], lv = reports.map((r) => r.byTicket[t]).find(Boolean) || null;
+      for (const r of reports) for (const x of r.issues) if ((x.tickets || []).includes(t) && x.rule !== 'openRisk' && !(x.rule === 'noSL' && x.level === 'warning')) msgs.push(x.msg);
+      return msgs.length ? { level: lv, msgs } : null; };
+    const rows = pos.map((p) => { const v = vpu(p), sl = M.riskAtSL(p, v), tp = M.rewardAtTP(p, v); return { ticket: p.ticket, fl: M.floating(p), sl, tp, slPct: pct(sl), tpPct: pct(tp), noSL: !(p.sl > 0), pts: M.points(p.price, p.open, p.dg), ea: !!(p.tv && p.tsz), rk: rk(p.ticket) }; });
+    const orderRk: Record<number, ReturnType<typeof rk>> = {};
+    for (const o of data.orders || []) orderRk[o.ticket] = rk(o.ticket);
     const bySym: Record<string, MoneyPosition[]> = {};
     for (const p of pos) (bySym[p.s] = bySym[p.s] || []).push(p);
     const groups = Object.entries(bySym).filter(([, l]) => l.length > 1).map(([sym, l]) => ({ sym, ...M.aggregate(l) }));
     const today = todayRealized == null ? null : todayRealized + t.floating;
-    return { cur: c, cent: M.isCentCurrency(c), t, rows, groups, today, todayRealized };
+    return { cur: c, cent: M.isCentCurrency(c), t, rows, groups, today, todayRealized, risk: { on: RR.anyOn(rules), reports, rules, loaded: todayDeals != null }, orderRk };
   }
   async function loadToday() {
     if (!data || Date.now() - todayAt < 60000) return;
     todayAt = Date.now();
     const d0 = new Date(); d0.setHours(0, 0, 0, 0);
-    try { const ds = await vcg.mt5Deals(d0.getTime() / 1000, 0); todayRealized = M.realized(ds as any, d0.getTime() / 1000); render(); } catch (_: any) { /* old EA or offline: no today figure */ }
+    try { const ds = await vcg.mt5Deals(d0.getTime() / 1000, 0); todayDeals = ds as RiskDeal[]; todayRealized = M.realized(ds as any, d0.getTime() / 1000); render(); } catch (_: any) { /* old EA or offline: no today figure */ }
   }
   const ORD: Record<string, any> = { buy_limit: 'Buy Limit', sell_limit: 'Sell Limit', buy_stop: 'Buy Stop', sell_stop: 'Sell Stop', buy_stop_limit: 'Buy Stop Limit', sell_stop_limit: 'Sell Stop Limit' };
 
@@ -80,10 +108,12 @@ const POSITIONS = (() => {
     const el = panel(); if (!el) return;
     const show = S.source === 'mt5';
     el.classList.toggle('hidden', !show);
-    if (!show) return;
+    if (!show) { riskUpdate([], getRiskRules()); return; }
     if (!mounted) { mounted = true; el.replaceChildren(); mount(Positions, { target: el, props: { onRow: (sym: string) => { if (!same(sym, S.symbol)) switchSymbol(sym); }, onOpt: setOpt } }); }
-    posView.set({ data, deals, opt: { ...opt }, mt5: (connStatus || {}).mt5 || {}, same: (x: string) => !!same(x, S.symbol), m: moneyView() }); flushSync();
+    const m = moneyView();
+    posView.set({ data, deals, opt: { ...opt }, mt5: (connStatus || {}).mt5 || {}, same: (x: string) => !!same(x, S.symbol), m }); flushSync();
     pill();
+    riskUpdate(m && m.risk.loaded ? m.risk.reports : [], getRiskRules());
   }
 
   // ------------------------------------------------------------ chart
@@ -140,7 +170,14 @@ const POSITIONS = (() => {
     catch (e: any) { deals = []; toast('อ่านประวัติจาก MT5 ไม่ได้: ' + e.message, 'warn', 6000); }
     lastKey = ''; render(); drawChart();
   }
-  function update(p: PositionsSnapshot | null) { data = p; if (!p) { todayRealized = null; todayAt = 0; } specs(); render(); drawChart(); loadToday(); }
+  function update(p: PositionsSnapshot | null) {
+    data = p; if (!p) { todayRealized = null; todayDeals = null; todayAt = 0; }
+    // a position opened or closed → re-read today's deals now (trades today, daily loss, loss streak) instead of within a minute
+    const k = p ? (p.positions || []).map((x) => x.ticket).sort().join(',') : '';
+    if (p && k !== tradeKey) { if (tradeKey) todayAt = 0; tradeKey = k; }
+    liveAccount.set(p && p.acct && p.acct.balance > 0 ? p.acct.balance : null, (p && p.acct && p.acct.currency) || null);
+    specs(); render(); drawChart(); loadToday();
+  }
   // broker tick value/size per symbol (EA ≥ 1.04) → the planner ("คำนวณ" tab) uses it instead of the typical contract size
   let specKey = '';
   function specs() {
@@ -178,6 +215,7 @@ const POSITIONS = (() => {
   }
 
   vcg.onPositions(update);
+  riskRules.subscribe(() => { if (data) render(); if (ui.planner) ui.planner.render(); });
   setInterval(() => {
     const want = S.source === 'mt5';
     if (want !== subscribed) { subscribed = want; vcg.mt5Positions(want).then((p) => { if (want && p) update(p); }).catch(() => {}); if (!want) { data = null; deals = null; specs(); } }
@@ -188,4 +226,5 @@ const POSITIONS = (() => {
 
   return { data: () => data, deals: () => deals, refresh: () => { lastKey = ''; render(); drawChart(); } };
 })();
+def({ POSITIONS: [() => POSITIONS] });   // tests: PT.POSITIONS.refresh()
 export { POSITIONS };

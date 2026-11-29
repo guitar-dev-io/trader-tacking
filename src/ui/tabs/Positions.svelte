@@ -5,6 +5,7 @@
   import Icon from '../Icon.svelte';
   import { posView } from './positions-view';
   import { fmtMoney, usdEquivalent, fmtPct, signCls } from '../../core/money';
+  import RiskBar from '../risk/RiskBar.svelte';
 
   let { onRow, onOpt }: { onRow: (sym: string) => void; onOpt: (k: 'onChart' | 'hist' | 'days', v: boolean | number) => void } = $props();
   const ORD: Record<string, string> = { buy_limit: 'Buy Limit', sell_limit: 'Sell Limit', buy_stop: 'Buy Stop', sell_stop: 'Sell Stop', buy_stop_limit: 'Buy Stop Limit', sell_stop_limit: 'Sell Stop Limit' };
@@ -16,6 +17,8 @@
   const money = (x: number | null | undefined, sign = true) => fmtMoney(x, C, { sign });
   const eq = (x: number | null | undefined) => usdEquivalent(x, C);
   const row = (t: number) => (v.m ? v.m.rows.find((r: any) => r.ticket === t) : null);
+  /** badge for a position/order that crosses one of the user's own risk rules (title = the rule messages) */
+  const RK_TXT: Record<string, string> = { violation: 'เกินกฎ', warning: 'ใกล้กฎ' };
   const FL_TIP = 'กำไร/ขาดทุนลอยตัวตาม MT5 = profit + swap (ค่าคอมมิชชันตอนเปิดไม้ถูกหักไปจาก Balance แล้ว)';
   const a = $derived((v.data && v.data.acct) || {});
   const hist = $derived.by(() => {
@@ -47,13 +50,14 @@
     {#if v.data.positions.length}<span class="pos-sl" title="ถ้าทุกไม้โดน SL พร้อมกัน (เฉพาะไม้ที่ตั้ง SL)">ถ้าโดน SL ทั้งหมด<b class={cls(t.risk)}>{money(t.risk)}</b><small>{t.riskPct != null ? fmtPct(t.riskPct) + ' ของ Balance' : ''}{t.noSL ? ` · ${t.noSL} ไม้ไม่มี SL` : ''}</small></span>
     <span title="ถ้าทุกไม้ถึง TP (เฉพาะไม้ที่ตั้ง TP)">ถ้าถึง TP ทั้งหมด<b class={cls(t.reward)}>{money(t.reward)}</b><small>{t.noTP ? `${t.noTP} ไม้ไม่มี TP` : ''}</small></span>{/if}
   </div>{/if}
+  {#if v.m && v.m.risk}<RiskBar risk={v.m.risk} />{/if}
   {#if v.data.positions.length || v.data.orders.length}
     <table class="pos-t"><tbody>
-      {#each v.data.positions as p}{@const r = row(p.ticket)}<tr data-s={p.s} data-ticket={p.ticket} class={v.same(p.s) ? 'cur' : ''} onclick={() => onRow(p.s)}><td>{p.s}{#if r && r.noSL}<span class="pos-nosl" title="ไม้นี้ไม่ได้ตั้ง Stop Loss — ความเสี่ยงไม่จำกัด">ไม่มี SL</span>{/if}</td>
+      {#each v.data.positions as p}{@const r = row(p.ticket)}<tr data-s={p.s} data-ticket={p.ticket} class={v.same(p.s) ? 'cur' : ''} onclick={() => onRow(p.s)}><td>{p.s}{#if r && r.noSL}<span class="pos-nosl" title="ไม้นี้ไม่ได้ตั้ง Stop Loss — ความเสี่ยงไม่จำกัด">ไม่มี SL</span>{/if}{#if r && r.rk}<span class="pos-rk {r.rk.level}" data-rk={r.rk.level} title={r.rk.msgs.join('\n')}>{RK_TXT[r.rk.level] || 'กฎ'}</span>{/if}</td>
         <td class={p.side === 'buy' ? 'up' : 'down'}>{p.side === 'buy' ? 'Buy' : 'Sell'} {p.vol}</td><td>{p.open}<small>→ {p.price}{r && r.pts != null ? ` · ${r.pts.toLocaleString('en-US')} pts` : ''}</small></td>
         <td class={cls(p.profit + p.swap)} title={FL_TIP}>{money(p.profit + p.swap)}{#if r && (r.sl != null || r.tp != null)}<small class="pos-sltp">{#if r.sl != null}<span data-k="sl">SL {money(r.sl)}{r.slPct != null ? ` (${fmtPct(r.slPct, 2)})` : ''}</span>{/if}{#if r.tp != null}<span data-k="tp">TP {money(r.tp)}</span>{/if}</small>{/if}</td></tr>{/each}
       {#each (v.m && v.m.groups) || [] as g}<tr class="pos-sub" data-sub={g.sym}><td>รวม {g.sym}</td><td>{g.n} ไม้ · {g.lots} lot</td><td>{g.be != null ? 'คุ้มทุน ' + g.be.toFixed(2) : 'hedge เท่ากัน'}</td><td class={cls(g.floating)}>{money(g.floating)}</td></tr>{/each}
-      {#each v.data.orders as o}<tr data-s={o.s} class={v.same(o.s) ? 'cur' : ''} onclick={() => onRow(o.s)}><td>{o.s}</td><td>{ORD[o.type] || o.type} {o.vol}</td><td>{o.price}</td><td class="muted">รอ</td></tr>{/each}
+      {#each v.data.orders as o}{@const ork = v.m && v.m.orderRk ? v.m.orderRk[o.ticket] : null}<tr data-s={o.s} data-ticket={o.ticket} class={v.same(o.s) ? 'cur' : ''} onclick={() => onRow(o.s)}><td>{o.s}{#if ork}<span class="pos-rk {ork.level}" data-rk={ork.level} title={ork.msgs.join('\n')}>{RK_TXT[ork.level] || 'กฎ'}</span>{/if}</td><td>{ORD[o.type] || o.type} {o.vol}</td><td>{o.price}</td><td class="muted">รอ</td></tr>{/each}
     </tbody></table>
   {:else}<p class="muted pos-empty">ไม่มีออเดอร์เปิดอยู่</p>{/if}
 {/if}

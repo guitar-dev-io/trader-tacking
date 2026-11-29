@@ -50,6 +50,13 @@
     const e = parseFloat(S.plan.entry), s = parseFloat(S.plan.sl); if (!isFinite(e) || !isFinite(s)) return;
     S.plan.tp1 = fmt(e + (e - s)); S.plan.tp2 = fmt(e + 2 * (e - s)); api.savePlan(); api.changed();
   }
+  // recompute the plan at the per-trade rule: % of the planner's ทุน, or the rule's money when measured on the MT5 balance
+  function fitRule() {
+    const c = v.r.rule; if (!c) return;
+    if (c.src === 'plan') Object.assign(S.plan, { riskMode: 'pct', risk: String(c.pct) });
+    else Object.assign(S.plan, { riskMode: 'amt', risk: String(Math.floor(c.limit * 100) / 100) });
+    api.savePlan(); api.changed();
+  }
   const val = (ev: Event) => (ev.currentTarget as HTMLInputElement).value;
 </script>
 
@@ -101,6 +108,14 @@
 {#if v.ea}<p class="muted pl-ea" data-vpp-src="ea"><Icon name="check" size={12} />จาก MT5 (tick value ของโบรกเกอร์): {v.sym} ราคาขยับ 1.0 = {v.av != null ? api.money(v.av) : '—'} ต่อ {v.cent ? 'cent lot' : 'lot'}</p>
 {:else}<p class="muted" data-vpp-src="auto">อัตโนมัติ: {v.sym} 1 lot = {v.contract.toLocaleString()} หน่วย{#if v.av} → ราคาขยับ 1.0 = {v.cent ? v.av.toLocaleString() + ' USC ต่อ cent lot' : '$' + v.av.toLocaleString() + ' ต่อ lot'}{/if}{v.cent ? ' (บัญชีเซ็นต์: 1 cent lot = 1/100 ของ lot มาตรฐาน)' : ''} · ตรวจกับสเปกโบรกเกอร์อีกครั้ง</p>{/if}
 {#each v.r.warn as w}<div class="warn"><Icon name="triangle-alert" size={14} />{w}</div>{/each}
+{#if v.r.rule}
+  <div class="pl-rule {v.r.rule.over ? 'over' : 'ok'}" data-risk-plan={v.r.rule.over ? 'over' : 'ok'} data-max-lot={v.r.rule.maxLot ?? ''}>
+    <Icon name={v.r.rule.over ? 'shield' : 'shield-check'} size={14} />
+    <div>{#if v.r.rule.over}<b>ก่อนไปเปิดใน MT5:</b> {/if}{v.r.rule.msg}
+      <small>{v.r.rule.src === 'mt5' ? 'วัดกับ Balance จริงใน MT5' : 'วัดกับทุนที่ใส่ในเครื่องคำนวณ'} {api.money(v.r.rule.bal)} · แอปอ่านอย่างเดียว ไม่ได้ส่งออเดอร์</small>
+      {#if v.r.rule.over}<button type="button" data-risk-fit onclick={fitRule}>คำนวณใหม่ให้อยู่ในกฎ ({v.r.rule.pct}%)</button>{/if}</div>
+  </div>
+{/if}
 {#if v.r.rows.length}
   <div class="sum">
     <span>ความเสี่ยงที่ตั้ง</span><b>{api.money(v.r.risk)}{#if usdOf(v.r.risk)} <small class="pl-cent">{usdOf(v.r.risk)}</small>{/if}</b>

@@ -578,6 +578,94 @@ app.whenReady().then(async () => {
     const pc = JSON.parse(await js(`(() => { const keep = { ...PT.S.plan }; Object.assign(PT.S.plan, { account: 'auto', balance: '100000', riskMode: 'pct', risk: '1', side: 'buy', entry: '3500.00', sl: '3490.00', tp1: '', tp2: '', adds: '0', vpp: '', lotStep: 0.01, minLot: 0.01 });
       PT.renderPlanner(); const r = PT.computePlan(), vi = PT.vppInfo(); Object.assign(PT.S.plan, keep); PT.savePlan(); PT.renderPlanner(); return JSON.stringify({ src: vi.src, v: vi.v, lot: r.totalLot}); })()`));
     check('planner: MT5 cent account → USC tick value used (1,000 USC risk / 10.0 / 100 = 1.00 cent lot)', pc.src === 'ea' && Math.abs(pc.v - 100) < 1e-9 && Math.abs(pc.lot - 1) < 1e-9, pc);
+    // personal risk guardrails (src/core/risk-rules.ts · src/ui/risk · risk-guard.ts) with mocked EA data:
+    // balance $1,000 · #11 SELL 0.02 with $19.30 at SL · #12 SELL 0.01 without SL (same symbol) · today: 2 losing trades (−$25)
+    {
+      const nowS = Math.floor(Date.now() / 1000);
+      ipcMain.removeHandler('mt5-deals'); ipcMain.handle('mt5-deals', () => [
+        { ticket: 80, pos: 0, s: '', side: 'balance', entry: 'in', vol: 0, price: 0, profit: 300, commission: 0, swap: 0, time: nowS - 900 },
+        { ticket: 81, pos: 21, s: 'XAUUSD', side: 'buy', entry: 'in', vol: 0.01, price: 2000, profit: 0, commission: 0, swap: 0, time: nowS - 900 },
+        { ticket: 82, pos: 21, s: 'XAUUSD', side: 'sell', entry: 'out', vol: 0.01, price: 1988, profit: -12, commission: 0, swap: 0, time: nowS - 600 },
+        { ticket: 83, pos: 22, s: 'XAUUSD', side: 'buy', entry: 'in', vol: 0.01, price: 2000, profit: 0, commission: 0, swap: 0, time: nowS - 500 },
+        { ticket: 84, pos: 22, s: 'XAUUSD', side: 'sell', entry: 'out', vol: 0.01, price: 1987, profit: -13, commission: 0, swap: 0, time: nowS - 120 }]);
+      await js(`(() => { window.__notes = []; window.__NotifKeep = window.Notification; window.Notification = function (t, o) { window.__notes.push({ t, b: o && o.body }); };
+        localStorage.removeItem('risk.notified'); localStorage.removeItem('risk.bannerHidden'); localStorage.removeItem('salerts.cfg'); PT.RISK.set(null); return 1; })()`);
+      send('positions', null); await sleep(150); send('positions', await js('window.__posMoney')); await sleep(1300);
+      const off = JSON.parse(await js(`(() => { const el = document.getElementById('positions-panel');
+        return JSON.stringify({ off: !!el.querySelector('[data-risk=off]'), bar: !!el.querySelector('.risk-bar'), badges: el.querySelectorAll('.pos-rk').length, banner: !document.getElementById('risk-banner') || document.getElementById('risk-banner').classList.contains('hidden'), notes: window.__notes.length }); })()`));
+      check('risk rules: off by default — a hint to set them, no bar/badges/banner/notification', off.off && !off.bar && off.badges === 0 && off.banner && off.notes === 0, off);
+      // settings → กฎความเสี่ยง: presets fill the numbers and save locally
+      const st = JSON.parse(await js(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)); await PT.openSettings('risk'); await w(150);
+        const sec = document.querySelector('#modal-settings section[data-sec=risk]'), vis = sec && !sec.classList.contains('hidden');
+        document.querySelector('[data-risk-preset=conservative]').click(); await w(50); const c = PT.RISK.get(), saved = JSON.parse(localStorage.getItem('risk.rules') || 'null');
+        document.querySelector('[data-risk-preset=standard]').click(); await w(50); const s = PT.RISK.get();
+        const cb = document.querySelector('[data-rr="tradesPerDay.on"]'); cb.click(); await w(50); const t = PT.RISK.get().tradesPerDay.on;
+        document.querySelector('[data-risk-preset=off]').click(); await w(50); const o = PT.RISK.get();
+        PT.SETTINGS ? PT.SETTINGS.close() : document.querySelector('#modal-settings .x').click();
+        return JSON.stringify({ vis, nav: !!document.querySelector('.st-nav [data-st=risk]'), c: [c.perTrade.on, c.perTrade.pct, c.dailyLoss.value], saved: saved && saved.perTrade.pct, s: [s.perTrade.pct, s.dailyLoss.value], t, off: [o.perTrade.on, o.dailyLoss.on, o.coolDown.on], keepPct: o.perTrade.pct }); })()`));
+      check('risk rules: settings section with presets (conservative 1%/3%, standard 2%/5%), saved locally, all-off keeps the numbers', st.vis && st.nav && st.c[0] === true && st.c[1] === 1 && st.c[2] === 3 && st.saved === 1 && st.s[0] === 2 && st.s[1] === 5 && st.t === false && st.off.every((x) => x === false) && st.keepPct === 2, st);
+      // every rule on its own, then all together
+      const RULES = { perTrade: { on: true, pct: 1 }, dailyLoss: { on: true, mode: 'amt', value: 15, floating: true }, openRisk: { on: true, pct: 1.5 }, perSymbol: { on: true, max: 1 }, tradesPerDay: { on: true, max: 1 }, coolDown: { on: true, losses: 2, minutes: 60 } };
+      const each = JSON.parse(await js(`(() => { const R = ${JSON.stringify(RULES)}, out = {}, el = document.getElementById('positions-panel');
+        for (const k of Object.keys(R)) { PT.RISK.set({ [k]: R[k] });
+          out[k] = { rules: [...el.querySelectorAll('.risk-issues li')].map((li) => li.dataset.rule + ':' + li.className), text: [...el.querySelectorAll('.risk-issues li')].map((li) => li.textContent).join(' | '),
+            b11: (el.querySelector('tr[data-ticket="11"] .pos-rk') || {}).className || '', b12: (el.querySelector('tr[data-ticket="12"] .pos-rk') || {}).className || '',
+            meters: [...el.querySelectorAll('.risk-m')].map((m) => m.dataset.m + '=' + m.querySelector('b').textContent) }; }
+        return JSON.stringify(out); })()`));
+      const has = (k, rule, lvl) => each[k].rules.includes(rule + ':' + lvl);
+      check('risk rule per trade: #11 −$19.30 > 1% ($10.00) → violation badge; #12 without SL → violation (cannot be measured)', has('perTrade', 'perTrade', 'violation') && has('perTrade', 'noSL', 'violation') && /pos-rk violation/.test(each.perTrade.b11) && /pos-rk violation/.test(each.perTrade.b12) && /\$19\.30/.test(each.perTrade.text) && /\$10\.00/.test(each.perTrade.text) && /ตามกฎที่คุณตั้งไว้/.test(each.perTrade.text) && each.perTrade.meters.some((m) => m === 'pertrade=$10.00 (1%)'), each.perTrade);
+      check('risk rule daily loss: closed −$25 (deposit excluded) + floating +$5.30 = −$19.70 ≥ $15 → violation, suggests a break', has('dailyLoss', 'dailyLoss', 'violation') && /พัก/.test(each.dailyLoss.text) && each.dailyLoss.meters.some((m) => m === 'daily=$19.70 / $15.00'), each.dailyLoss);
+      check('risk rule open risk: $19.30 at SL > 1.5% ($15.00) → violation, meter shows used / allowed', has('openRisk', 'openRisk', 'violation') && each.openRisk.meters.some((m) => /^open=\$19\.30 \/ \$15\.00/.test(m)) && each.openRisk.b11 === '', each.openRisk);
+      check('risk rule positions per symbol: 2 open > 1 → violation on both rows', has('perSymbol', 'perSymbol', 'violation') && /violation/.test(each.perSymbol.b11) && /violation/.test(each.perSymbol.b12), each.perSymbol);
+      check('risk rule trades per day: 2 opened today > 1 → violation, meter "2 / 1 ไม้"', has('tradesPerDay', 'tradesPerDay', 'violation') && each.tradesPerDay.meters.some((m) => m === 'trades=2 / 1 ไม้'), each.tradesPerDay);
+      check('risk rule cool-down: 2 losses in a row → reminder with time left, no badge on positions', has('coolDown', 'coolDown', 'warning') && /ขาดทุนติดกัน 2 ไม้/.test(each.coolDown.text) && /เหลืออีก \d+ นาที/.test(each.coolDown.text) && each.coolDown.b11 === '' && each.coolDown.meters.some((m) => /^streak=2 \/ 2 ไม้ · พักถึง/.test(m)), each.coolDown);
+      check('risk rules: wording is non-advisory (no buy/sell/close instructions)', Object.values(each).every((x) => !/ควรซื้อ|ควรขาย|ปิดไม้นี้|ซื้อเลย|ขายเลย/.test(x.text)), null);
+      // all rules on: banner + in-panel stop note; desktop notification once per breach (start from a clean "already told" list)
+      await js(`(() => { window.__notes = []; localStorage.removeItem('risk.notified'); PT.RISK.set(null); return 1; })()`);
+      const before = await js('window.__notes.length');
+      await js(`PT.RISK.set(${JSON.stringify(RULES)}); PT.POSITIONS && PT.POSITIONS.refresh && PT.POSITIONS.refresh(); 1`); await sleep(1300);
+      const all = JSON.parse(await js(`(() => { const el = document.getElementById('positions-panel'), b = document.getElementById('risk-banner');
+        return JSON.stringify({ v: +el.querySelector('.risk-bar').dataset.violations, stop: !!el.querySelector('[data-risk-stop]'), state: el.querySelector('.risk-state').textContent,
+          banner: b && !b.classList.contains('hidden') ? b.textContent : null, kind: b && b.dataset.kind, notes: window.__notes.length, first: window.__notes[0] || null,
+          toast: [...document.querySelectorAll('#toasts .toast')].some((t) => /กฎ/.test(t.textContent)) }); })()`));
+      await shot('risk-panel');
+      check('risk rules: all on → violations counted, "daily loss reached" banner + panel note suggesting a break', all.v >= 6 && all.stop && /เกินกฎ/.test(all.state) && all.banner && /ถึงขีดขาดทุนต่อวัน/.test(all.banner) && /พักก่อน/.test(all.banner) && /ไม่ได้ปิดหรือหยุดออเดอร์/.test(all.banner) && all.kind === 'daily', all);
+      check('risk rules: one desktop notification for the new breaches (+ toast), read-only note in it', before === 0 && all.notes === 1 && /อ่านอย่างเดียว/.test(all.first.b) && all.toast, { before, notes: all.notes, first: all.first });
+      send('positions', await js('window.__posMoney')); await sleep(1300); await js('PT.POSITIONS && PT.POSITIONS.refresh && PT.POSITIONS.refresh(); 1'); await sleep(200);
+      check('risk rules: no repeat notification for the same breach', (await js('window.__notes.length')) === 1, null);
+      // quiet hours of smart alerts: new breach today → in-app only
+      await js(`(() => { localStorage.setItem('salerts.cfg', JSON.stringify({ quiet: { on: true, from: '00:00', to: '23:59' } })); localStorage.removeItem('risk.notified'); PT.POSITIONS.refresh(); return 1; })()`); await sleep(200);
+      const q = JSON.parse(await js(`JSON.stringify({ notes: window.__notes.length, sent: (JSON.parse(localStorage.getItem('risk.notified') || '{}').ids || []).length })`));
+      check('risk rules: quiet hours (smart alerts) → no desktop notification, breach still recorded', q.notes === 1 && q.sent >= 6, q);
+      // banner: hide for today
+      const hb = JSON.parse(await js(`(() => { document.querySelector('#risk-banner button').click(); PT.POSITIONS.refresh(); return JSON.stringify({ hidden: document.getElementById('risk-banner').classList.contains('hidden') }); })()`));
+      check('risk rules: banner can be hidden for today', hb.hidden, hb);
+      // planner: plan over the per-trade rule → warning before going to MT5 + max lot, measured on the MT5 balance
+      const pl = JSON.parse(await js(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)), keep = { ...PT.S.plan }; document.querySelector('#tabs [data-tab="calc"]').click();
+        PT.RISK.set({ perTrade: { on: true, pct: 1 } });
+        Object.assign(PT.S.plan, { account: 'std', balance: '1000', riskMode: 'pct', risk: '2', side: 'buy', entry: '3500.00', sl: '3490.00', tp1: '', tp2: '', adds: '0', vpp: '100', lotStep: 0.01, minLot: 0.01 });
+        PT.renderPlanner(); await w(50); const r = PT.computePlan(), el = document.querySelector('#planner [data-risk-plan]');
+        const out = { lot: r.totalLot, over: r.rule && r.rule.over, max: r.rule && r.rule.maxLot, src: r.rule && r.rule.src, ui: el && el.dataset.riskPlan, uiMax: el && el.dataset.maxLot, text: el ? el.textContent : '' };
+        if (el) { el.scrollIntoView({ block: 'center' }); await w(100); }
+        window.__planKeep2 = keep; return JSON.stringify(out); })()`));
+      await shot('risk-planner');
+      const fit = JSON.parse(await js(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)); const b = document.querySelector('#planner [data-risk-fit]'); b && b.click(); await w(50);
+        const r = PT.computePlan(), el = document.querySelector('#planner [data-risk-plan]'); const out = { btn: !!b, lot: r.totalLot, ui: el && el.dataset.riskPlan, mode: PT.S.plan.riskMode, risk: PT.S.plan.risk };
+        PT.RISK.set(null); PT.renderPlanner(); out.off = !document.querySelector('#planner [data-risk-plan]');
+        Object.assign(PT.S.plan, window.__planKeep2); PT.savePlan(); PT.renderPlanner(); document.querySelector('#tabs [data-tab="market"]').click(); return JSON.stringify(out); })()`));
+      check('risk planner: 0.02 lot loses $20 at SL > 1% of the MT5 balance ($10) → warning before MT5 + max lot 0.01', pl.lot === 0.02 && pl.over === true && pl.max === 0.01 && pl.src === 'mt5' && pl.ui === 'over' && pl.uiMax === '0.01' && /ก่อนไปเปิดใน MT5/.test(pl.text) && /lot สูงสุดตามกฎนี้ ≈ 0\.01/.test(pl.text) && /ตามกฎที่คุณตั้งไว้/.test(pl.text), pl);
+      check('risk planner: "recalculate within the rule" → 0.01 lot, within the rule; rule off → no note', fit.btn && Math.abs(fit.lot - 0.01) < 1e-9 && fit.ui === 'ok' && fit.mode === 'amt' && fit.off, fit);
+      // two MT5 accounts (accounts list from the multi-account agent): evaluated per account
+      await js(`(() => { const m = JSON.parse(JSON.stringify(window.__posMoney)); m.accounts = [{ id: 'a1', currency: 'USD', balance: 1000 }, { id: 'a2', currency: 'USD', balance: 100000 }];
+        m.positions[0].acc = 'a2'; m.positions[1].acc = 'a1'; window.__posMulti = m; return 1; })()`);
+      await js(`PT.RISK.set({ perTrade: { on: true, pct: 1 } }); 1`);
+      send('positions', await js('window.__posMulti')); await sleep(1300);
+      const mm = JSON.parse(await js(`(() => { const el = document.getElementById('positions-panel'), bars = [...el.querySelectorAll('.risk-bar')];
+        return JSON.stringify({ n: bars.length, acc: bars.map((b) => b.dataset.riskAccount), a2: bars[1] ? [...bars[1].querySelectorAll('.risk-issues li')].map((li) => li.dataset.rule) : null, a1: bars[0] ? [...bars[0].querySelectorAll('.risk-issues li')].map((li) => li.dataset.rule) : null, b11: (el.querySelector('tr[data-ticket="11"] .pos-rk') || {}).className || '' }); })()`));
+      check('risk rules: several MT5 accounts → one bar per account ($19.30 is within 1% of $100k on a2; #12 without SL on a1)', mm.n === 2 && mm.acc.join() === 'a1,a2' && mm.a2.length === 0 && mm.a1.join() === 'noSL' && mm.b11 === '', mm);
+      await js(`(() => { PT.RISK.set(null); localStorage.removeItem('salerts.cfg'); localStorage.removeItem('risk.notified'); localStorage.removeItem('risk.bannerHidden'); if (window.__NotifKeep) window.Notification = window.__NotifKeep; return 1; })()`);
+      ipcMain.removeHandler('mt5-deals'); ipcMain.handle('mt5-deals', () => []);
+    }
     send('positions', await js('window.__posMoney')); await new Promise((r) => setTimeout(r, 1300)); await shot('money-chart');
     send('status', { connected: true, loggedIn: true, stage: 'connected', symbols: ['XAUUSD'], traySymbol: 'XAUUSD', source: 'vcg' });
     await js(`PT.S.source = 'vcg'; true`); send('positions', null);

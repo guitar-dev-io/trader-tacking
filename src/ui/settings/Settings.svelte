@@ -4,6 +4,7 @@
   import { flushSync } from 'svelte';
   import Icon from '../Icon.svelte';
   import About from '../about/About.svelte';
+  import RiskRules from '../risk/RiskRules.svelte';
   import { S, store, THEME, setMainCfg } from '../../state';
   import { toast } from '../toast';
   import { ui } from '../registry';
@@ -43,7 +44,7 @@
   THEME.onChange(() => { themePref = THEME.pref(); });
   vcg.onStatus((st: any) => { status = st; });
 
-  const NAV: [string, string][] = [['general', 'ทั่วไป'], ['source', 'แหล่งราคา / บัญชี'], ['conn', 'เน็ต / ความเสถียร'], ['notif', 'แจ้งเตือน'], ['sess', 'ช่วงเวลาตลาด'], ['an', 'การวิเคราะห์'], ['claude', 'Claude'], ['api', 'API / Webhook'], ['data', 'ข้อมูล'], ['about', 'เกี่ยวกับ']];
+  const NAV: [string, string][] = [['general', 'ทั่วไป'], ['source', 'แหล่งราคา / บัญชี'], ['conn', 'เน็ต / ความเสถียร'], ['notif', 'แจ้งเตือน'], ['risk', 'กฎความเสี่ยง'], ['sess', 'ช่วงเวลาตลาด'], ['an', 'การวิเคราะห์'], ['claude', 'Claude'], ['api', 'API / Webhook'], ['data', 'ข้อมูล'], ['about', 'เกี่ยวกับ']];
   const UI_TOGGLES: [string, string][] = [['side', 'แถบด้านขวา (ราคา/วิเคราะห์/ฝึก…)'], ['tools', 'แถบเครื่องมือวาด'], ['toolbar', 'แถบเครื่องมือด้านบนกราฟ'], ['bottom', 'แถบล่าง (ช่วงเวลา/session/นาฬิกา)'], ['zoom', 'ปุ่มซูมใต้กราฟ'], ['legend', 'ข้อความ OHLC และอินดิเคเตอร์มุมซ้ายบน'], ['netbanner', 'แถบเตือนเน็ตช้าด้านบน']];
 
   // ------------------------------------------------------------ open / save
@@ -320,6 +321,11 @@
         <div class="row"><label for="st-stale">ไม่มีราคาเกิน</label><input id="st-stale" type="number" min="10" step="5" bind:value={f.stale}><span class="muted">วินาที → เตือน "ราคาค้าง"</span></div>
         <div class="row"><label for="st-stuck">หลุดนานเกิน</label><input id="st-stuck" type="number" min="20" step="10" bind:value={f.stuck}><span class="muted">วินาที → โหลด WebTrader ใหม่อัตโนมัติ</span></div>
         <label class="chk"><input type="checkbox" id="st-netnotify" bind:checked={f.netnotify}> แจ้งเตือนบน macOS เมื่อการเชื่อมต่อแย่ลง</label>
+      </section>
+
+      <section data-sec="risk" class:hidden={section !== 'risk'}>
+        <h4>กฎความเสี่ยงส่วนตัว</h4>
+        <RiskRules />
       </section>
 
       <section data-sec="notif" class:hidden={section !== 'notif'}>

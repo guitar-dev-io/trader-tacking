@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SHARED = { analysis: 'AN', bounce: 'BOUNCE', mm: 'MM', journal: 'JOURNAL' };
-export const NODE_ONLY = ['ea-version', 'mt5-protocol', 'drawings-io', 'pine-export', 'money', 'journal-insights', 'alert-rules'];
+export const NODE_ONLY = ['ea-version', 'mt5-protocol', 'drawings-io', 'pine-export', 'money', 'journal-insights', 'alert-rules', 'risk-rules'];
 
 export async function buildCore({ quiet = false } = {}) {
   const out = path.join(root, 'gen');

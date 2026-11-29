@@ -10,6 +10,9 @@ import { eaSpecs } from '../ui/tabs/positions-view';
 import Planner from '../ui/tabs/Planner.svelte';
 import { plannerTick } from '../ui/tabs/planner-view';
 import { ui } from '../ui/registry';
+import { checkPlan } from '../core/risk-rules';
+import type { PlanCheck } from '../core/risk-rules';
+import { getRiskRules, liveAccount } from '../ui/risk/risk-store';
 def({ savePlan: [() => savePlan], computePlan: [() => computePlan], renderPlanner: [() => renderPlanner], vppInfo: [() => vppInfo] });
 // Position & scale-in calculator ("คำนวณ" tab): lot size from risk, add-on (เติมไม้) levels, average price,
 // loss at SL, profit at TP, and the plan drawn on the chart.
@@ -87,7 +90,9 @@ function plannerLot(entry: number, sl: number) {
 /** one entry of the calculator table (main entry + scale-in adds) */
 export interface PlanLevel { i: number; price: number; w: number; lot?: number }
 export interface PlanRow extends PlanLevel { lot: number; cumLot: number; avg: number | null; slLoss: number | null; trailSL: number | null; trailPnl: number | null; tp1: number | null; tp2: number | null; dist: number }
-export interface PlanResult { warn: string[]; rows: PlanRow[]; totalLot?: number; avg?: number | null; maxLoss?: number | null; v?: number; spacing?: number; risk?: number; firstOnly?: PlanRow; error?: string; err?: string }
+export interface PlanResult { warn: string[]; rows: PlanRow[]; totalLot?: number; avg?: number | null; maxLoss?: number | null; v?: number; spacing?: number; risk?: number; firstOnly?: PlanRow; error?: string; err?: string;
+  /** the plan vs the user's own per-trade risk rule (null = rule off); `bal` = balance it was measured against */
+  rule?: (PlanCheck & { bal: number; src: 'mt5' | 'plan' }) | null }
 function computePlan(): PlanResult {
   const p = S.plan, dir = p.side === 'buy' ? 1 : -1;
   const entry = parseFloat(p.entry), sl = parseFloat(p.sl), tp1 = parseFloat(p.tp1), tp2 = parseFloat(p.tp2);
@@ -127,9 +132,22 @@ function computePlan(): PlanResult {
   if (p.mode === 'avg' && adds) out.warn.push('การเติมไม้เฉลี่ยต้นทุน (สวนทาง) จะเพิ่มขนาดสถานะตอนราคาวิ่งผิดทาง — ต้องตั้ง SL รวมเสมอ ห้ามเลื่อน SL ออก');
   if (p.mode === 'pyramid' && adds && p.trail === 'none') out.warn.push('Pyramid: ปกติควรเลื่อน SL ตามขึ้นมาเมื่อเติมไม้ — เลือก "เลื่อน SL เมื่อเข้าต่อ" เพื่อดูผลแบบเลื่อน SL (ตาราง "โดน SL" ยังเป็นกรณีแย่สุดเสมอ)');
   if (out.maxLoss != null && Math.abs(out.maxLoss) > +p.balance * 0.05) out.warn.push(`ขาดทุนสูงสุด ${money(out.maxLoss)} เกิน 5% ของทุน`);
+  out.rule = planRule(out, step, minLot);
   return out;
 }
 
+/**
+ * Planned loss at SL (all entries) vs the per-trade rule the user set (การตั้งค่า → กฎความเสี่ยง). Measured against the
+ * live MT5 balance when the account currency matches the planner (USD / USC), else against the planner's ทุน.
+ */
+function planRule(r: PlanResult, step: number, minLot: number): PlanResult['rule'] {
+  if (r.maxLoss == null || !r.totalLot) return null;
+  const live = liveAccount.get(), liveCur = live.currency ? (isCentCurrency(live.currency) ? 'USC' : String(live.currency).toUpperCase()) : null;
+  const useLive = S.source === 'mt5' && live.balance != null && live.balance > 0 && liveCur === CUR();
+  const bal = useLive ? (live.balance as number) : +S.plan.balance;
+  const c = checkPlan(getRiskRules(), { balance: bal, loss: Math.abs(r.maxLoss), lot: r.totalLot, step, minLot, currency: CUR() });
+  return c ? { ...c, bal, src: useLive ? 'mt5' : 'plan' } : null;
+}
 // the tab UI is src/ui/tabs/Planner.svelte; renderPlanner() re-renders it (after outside changes to S.plan)
 function renderPlanner() { plannerTick.update((n) => n + 1); flushSync(); }
 
