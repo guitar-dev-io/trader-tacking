@@ -12,6 +12,7 @@ import { addAlert, loadChart } from '../app/app-data';
 import { el, label, logicalToTime, lToX, resetLabels, svg, timeToLogical, txt, yOf } from '../ui/overlay';
 import { drawAnalysis } from './analysis-overlay';
 import { renderTfs } from '../app/app';
+import { calendarFeatures } from '../app/calendar-source';
 import { TXT } from './text-tools';
 import { chartHooks, onChartEvent } from './hooks';
 import { drawings, drawingsKey, saveDrawings, setDrawings } from './drawings';
@@ -485,7 +486,7 @@ $('cs-btn').onclick = (e: MouseEvent) => {
     <div class="item"><span>สีแบบ VCG (น้ำเงิน/แดง)</span><button id="cs-vcg">ใช้</button></div>
     <label class="item"><input type="checkbox" id="cs-grid" ${S.chartCfg.grid ? 'checked' : ''}> เส้นตาราง</label>
     <label class="item"><input type="checkbox" id="cs-sess" ${S.showSessions ? 'checked' : ''}> แสดงช่วงเวลาตลาด (Sessions)</label>
-    <label class="item"><input type="checkbox" id="cs-news" ${S.chartCfg.news ? 'checked' : ''}> แสดงเวลาข่าวสำคัญบนกราฟ</label>
+    <label class="item" title="ปิดไว้เป็นค่าเริ่มต้น — ข้อมูลปฏิทินมาจากผู้ให้บริการภายนอก"><input type="checkbox" id="cs-news" ${calendarFeatures.on() ? 'checked' : ''}> ${calendarFeatures.label()}</label>
     <div class="group">ระดับ Fibonacci (คั่นด้วย ,)</div>
     <div class="item fibrow"><span>ย่อตัว</span><input id="cs-fib" value="${FIB.join(', ')}"></div>
     <label class="item"><input type="checkbox" id="cs-fibrev" ${FIB_REVERSE ? 'checked' : ''}> Fibo กลับด้าน: จุดแรก = 0, จุดที่สอง = 1 (ระดับ 1.272 / 1.618 / 2 / 2.618 ต่อเลยจุดที่สอง เป็นเป้า)</label>
@@ -497,7 +498,7 @@ $('cs-btn').onclick = (e: MouseEvent) => {
   $('cs-down').oninput = () => { S.chartCfg.down = $('cs-down').value; save(); };
   $('cs-vcg').onclick = () => { S.chartCfg.up = '#3b5bdb'; S.chartCfg.down = '#e03131'; $('cs-up').value = S.chartCfg.up; $('cs-down').value = S.chartCfg.down; save(); };
   $('cs-grid').onchange = () => { S.chartCfg.grid = $('cs-grid').checked; save(); };
-  $('cs-news').onchange = () => { S.chartCfg.news = $('cs-news').checked; store.set('chartCfg', S.chartCfg); view.dirty = true; };
+  $('cs-news').onchange = () => calendarFeatures.set($('cs-news').checked);
   const parseLv = (v: string): number[] => [...new Set(String(v).split(/[,\s]+/).map(Number).filter((x) => isFinite(x) && x >= -5 && x <= 10))];
   $('cs-fib').onchange = () => { const a = parseLv($('cs-fib').value); if (a.length) { setFib(a); store.set('fibLevels', FIB); } $('cs-fib').value = FIB.join(', '); view.dirty = true; };
   $('cs-fibx').onchange = () => { const a = parseLv($('cs-fibx').value); if (a.length) { setFibX(a); store.set('fibExtLevels', FIBX); } $('cs-fibx').value = FIBX.join(', '); view.dirty = true; };

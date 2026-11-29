@@ -54,6 +54,7 @@ function runAnalysis() {
   if (performance.now() - t0 > 400) vcg.log('warn', `วิเคราะห์ช้า: ${Math.round(performance.now() - t0)} ms (${closed.length} แท่ง · โครงสร้าง ${PERF.analyze} · จุดเด้ง ${PERF.bounce} · แสดงผล ${PERF.render} ms)`, null, 'perf');
   pushAnalysis();
   ui.bounce?.checkNewSignal();
+  ui.alerts?.onBar();
   view.dirty = true;
 }
 function activeSignal() {

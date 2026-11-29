@@ -1,4 +1,5 @@
 import { def } from '../pt';
+import { ui } from '../ui/registry';
 import { view } from '../state';
 import { toast } from '../ui/toast';
 import { AN, BOUNCE } from '../legacy/core';
@@ -155,6 +156,19 @@ import type { Drawing } from '../chart/types';
   const CMDS: Record<string, any> = {
     perf,
     news: (a: any) => (typeof HEADLINES !== 'undefined' ? { symbol: S.symbol, headlines: HEADLINES.list(a || {}), calendar: typeof NEWS !== 'undefined' && NEWS.upcoming ? NEWS.upcoming(10) : [] } : { headlines: [] }),
+    // read-only: the user's smart-alert rules and the recently fired alerts (smart-alerts.ts)
+    alerts: (a: any) => {
+      if (!ui.alerts) return { rules: [], history: [] };
+      const L = ui.alerts.list(), n = Math.min(100, Math.max(1, Number(a && a.limit) || 20));
+      const iso = (ms?: number) => (ms ? new Date(ms).toISOString() : null);
+      return {
+        note: 'Read-only. Alerts only notify the user; nothing is traded.',
+        rules: L.rules.filter((r: any) => !(a && a.activeOnly) || r.enabled).map((r: any) => ({ id: r.id, kind: r.kind, symbol: r.symbol, tf: r.tf || null, enabled: r.enabled, once: r.once, cooldownMin: r.cooldownMin, description: r.description, lastFired: iso(r.state.lastFire), done: !!r.state.done })),
+        history: L.history.slice(0, n).map((h: any) => ({ time: iso(h.time), symbol: h.symbol, tf: h.tf || null, kind: h.kind, price: h.price, title: h.title, reason: h.reason, barTimeUtc: h.barTime || null, quietHours: !!h.quiet })),
+        delivery: { sound: L.cfg.sound, os: L.cfg.os, telegramWebhook: L.cfg.push, quietHours: L.cfg.quiet },
+        newsCalendar: L.news || null,   // pre-news rules and chart markers run only when the user opted in
+      };
+    },
     view: viewInfo, open_chart: openChart, candles, analysis, bounce, draw, clear_drawings: clearDrawings, plan,
     chart_rect: () => { const r = document.getElementById('chart-wrap')!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; },
   };

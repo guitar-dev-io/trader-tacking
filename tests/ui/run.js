@@ -49,7 +49,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('get-settings', () => ({ api: {}, webhook: {}, telegram: {}, net: { slowMs: 800, delayMs: 3000, staleSec: 45, stuckSec: 60, notify: false }, version: 'test', source: 'vcg' }));
   ipcMain.handle('set-settings', (_e, v) => { globalThis.__savedSettings = v; return true; });
   ipcMain.handle('mt5-update-ea', () => { globalThis.__eaCalls = (globalThis.__eaCalls || []).concat('update'); return { ok: true, steps: [] }; }); ipcMain.handle('mt5-open-editor', () => { globalThis.__eaCalls = (globalThis.__eaCalls || []).concat('editor'); return true; }); ipcMain.handle('notify', () => 0); ipcMain.handle('sign-out', () => true);
-  ipcMain.handle('fetch-json', () => { throw new Error('offline (test)'); });
+  ipcMain.handle('fetch-json', (_e, url) => { if (/faireconomy/.test(url || '') && globalThis.__cal) return globalThis.__cal; throw new Error('offline (test)'); });   // __cal: economic-calendar fixture (smart alerts)
   const iso = (m) => new Date(Date.now() - m * 60000);
   const RSS = {
     'www.fxstreet.com': `<?xml version="1.0"?><rss version="2.0"><channel><title>FXStreet</title>
@@ -392,6 +392,106 @@ app.whenReady().then(async () => {
     check('layout: toolbar does not overlap side panel', lay.shot <= lay.side, lay);
     await A.shot('layout');
     // MT5 selected but no account data yet: a clear "no MT5 data" state, never $0.00 figures, no header pill
+    // smart alerts (smart-alerts.ts + core/alert-rules.ts): preset → simulated candle close → toast + history (+ jump);
+    // news markers + tooltip on the chart; pre-news alerts at 15/5 min with a mocked clock; header badge; Claude command
+    {
+      const H = 3600, t0 = Math.floor(Date.now() / 1000 / H) * H, M = (m) => new Date(Date.now() + m * 60000).toISOString();
+      globalThis.__cal = [
+        { title: 'CPI m/m', country: 'USD', date: M(12), impact: 'High', forecast: '0.3%', previous: '0.2%' },
+        { title: 'Unemployment Claims', country: 'USD', date: new Date((t0 - 6 * H) * 1000).toISOString(), impact: 'Medium', forecast: '221K', previous: '218K' },
+        { title: 'Fed Chair Powell Speaks', country: 'USD', date: new Date((t0 - 14 * H) * 1000).toISOString(), impact: 'High', forecast: '', previous: '' },
+        { title: 'BOJ Policy Rate', country: 'JPY', date: new Date((t0 - 10 * H) * 1000).toISOString(), impact: 'High', forecast: '0.5%', previous: '0.5%' }];
+      const hist = candles(600, H, 11);
+      send('chart', { type: 'chart', slot: 'main', data: { history: { candles: hist } } }); await sleep(1300);
+      // calendar features are opt-in (calendar-source.ts — provider terms): off by default → no markers, no pre-news rule
+      await js(`document.querySelector('#tabs [data-tab="market"]').click(); PT.NEWS.refresh(true); PT.SMART_ALERTS.clearHistory(); PT.dirty = true; 1`); await sleep(600);
+      const off = JSON.parse(await js(`JSON.stringify({ on: PT.SMART_ALERTS.list().cfg && !!PT.S.chartCfg.news, marks: PT.NEWS.marks().length, newsRules: PT.SMART_ALERTS.list().rules.filter((r) => r.kind === 'news').length, owns: PT.SMART_ALERTS.ownsNews() })`));
+      check('news calendar: opt-in — off by default (no chart markers, no default pre-news rule)', !off.on && off.marks === 0 && off.newsRules === 0 && !off.owns, off);
+      await js(`PT.SMART_ALERTS.open(); 1`); await sleep(250);
+      const optin = JSON.parse(await js(`(() => { const c = document.getElementById('sa-news-on'); const lbl = c ? c.closest('label').textContent : ''; c && c.click(); return JSON.stringify({ has: !!c, lbl, on: !!PT.S.chartCfg.news }); })()`));
+      check('news calendar: opt-in switch names the provider and turns the features on', optin.has && /Forex Factory/.test(optin.lbl) && /แหล่งภายนอก/.test(optin.lbl) && optin.on, optin);
+      await js(`PT.SMART_ALERTS.close(); 1`); await sleep(150);
+      // preset from the ราคา tab, then a candle that pokes into the nearest bounce zone and closes (= a new bar opens).
+      // Demand when the fixture has a Buy zone, otherwise Supply; wait for the bounce finder first.
+      for (let i = 0; i < 25 && !(await js(`!!(PT.S.B && (PT.S.B.buy.length || PT.S.B.sell.length))`)); i++) { await js(`PT.runBounce && PT.runBounce(); 1`); await sleep(200); }
+      const pre = JSON.parse(await js(`(() => { const B = PT.S.B || { buy: [], sell: [] }, side = B.buy.length ? 'buy' : 'sell', z = B[side][0];
+        const b = document.querySelector('#smart-alerts [data-preset=' + (side === 'buy' ? 'demand' : 'supply') + ']'); b && b.click();
+        const r = PT.SMART_ALERTS.list().rules.find((x) => x.kind === 'zone' && x.side === side);
+        if (r && z && !(z.stars >= (r.minScore || 0))) PT.SMART_ALERTS.updateRule(r.id, { minScore: 0 });
+        return JSON.stringify({ side, btn: !!b, rule: !!r, zone: z ? [Math.min(z.lo, z.hi), Math.max(z.lo, z.hi)] : null, mini: /ใช้งาน [0-9]+ กฎ/.test(document.getElementById('smart-alerts').textContent), nb: B.buy.length, ns: B.sell.length }); })()`));
+      check('smart alerts: preset button in the ราคา tab adds a Demand/Supply-zone rule', pre.btn && pre.rule && pre.mini && !!pre.zone, pre);
+      if (pre.zone) {
+        const lt = Number(hist.at(-1).timeSeconds), e = (v) => ({ scale: 2, value: Math.round(v * 100) });
+        const cl = await js(`PT.S.candles.at(-1).close`), mid = (pre.zone[0] + pre.zone[1]) / 2, buy = pre.side === 'buy';
+        const out = buy ? Math.max(cl, pre.zone[1]) + 0.5 : Math.min(cl, pre.zone[0]) - 0.5;   // stays outside, wick into the zone
+        const bar = buy ? { open: e(out), high: e(out + 0.3), low: e(mid), close: e(out) } : { open: e(out), high: e(mid), low: e(out - 0.3), close: e(out) };
+        send('chart', { type: 'chart', slot: 'main', data: { updates: { candles: [{ timeSeconds: String(lt), ...bar }] } } }); await sleep(150);
+        send('chart', { type: 'chart', slot: 'main', data: { updates: { candles: [{ timeSeconds: String(lt + H), open: e(out), high: e(out + 0.2), low: e(out - 0.2), close: e(out) }] } } }); await sleep(700);
+      }
+      const fired = JSON.parse(await js(`(() => { const h = PT.SMART_ALERTS.list().history; const t = [...document.querySelectorAll('#toasts .toast')].map((x) => x.textContent);
+        return JSON.stringify({ n: h.length, kind: h[0] && h[0].kind, title: h[0] && h[0].title, reason: h[0] && h[0].reason, bar: h[0] && h[0].barTime, toast: t.some((x) => !/เพิ่มการแจ้งเตือน/.test(x) && /เข้าโซน/.test(x)), mini: document.querySelectorAll('#smart-alerts .sa-last .sa-jump').length }); })()`));
+      check('smart alerts: simulated candle into the zone → toast + history entry with a Thai reason', fired.n >= 1 && fired.kind === 'zone' && fired.toast && /ราคาเข้าโซน/.test(fired.reason || '') && fired.mini >= 1, fired);
+      const jp = JSON.parse(await js(`(async () => { PT.chart.timeScale().scrollToRealTime(); PT.chart.timeScale().setVisibleLogicalRange({ from: 0, to: 80 }); await new Promise((r) => setTimeout(r, 100));
+        document.querySelector('#smart-alerts .sa-jump').click(); await new Promise((r) => setTimeout(r, 200)); const v = PT.chart.timeScale().getVisibleRange(); const h = PT.SMART_ALERTS.list().history[0];
+        const t = h.barTime + (PT.S.candles.at(-1).time - (h.barTime + 3600)); return JSON.stringify({ ok: !!v && v.from <= t && v.to >= t }); })()`));
+      check('smart alerts: clicking a fired alert jumps the chart to that bar', jp.ok, jp);
+      // manager modal (rules / history / delivery), then screenshot
+      await js(`PT.SMART_ALERTS.open(); 1`); await sleep(250);
+      const mg = JSON.parse(await js(`JSON.stringify({ open: !!document.querySelector('.salerts-modal'), presets: document.querySelectorAll('.salerts-modal .sa-preset').length, rules: document.querySelectorAll('.salerts-modal .sa-rules li').length, svg: document.querySelectorAll('.salerts-modal svg').length > 4, ro: true })`));
+      check('smart alerts: manager lists presets and rules (on/off, once, cooldown, delete)', mg.open && mg.presets >= 10 && mg.rules >= 1 && mg.svg, mg);
+      // edit a rule in place (score, cooldown, one-shot, label), toggle it off/on, then build a custom RSI rule
+      const ed = JSON.parse(await js(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)), S = PT.SMART_ALERTS;
+        const id = S.list().rules.find((x) => x.kind === 'zone').id, li = document.querySelector('.salerts-modal li[data-rule="' + id + '"]');
+        li.querySelector('.sa-ed').click(); await w(80);
+        const f = document.querySelector('.salerts-modal form[data-edit="' + id + '"]'), set = (n, v) => { const e = f.querySelector('[name=' + n + ']'); e.value = v; e.dispatchEvent(new Event(e.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); };
+        set('minScore', '3'); set('cooldownMin', '45'); set('once', 'once'); set('label', 'โซนหลัก'); await w(30);
+        f.querySelector('[data-a=save-rule]').click(); await w(80);
+        const r1 = S.list().rules.find((x) => x.id === id);
+        document.querySelector('.salerts-modal li[data-rule="' + id + '"] .sa-sw input').click(); await w(50); const off = S.list().rules.find((x) => x.id === id).enabled;
+        document.querySelector('.salerts-modal li[data-rule="' + id + '"] .sa-sw input').click(); await w(50); const on = S.list().rules.find((x) => x.id === id).enabled;
+        const k = document.getElementById('sa-kind'); k.value = 'rsi'; k.dispatchEvent(new Event('change', { bubbles: true })); await w(30);
+        document.querySelector('.salerts-modal .sa-custom button').click(); await w(80);
+        const g = document.querySelector('.salerts-modal .sa-edit-new form'), lv = g.querySelector('[name=level]'); lv.value = '150'; lv.dispatchEvent(new Event('input', { bubbles: true })); await w(20);
+        g.querySelector('[data-a=save-rule]').click(); await w(60); const bad = (g.querySelector('.sa-err') || {}).textContent || '';
+        lv.value = '65'; lv.dispatchEvent(new Event('input', { bubbles: true })); await w(20); g.querySelector('[data-a=save-rule]').click(); await w(80);
+        const rsi = S.list().rules.filter((x) => x.kind === 'rsi');
+        return JSON.stringify({ r1: { s: r1.minScore, cd: r1.cooldownMin, once: r1.once, label: r1.label, desc: r1.description }, off, on, bad, rsi: rsi.map((x) => [x.level, x.dir, x.period]) }); })()`));
+      check('smart alerts: edit a rule (score, cooldown, one-shot, label) and toggle it off/on', ed.r1.s === 3 && ed.r1.cd === 45 && ed.r1.once === true && ed.r1.label === 'โซนหลัก' && /★3[+]/.test(ed.r1.desc) && ed.off === false && ed.on === true, ed);
+      check('smart alerts: custom rule editor validates and adds an RSI rule', /RSI/.test(ed.bad) && ed.rsi.length === 1 && ed.rsi[0][0] === 65 && ed.rsi[0][2] === 14, ed);
+      await js(`(() => { const S = PT.SMART_ALERTS; S.list().rules.filter((x) => x.kind === 'rsi').forEach((x) => S.removeRule(x.id)); const z = S.list().rules.find((x) => x.kind === 'zone'); S.updateRule(z.id, { once: false, cooldownMin: 30 }); return 1; })()`);
+      await sleep(100); await shot('alerts-panel');
+      await js(`document.querySelectorAll('.salerts-modal .sa-tabs button')[1].click(); 1`); await sleep(150); await shot('alerts-history');
+      await js(`PT.SMART_ALERTS.close(); 1`); await sleep(150);
+      // news markers on the chart: only USD events for XAUUSD (JPY skipped), tooltip on hover
+      await js(`PT.chart.timeScale().setVisibleLogicalRange({ from: PT.S.candles.length - 40, to: PT.S.candles.length + 2 }); PT.dirty = true; 1`); await sleep(400);
+      const nm = JSON.parse(await js(`(() => { const m = PT.NEWS.marks(); const lines = document.querySelectorAll('line.news-mark').length;
+        const x = m.find((k) => /Unemployment/.test(k.title)); return JSON.stringify({ titles: m.map((k) => k.title), lines, x: x ? x.x : null }); })()`));
+      check('news markers: USD events drawn as vertical lines, JPY skipped', nm.lines >= 2 && nm.titles.some((t) => /Unemployment/.test(t)) && nm.titles.some((t) => /Powell/.test(t)) && !nm.titles.some((t) => /BOJ/.test(t)), nm);
+      if (nm.x != null) {
+        const r = JSON.parse(await js(`JSON.stringify(document.getElementById('chart').getBoundingClientRect())`));
+        A.w.webContents.sendInputEvent({ type: 'mouseMove', x: Math.round(r.x + nm.x), y: Math.round(r.y + 120) }); await sleep(300);
+      }
+      const tip = JSON.parse(await js(`(() => { const t = document.querySelector('.news-tip'); return JSON.stringify({ shown: !!t && !t.hidden, text: t ? t.textContent : '' }); })()`));
+      check('news markers: tooltip shows time, title, forecast/previous', tip.shown && /Unemployment Claims/.test(tip.text) && /คาดการณ์ 221K/.test(tip.text) && /ครั้งก่อน 218K/.test(tip.text), tip);
+      await shot('news-markers');
+      await js(`PT.THEME.set('light'); PT.dirty = true; 1`); await sleep(300); await shot('news-markers-light'); await js(`PT.THEME.set('dark'); PT.dirty = true; 1`);
+      // pre-news: CPI at +12 min → the 15-min warning now; mocked clock 4 min before → the 5-min warning; once each
+      const pn = JSON.parse(await js(`(() => { const ev = PT.NEWS.events().find((e) => /CPI/.test(e.title)); const S = PT.SMART_ALERTS;
+        S.list().rules.filter((r) => r.kind === 'news').forEach((r) => S.removeRule(r.id)); const r = S.addPreset('news', '*'); S.clearHistory();
+        const mine = () => S.list().history.filter((h) => h.ruleId === r.id);
+        S.onClock(ev.t * 1000 - 12 * 60000); const a = mine().length; S.onClock(ev.t * 1000 - 11 * 60000); const b = mine().length;
+        S.onClock(ev.t * 1000 - 4 * 60000); const h = mine(); const badge = document.getElementById('news-soon');
+        return JSON.stringify({ a, b, c: h.length, t5: h[0] && h[0].title, t15: h[1] && h[1].title, reason: h[0] && h[0].reason, badge: badge && !badge.classList.contains('hidden') ? badge.textContent : null, urgent: badge && badge.classList.contains('urgent'),
+          toast: [...document.querySelectorAll('#toasts .toast')].some((x) => /CPI/.test(x.textContent)) }); })()`));
+      check('pre-news alert: 15-min then 5-min warning with a mocked clock, each once', pn.a === 1 && pn.b === 1 && pn.c === 2 && /ข่าวแรงใน 4 นาที: USD CPI/.test(pn.t5 || '') && /ข่าวแรงใน 12 นาที/.test(pn.t15 || '') && /คาด 0\.3%/.test(pn.reason || '') && pn.toast, pn);
+      check('header badge: "ข่าวแรงใน X นาที"', /^ข่าวแรงใน \d+ นาที$/.test(pn.badge || '') && pn.urgent, pn.badge);
+      let seq = 0; const waits = new Map(); ipcMain.removeAllListeners('api-cmd-result'); ipcMain.on('api-cmd-result', (_e, r) => { const w = waits.get(r.id); if (w) { waits.delete(r.id); w(r); } });
+      const cmd = (name, args) => new Promise((res) => { const id = 9000 + ++seq; waits.set(id, res); send('api-cmd', { id, name, args }); setTimeout(() => res({ error: 'timeout ' + name }), 20000); });
+      const ca = await cmd('alerts', { limit: 5 });
+      check('claude: alerts command (read-only) lists rules and fired alerts', ca.data && ca.data.rules.length >= 2 && ca.data.history.length >= 2 && /Read-only/.test(ca.data.note) && /T/.test(ca.data.history[0].time), ca.data ? { rules: ca.data.rules.length, hist: ca.data.history.length } : ca);
+      globalThis.__cal = null;
+    }
+
     await js(`PT.S.source = 'mt5'; true`); send('positions', null);
     send('status', { connected: true, loggedIn: true, stage: 'connected', symbols: ['XAUUSD'], traySymbol: 'XAUUSD', source: 'mt5', mt5: { connected: false, listening: true, symbols: [] } });
     await new Promise((r) => setTimeout(r, 1300));

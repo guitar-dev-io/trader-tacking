@@ -28,6 +28,8 @@ export const ui: {
   bounce?: { run: () => void; checkNewSignal: () => void };
   /** desktop notification + alert sound (app-data.ts) */
   notify?: { desktop: (title: string, body: string) => void; beep: () => void };
+  /** smart alerts (smart-alerts.ts): bar rules after each analysis, manager modal, news ownership */
+  alerts?: { onBar: () => void; open: () => void; ownsNews: () => boolean; [k: string]: any };
   /** update checker (extras.ts) */
   update?: { check: (manual: boolean) => unknown; [k: string]: any };
 } = {};

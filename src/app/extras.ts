@@ -3,14 +3,16 @@ import { ui } from '../ui/registry';
 import { view } from '../state';
 import { toast } from '../ui/toast';
 import { ICON } from './icons';
-import { $, S, TZ, esc, store, tf, mk } from './app-core';
+import { $, S, TC, TZ, esc, store, tf, mk } from './app-core';
 import { chart } from '../chart/chart';
 import { beep, desktopNotify, loadChart, onChartMsg, onQuotesMsg, renderConnect, renderWatchlist, setAllData } from './app-data';
 import { el, lToX, timeToLogical, txt } from '../ui/overlay';
 import { pages } from '../pages/registry';
+import { calendarFeatures, calendarSource } from './calendar-source';
+import type { CalEvent } from './calendar-source';
 import type { ChartMsg } from '../main/types';
 
-def({ UPDATE: [() => UPDATE] });   // tests/devtools
+def({ UPDATE: [() => UPDATE], NEWS: [() => NEWS] });   // tests/devtools
 // Extras: Demo data source (Binance public market data), local candle cache, economic calendar, update checker.
 
 // ---------------------------------------------------------------- helpers
@@ -137,18 +139,16 @@ const CACHE = (() => {
 })();
 
 // ---------------------------------------------------------------- economic calendar
-/** one economic-calendar event (Forex Factory weekly feed), as cached in the store (news.cache) */
-export interface CalEvent { title: string; ccy: string; t: number; impact: string; forecast?: string; previous?: string }
+// events come from the provider in calendar-source.ts (the only place that knows the feed URL); cached in news.cache
+export type { CalEvent };
 const NEWS = (() => {
-  const CAL_URL = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
   let events: { at: number; list: CalEvent[] } = store.get('news.cache', { at: 0, list: [] });
   const warned = new Set<string>(store.get('news.warned', []));
   const ccyOf = (sym: string) => (/^XAU|^XAG/.test(sym) ? ['USD'] : /^[A-Z]{6}$/.test(sym) ? [sym.slice(0, 3), sym.slice(3)] : ['USD']);
   async function refresh(force?: boolean) {
     if (!force && Date.now() - events.at < 3600e3 && events.list.length) return render();
     try {
-      const list = await fetchJSON(CAL_URL);
-      events = { at: Date.now(), list: list.map((e: { title: any; country: any; date: string; impact: any; forecast: any; previous: any; }) => ({ title: e.title, ccy: e.country, t: Math.floor(Date.parse(e.date) / 1000), impact: e.impact, forecast: e.forecast, previous: e.previous })) };
+      events = { at: Date.now(), list: await calendarSource().fetch(fetchJSON) };
       store.set('news.cache', events); vcg.log('info', `โหลดปฏิทินข่าว ${events.list.length} รายการ`, null, 'news');
     } catch (e: any) { vcg.log('warn', 'โหลดปฏิทินข่าวไม่สำเร็จ: ' + e.message, null, 'news'); }
     render();
@@ -163,10 +163,11 @@ const NEWS = (() => {
     box.innerHTML = `<div class="panel-h">ข่าวสำคัญสัปดาห์นี้ (${ccyOf(S.symbol).join('/')})</div>` + (list.length ? `<table class="stat"><tbody>${list.map((e) => {
       const soon = e.t - now < 1800 && e.t > now, past = e.t < now;
       return `<tr style="${past ? 'opacity:.45' : soon ? 'background:#5c4a1233' : ''}"><td><i class="imp ${e.impact === 'High' ? 'hi' : 'md'}"></i>${hhmm(e.t)}</td><td style="text-align:left">${esc(e.ccy)} ${esc(e.title)}</td><td class="muted">${esc(e.forecast || '')}</td></tr>`;
-    }).join('')}</tbody></table>` : '<p class="muted">ไม่มีข่าวแรงที่เกี่ยวข้อง หรือยังโหลดไม่ได้</p>') + '<p class="muted">ข้อมูลจาก Forex Factory · <i class="imp hi"></i>= ผลกระทบสูง · เวลาตาม timezone กราฟ</p>';
+    }).join('')}</tbody></table>` : '<p class="muted">ไม่มีข่าวแรงที่เกี่ยวข้อง หรือยังโหลดไม่ได้</p>') + `<p class="muted">ข้อมูลจาก ${esc(calendarSource().name)} · <i class="imp hi"></i>= ผลกระทบสูง · เวลาตาม timezone กราฟ</p>`;
     view.dirty = true;
   }
   function check() {
+    if (ui.alerts?.ownsNews?.()) return; // smart alerts (smart-alerts.ts) deliver the pre-news warnings at 15/5 min
     const now = Date.now() / 1000;
     for (const e of relevant()) {
       if (e.impact !== 'High' || e.t - now > 900 || e.t < now) continue;
@@ -177,18 +178,34 @@ const NEWS = (() => {
     }
   }
   // vertical markers on the chart (toggle in chart settings)
+  let marks: { x: number; e: CalEvent }[] = [];
   function draw(W: number, H: any) {
-    if (!S.chartCfg.news || !S.candles.length) return;
+    marks = [];
+    if (!calendarFeatures.on() || !S.candles.length) return;   // opt-in (calendar-source.ts: provider terms)
+    const light = TC().bg === '#ffffff';
     const first = S.candles[0].time - TZ, last = S.candles[S.candles.length - 1].time - TZ + tf().sec * 30;
     for (const e of relevant()) {
       if (e.t < first || e.t > last) continue;
       const l = timeToLogical(e.t + TZ); const x = l == null ? null : lToX(chart.timeScale(), l);
       if (x == null || x < 0 || x > W) continue;
-      const col = e.impact === 'High' ? '#ef5350' : '#ff9800';
-      el('line', { x1: x, y1: 0, x2: x, y2: H, stroke: col, 'stroke-dasharray': '2 4', 'stroke-opacity': 0.7 });
+      const col = e.impact === 'High' ? (light ? '#d32f2f' : '#ef5350') : (light ? '#e65100' : '#ff9800');
+      marks.push({ x, e });
+      el('line', { class: 'news-mark', 'data-t': e.t, x1: x, y1: 0, x2: x, y2: H, stroke: col, 'stroke-dasharray': '2 4', 'stroke-opacity': 0.7 });
       txt(x + 3, 12, (e.impact === 'High' ? '● ' : '○ ') + e.title.slice(0, 22), col, 'start', 9.5, 600);
     }
   }
+  // hover tooltip for the markers: time, title, forecast / previous (theme colours via CSS .news-tip)
+  let tip: HTMLDivElement | null = null;
+  chart.subscribeCrosshairMove((p: any) => {
+    const x = p && p.point ? p.point.x : null;
+    const hit = x == null ? null : marks.reduce<{ x: number; e: CalEvent } | null>((b, m) => (Math.abs(m.x - x) <= 6 && (!b || Math.abs(m.x - x) < Math.abs(b.x - x)) ? m : b), null);
+    if (!hit) { if (tip) tip.hidden = true; return; }
+    if (!tip) { tip = document.createElement('div'); tip.className = 'news-tip'; tip.setAttribute('role', 'tooltip'); $('chart').appendChild(tip); }
+    const e = hit.e;
+    tip.innerHTML = `<b>${esc(hhmm(e.t))}</b> · <i class="imp ${e.impact === 'High' ? 'hi' : 'md'}"></i>${esc(e.ccy)}<div>${esc(e.title)}</div>` +
+      `<div class="muted">คาดการณ์ ${esc(e.forecast || '—')} · ครั้งก่อน ${esc(e.previous || '—')}</div>`;
+    tip.style.left = `${Math.min(hit.x + 8, ($('chart').clientWidth || 400) - 220)}px`; tip.style.top = `${(p.point.y || 0) + 12}px`; tip.hidden = false;
+  });
   refresh(); setInterval(() => refresh(), 3600e3); setInterval(check, 30000);
   // next relevant events for the news tab
   function upcoming(n = 4) {
@@ -197,7 +214,7 @@ const NEWS = (() => {
   }
   // whole week for the news page: all events, or only those for the open symbol's currencies
   const week = (onlyRelevant?: boolean) => (onlyRelevant ? relevant() : events.list).map((e) => ({ ...e, when: hhmm(e.t) }));
-  return { refresh, render, draw, upcoming, week, ccys: () => ccyOf(S.symbol), loadedAt: () => events.at };
+  return { refresh, render, draw, upcoming, week, ccys: () => ccyOf(S.symbol), loadedAt: () => events.at, events: relevant, marks: () => marks.map((m) => ({ x: m.x, t: m.e.t, title: m.e.title })) };
 })();
 
 // ---------------------------------------------------------------- update checker (GitHub Releases)
