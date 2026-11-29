@@ -14,7 +14,7 @@
 //| (when asked) your own positions, pending orders and deal history. |
 //+------------------------------------------------------------------+
 #property copyright "Price Tracker"
-#property version   "1.03"   // keep in sync with "build" in the hello message (1.03 -> 103)
+#property version   "1.04"   // keep in sync with "build" in the hello message (1.04 -> 104)
 #property description "Sends ticks and candles to Price Tracker (127.0.0.1). Read-only: it never trades."
 
 input string InpHost    = "127.0.0.1"; // Price Tracker address
@@ -59,6 +59,7 @@ long   ServerOffset();
 string MarketWatchJson();
 ENUM_TIMEFRAMES TfFrom(string s);
 string PositionsJson();
+string SymbolMoneyJson(string sym, int dg);
 void   SendPositions(bool force);
 void   SendDeals(string id, long fromUnix, long toUnix);
 //+------------------------------------------------------------------+
@@ -168,7 +169,7 @@ bool EnsureConnected()
    g_offset = ServerOffset();
    ArrayResize(g_subs, 0);
    Print("PriceTrackerBridge: connected to Price Tracker");
-   string hello = StringFormat("{\"t\":\"hello\",\"v\":3,\"build\":103,\"caps\":[\"pos\",\"deals\",\"balance\"],\"broker\":\"%s\",\"server\":\"%s\",\"login\":%I64d,\"offset\":%I64d,\"symbols\":[%s]}",
+   string hello = StringFormat("{\"t\":\"hello\",\"v\":3,\"build\":104,\"caps\":[\"pos\",\"deals\",\"balance\"],\"broker\":\"%s\",\"server\":\"%s\",\"login\":%I64d,\"offset\":%I64d,\"symbols\":[%s]}",
                                Esc(AccountInfoString(ACCOUNT_COMPANY)), Esc(AccountInfoString(ACCOUNT_SERVER)), (long)AccountInfoInteger(ACCOUNT_LOGIN), g_offset, MarketWatchJson());
    return SendLine(hello);
   }
@@ -377,6 +378,15 @@ string Num(double v, int digits)
   {
    return DoubleToString(v, digits);
   }
+// Read-only symbol specs so the app can turn a price distance into account money (SL/TP amounts):
+// dg = digits, tv = tick value (account currency per tick per 1.0 lot), tsz = tick size, cs = contract size
+string SymbolMoneyJson(string sym, int dg)
+  {
+   return StringFormat(",\"dg\":%d,\"tv\":%s,\"tsz\":%s,\"cs\":%s", dg,
+                       Num(SymbolInfoDouble(sym, SYMBOL_TRADE_TICK_VALUE), 8), Num(SymbolInfoDouble(sym, SYMBOL_TRADE_TICK_SIZE), 8),
+                       Num(SymbolInfoDouble(sym, SYMBOL_TRADE_CONTRACT_SIZE), 2));
+  }
+//+------------------------------------------------------------------+
 string PositionsJson()
   {
    string s = "{\"t\":\"pos\",\"acct\":{";
@@ -395,13 +405,14 @@ string PositionsJson()
       int dg = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
       if(StringLen(s) > 0 && StringSubstr(s, StringLen(s) - 1) != "[")
          s += ",";
-      s += StringFormat("{\"ticket\":%I64u,\"s\":\"%s\",\"side\":\"%s\",\"vol\":%s,\"open\":%s,\"sl\":%s,\"tp\":%s,\"price\":%s,\"profit\":%s,\"swap\":%s,\"time\":%I64d,\"magic\":%I64d,\"comment\":\"%s\"}",
+      s += StringFormat("{\"ticket\":%I64u,\"s\":\"%s\",\"side\":\"%s\",\"vol\":%s,\"open\":%s,\"sl\":%s,\"tp\":%s,\"price\":%s,\"profit\":%s,\"swap\":%s,\"time\":%I64d,\"magic\":%I64d,\"comment\":\"%s\"",
                         tk, Esc(sym), (PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY) ? "buy" : "sell",
                         Num(PositionGetDouble(POSITION_VOLUME), 2), Num(PositionGetDouble(POSITION_PRICE_OPEN), dg),
                         Num(PositionGetDouble(POSITION_SL), dg), Num(PositionGetDouble(POSITION_TP), dg),
                         Num(PositionGetDouble(POSITION_PRICE_CURRENT), dg), Num(PositionGetDouble(POSITION_PROFIT), 2),
                         Num(PositionGetDouble(POSITION_SWAP), 2), (long)PositionGetInteger(POSITION_TIME) - g_offset,
                         PositionGetInteger(POSITION_MAGIC), Esc(PositionGetString(POSITION_COMMENT)));
+      s += SymbolMoneyJson(sym, dg) + "}";
      }
    s += "],\"orders\":[";
    n = OrdersTotal();
@@ -417,9 +428,10 @@ string PositionsJson()
       StringToLower(ty);
       if(StringSubstr(s, StringLen(s) - 1) != "[")
          s += ",";
-      s += StringFormat("{\"ticket\":%I64u,\"s\":\"%s\",\"type\":\"%s\",\"vol\":%s,\"price\":%s,\"sl\":%s,\"tp\":%s,\"time\":%I64d}",
+      s += StringFormat("{\"ticket\":%I64u,\"s\":\"%s\",\"type\":\"%s\",\"vol\":%s,\"price\":%s,\"sl\":%s,\"tp\":%s,\"time\":%I64d",
                         tk, Esc(sym), ty, Num(OrderGetDouble(ORDER_VOLUME_CURRENT), 2), Num(OrderGetDouble(ORDER_PRICE_OPEN), dg),
                         Num(OrderGetDouble(ORDER_SL), dg), Num(OrderGetDouble(ORDER_TP), dg), (long)OrderGetInteger(ORDER_TIME_SETUP) - g_offset);
+      s += SymbolMoneyJson(sym, dg) + "}";
      }
    s += "]}";
    return s;

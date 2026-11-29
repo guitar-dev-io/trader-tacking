@@ -33,10 +33,13 @@ export interface Account {
 export interface Position {
   ticket: number; s: string; side: 'buy' | 'sell'; vol: number; open: number; sl: number; tp: number;
   price: number; profit: number; swap: number; time: number; magic?: number; comment?: string;
+  /** EA ≥ 1.04: digits, tick value (account currency per tick per 1.0 lot), tick size, contract size */
+  dg?: number; tv?: number; tsz?: number; cs?: number;
 }
 
 export interface PendingOrder {
   ticket: number; s: string; type: string; vol: number; price: number; sl: number; tp: number; time: number;
+  dg?: number; tv?: number; tsz?: number; cs?: number;
 }
 
 /** One OHLC bar on the wire: [time (UTC s), open, high, low, close] */
