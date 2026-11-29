@@ -470,6 +470,23 @@ listen('set-source', (_e, src) => {
 });
 /** Save dialog attached to the main window when it exists. */
 const showSave = (o: Electron.SaveDialogOptions): Promise<Electron.SaveDialogReturnValue> => (mainWin ? dialog.showSaveDialog(mainWin, o) : dialog.showSaveDialog(o));
+const showOpen = (o: Electron.OpenDialogOptions): Promise<Electron.OpenDialogReturnValue> => (mainWin ? dialog.showOpenDialog(mainWin, o) : dialog.showOpenDialog(o));
+handle('save-file', async (_e, o) => {
+  const ext = String(o.ext || 'txt').replace(/[^\w]/g, '');
+  const name = path.basename(String(o.defaultName || 'export.' + ext)).replace(/[\\/:*?"<>|]/g, '_');
+  const r = await showSave({ title: String(o.title || ''), defaultPath: path.join(app.getPath('downloads'), name), filters: [{ name: String(o.filterName || ext), extensions: [ext] }] });
+  if (r.canceled || !r.filePath) return null;
+  fs.writeFileSync(r.filePath, String(o.content ?? ''));
+  return r.filePath;
+});
+handle('open-file', async (_e, o) => {
+  const ext = String(o.ext || 'txt').replace(/[^\w]/g, '');
+  const r = await showOpen({ title: String(o.title || ''), properties: ['openFile'], filters: [{ name: String(o.filterName || ext), extensions: [ext] }] });
+  const f = !r.canceled && r.filePaths[0];
+  if (!f) return null;
+  if (fs.statSync(f).size > 20 * 1024 * 1024) throw new Error('ไฟล์ใหญ่เกิน 20 MB');
+  return { name: path.basename(f), content: fs.readFileSync(f, 'utf8') };
+});
 handle('save-ea', async () => {
     const r = await showSave({ title: 'บันทึก EA สำหรับ MT5', defaultPath: path.join(app.getPath('downloads'), 'PriceTrackerBridge.mq5') });
   if (r.canceled || !r.filePath) return null;

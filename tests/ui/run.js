@@ -44,6 +44,7 @@ async function open(file, { width = 1400, height = 900, preload = true, mock = f
 
 app.whenReady().then(async () => {
   const reqs = [];
+  ipcMain.handle('save-file', (_e, o) => { globalThis.__savedFile = o; return '/tmp/' + o.defaultName; }); ipcMain.handle('open-file', () => globalThis.__openFile || null);
   ipcMain.handle('mt5-positions', () => null); ipcMain.handle('open-site', (_e, u) => { globalThis.__siteOpened = u; return true; }); ipcMain.handle('mt5-deals', () => []); ipcMain.handle('journal-get', () => ({ account: null, deals: [], snapshots: [], status: { state: 'ready' } })); ipcMain.handle('journal-sync', () => ({ added: 0, state: 'ok' })); ipcMain.handle('mt5-ea-info', () => ({ bundled: 103, running: null, auto: true }));
   ipcMain.handle('get-settings', () => ({ api: {}, webhook: {}, telegram: {}, net: { slowMs: 800, delayMs: 3000, staleSec: 45, stuckSec: 60, notify: false }, version: 'test', source: 'vcg' }));
   ipcMain.handle('set-settings', (_e, v) => { globalThis.__savedSettings = v; return true; });
@@ -613,6 +614,74 @@ app.whenReady().then(async () => {
     await js(`(async () => { document.getElementById('open-settings').click(); await new Promise((r) => setTimeout(r, 300)); document.getElementById('st-ea-update').click(); await new Promise((r) => setTimeout(r, 150)); document.getElementById('st-ea-editor').click(); await new Promise((r) => setTimeout(r, 150)); document.getElementById('modal-settings').classList.add('hidden'); return true; })()`);
     check('settings: "อัปเดต EA ตอนนี้" and "เปิด MetaEditor" buttons are wired', (globalThis.__eaCalls || []).includes('update') && (globalThis.__eaCalls || []).includes('editor'), globalThis.__eaCalls);
     check('settings: MT5 auto-launch toggles (on by default) are saved', al.has && al.def && sv && sv.autoLaunch === false && sv.closeOnQuit === true, { ...al, saved: sv });
+    // drawings ⇄ file (JSON) and → TradingView (Pine Script)
+    {
+    await js(`(() => { const D = PT.drawings; D.length = 0; const c = PT.S.candles, t = (k) => c[c.length - k].time;
+      D.push({ id: 1, type: 'trend', pts: [{ time: t(40), price: c[c.length - 40].close }, { time: t(5), price: c[c.length - 5].close }], color: '#2962ff', label: 'แนวต้าน' });
+      D.push({ id: 2, type: 'hline', pts: [{ time: 0, price: c[c.length - 1].close }], color: '#f5a623' });
+      D.push({ id: 3, type: 'text', pts: [{ time: t(20), price: c[c.length - 20].high }], text: 'Entry ตรงนี้', size: 18 });
+      D.push({ id: 4, type: 'fib', pts: [{ time: t(60), price: c[c.length - 60].low }, { time: t(30), price: c[c.length - 30].high }] });
+      PT.saveDrawings(); document.getElementById('t-io').click(); return true; })()`);
+    await new Promise((r) => setTimeout(r, 200));
+    await shot('drawings-io-menu');
+    const io1 = JSON.parse(await js(`JSON.stringify({ items: [...document.querySelectorAll('#t-io-g .fly [data-io]')].map((b) => b.dataset.io), icon: !!document.querySelector('#t-io svg path') })`));
+    check('drawings io: drawing-toolbar menu has export / export-all / import / Pine (Lucide icon)', io1.icon && ['export', 'export-all', 'import', 'pine'].every((k) => io1.items.includes(k)), io1);
+    await js(`document.querySelector('#t-io-g [data-io=export]').click(); true`);
+    await new Promise((r) => setTimeout(r, 400));
+    const sf = globalThis.__savedFile; let env = null; try { env = JSON.parse(sf.content); } catch (_) {}
+    const tz = env ? env.tzOffset : null;
+    check('drawings io: export writes a versioned envelope with UTC times', !!env && env.format === 'price-tracker-drawings' && env.version === 1 && sf.ext === 'json'
+      && Object.values(env.symbols)[0].length === 4 && Object.values(env.symbols)[0][1].pts[0].time === 0
+      && Object.values(env.symbols)[0][0].pts[0].time === (await js('PT.drawings[0].pts[0].time')) - tz, { name: sf && sf.defaultName, keys: env && Object.keys(env), tz });
+    // import the same file back (merge → all duplicates skipped), then a changed copy, then undo
+    globalThis.__openFile = { name: 'x.json', content: sf.content };
+    await js(`document.getElementById('t-io').click(); document.querySelector('#t-io-g [data-io=import]').click(); true`); await new Promise((r) => setTimeout(r, 300));
+    const menuClosed = await js(`!document.querySelector('#t-io-g .fly')`);
+    await js(`document.querySelector('#io-import [data-m=merge]').click(); true`);
+    const n1 = await js('PT.drawings.length');
+    const env2 = JSON.parse(sf.content); const k = Object.keys(env2.symbols)[0]; env2.symbols[k].push({ id: 99, type: 'rect', pts: [{ time: env2.symbols[k][0].pts[0].time, price: 1 }, { time: env2.symbols[k][0].pts[1].time, price: 2 }], color: '#26a69a' });
+    globalThis.__openFile = { name: 'y.json', content: JSON.stringify(env2) };
+    await js(`PT.DRAWINGS_IO.importDrawings(); true`); await new Promise((r) => setTimeout(r, 300));
+    await js(`document.querySelector('#io-import [data-m=merge]').click(); true`);
+    const n2 = await js('PT.drawings.length');
+    await js(`PT.undo(); true`);
+    const n3 = await js('PT.drawings.length');
+    check('drawings io: import merges (duplicates skipped), adds new ones, undo removes them', menuClosed && n1 === 4 && n2 === 5 && n3 === 4, { menuClosed, n1, n2, n3 });
+    // replace: round trip restores exactly the exported drawings (types, prices, chart-local times)
+    const before = await js(`JSON.stringify(PT.drawings.map((d) => [d.type, d.pts.map((p) => [p.time, p.price])]))`);
+    await js(`PT.drawings.splice(0, 2); PT.saveDrawings(); true`);
+    globalThis.__openFile = { name: 'x.json', content: sf.content };
+    await js(`PT.DRAWINGS_IO.importDrawings(); true`); await new Promise((r) => setTimeout(r, 300));
+    await js(`document.querySelector('#io-import [data-m=replace]').click(); true`);
+    const after = await js(`JSON.stringify(PT.drawings.map((d) => [d.type, d.pts.map((p) => [p.time, p.price])]))`);
+    check('drawings io: export → replace-import round trip gives back the same drawings', after === before, { before: before.slice(0, 120), after: after.slice(0, 120) });
+    // drag-drop a .json on the chart
+    env2.symbols[k].push({ id: 98, type: 'hline', pts: [{ time: 0, price: 3 }], color: '#ef5350' });
+    const dropRes = JSON.parse(await js(`(async () => { const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(JSON.stringify(env2))}], 'drop.json', { type: 'application/json' }));
+      const w = document.getElementById('chart-wrap'); w.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); const hl = w.classList.contains('io-drop');
+      w.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); await new Promise((r) => setTimeout(r, 300));
+      const dlg = !document.getElementById('io-import').classList.contains('hidden'); document.querySelector('#io-import [data-m=merge]').click();
+      return JSON.stringify({ hl, dlg, n: PT.drawings.length }); })()`));
+    check('drawings io: dropping a .json on the chart opens the import dialog and merges', dropRes.hl && dropRes.dlg && dropRes.n === 6, dropRes);
+    await js(`PT.undo(); true`);
+    globalThis.__openFile = { name: 'bad.json', content: '{"format":"nope"}' };
+    await js(`PT.DRAWINGS_IO.importDrawings(); true`); await new Promise((r) => setTimeout(r, 300));
+    check('drawings io: a wrong file is refused (no dialog, drawings unchanged)', (await js('PT.drawings.length')) === 4 && (await js(`document.getElementById('io-import').classList.contains('hidden')`)) === true);
+    // Pine
+    await js(`document.getElementById('t-io').click(); true`); await new Promise((r) => setTimeout(r, 150));
+    await js(`document.querySelector('#t-io-g [data-io=pine]').click(); true`); await new Promise((r) => setTimeout(r, 300));
+    const pine = JSON.parse(await js(`(() => { const m = document.getElementById('io-pine'), ta = document.getElementById('io-pine-code'); return JSON.stringify({ open: !m.classList.contains('hidden'), code: ta ? ta.value : '',
+      steps: m.querySelectorAll('.io-steps li').length, en: /Pine Editor/.test(m.querySelector('.io-en') ? m.querySelector('.io-en').textContent : ''), save: !!document.getElementById('io-pine-save') }); })()`));
+    await shot('pine-export');
+    await js(`document.getElementById('io-pine-copy').click(); true`); await new Promise((r) => setTimeout(r, 300));
+    const copied = require('electron').clipboard.readText();
+    check('pine: modal shows a v6 script with lines/labels + Thai/English steps; Copy puts it on the clipboard', pine.open && pine.steps >= 6 && pine.en && pine.save && pine.code.startsWith('//@version=6') && /line\.new\(/.test(pine.code) && /"Entry ตรงนี้"/.test(pine.code) && copied === pine.code, { open: pine.open, steps: pine.steps, en: pine.en, head: pine.code.slice(0, 40), copied: copied.length });
+    globalThis.__savedFile = null;
+    await js(`document.getElementById('io-pine-save').click(); true`); await new Promise((r) => setTimeout(r, 300));
+    const ps = globalThis.__savedFile;
+    check('pine: Save writes a .pine file through the save dialog', !!ps && ps.ext === 'pine' && /\.pine$/.test(ps.defaultName) && ps.content === pine.code, ps && { name: ps.defaultName, ext: ps.ext });
+    await js(`document.getElementById('io-pine').classList.add('hidden'); PT.drawings.length = 0; PT.saveDrawings(); true`);
+    }
     check('desktop: no console errors', A.errs.length === 0, A.errs.slice(0, 3));
     A.w.destroy();
 

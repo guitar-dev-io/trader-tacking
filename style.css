@@ -578,3 +578,20 @@ button > .ic:first-child, button > [data-icon]:first-child { margin-left: -2px; 
 .ea-auto { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 8px 0 2px; }
 .ea-auto .btns { margin-left: auto; }
 .ea-auto-note { font-size: 12px; margin: 2px 0 6px; }
+
+/* drawings ⇄ file / TradingView (src/chart/drawings-transfer.ts) */
+#tools .fly.io-menu { min-width: 290px; }
+#tools .fly.io-menu small { padding-left: 12px; }
+#tools .io-menu-tip { border-top: 1px solid var(--line); margin-top: 4px; padding: 6px 8px 2px; font-size: 11px; color: var(--muted); line-height: 1.4; }
+.io-modal .io-en { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.io-modal p { margin: 6px 0; line-height: 1.5; }
+.io-modal .io-warn { padding: 8px 10px; border-radius: 8px; background: var(--warn-bg); color: var(--warn-fg); display: flex; gap: 8px; align-items: flex-start; }
+.io-modal .io-note { color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: flex-start; }
+.io-modal .warn { color: var(--warn-fg, #f5a623); }
+.io-modal .io-steps { margin: 4px 0 8px; padding-left: 20px; line-height: 1.7; }
+.io-modal .io-code { width: 100%; height: 280px; resize: vertical; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--surface-2, var(--bg)); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; white-space: pre; }
+.io-modal .io-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.io-modal .io-acts button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 8px; }
+.io-modal .io-acts button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+#chart-wrap.io-drop { outline: 2px dashed var(--accent); outline-offset: -6px; }
+body.mobile .io-modal .modal-box { width: 100%; max-height: 100%; border-radius: 0; }

@@ -54,6 +54,8 @@ const api = {
   journalGet: () => invoke('journal-get'),
   journalSync: () => invoke('journal-sync'),
   journalExport: (csv: string) => invoke('journal-export', csv),
+  saveFile: (o: InvokeArgs<'save-file'>[0]) => invoke('save-file', o),
+  openFile: (o: InvokeArgs<'open-file'>[0]) => invoke('open-file', o),
   onJournal: (cb: () => void) => on('journal-changed', () => cb()),
   mt5Positions: (on_: boolean) => invoke('mt5-positions', on_),
   mt5Deals: (from: number, to?: number) => invoke('mt5-deals', from, to),

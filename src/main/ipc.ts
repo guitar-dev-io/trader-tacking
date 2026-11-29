@@ -17,6 +17,8 @@ export interface JournalView {
   account: JournalAccount | null; deals: Deal[]; snapshots: Snapshot[]; from: number | null; syncedAt: number | null; status: JournalStatus; syncing: boolean;
 }
 export interface Mt5EaInfo { bundled: number | null; running: number | null; auto: boolean }
+export interface SaveFileOptions { title: string; defaultName: string; content: string; ext: string; filterName: string }
+export interface OpenFileOptions { title: string; ext: string; filterName: string }
 export interface Mt5LaunchOptions { symbol?: string; period?: string; force?: boolean }
 
 /** window → main, request/response (ipcRenderer.invoke ↔ ipcMain.handle): [args, result] */
@@ -39,6 +41,10 @@ export interface InvokeMap {
   'journal-get': [[], JournalView];
   'journal-sync': [[], { added: number } & JournalStatus];
   'journal-export': [[csv: string], string | null];
+  /** save a text file through the OS save dialog → the chosen path, or null when cancelled */
+  'save-file': [[o: SaveFileOptions], string | null];
+  /** pick a text file through the OS open dialog → its name and content, or null when cancelled */
+  'open-file': [[o: OpenFileOptions], { name: string; content: string } | null];
   'mt5-positions': [[on: boolean], PositionsSnapshot | null];
   'mt5-deals': [[from: number, to?: number], Deal[]];
   'notify': [[msg: { event: string; payload: unknown; text: string }], number];

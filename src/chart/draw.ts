@@ -92,6 +92,8 @@ function buildToolbar(): void {
   h += `<div class="tg"><button id="t-lock" class="${S.locked ? 'on' : ''}" title="ล็อกรูปวาด (กันลาก/ลบโดยไม่ตั้งใจ)">${ICON.svg(S.locked ? 'lock' : 'unlock')}</button></div>`;
   h += `<div class="tg"><button id="t-hide" class="${S.hidden ? 'on' : ''}" title="ซ่อน/แสดงรูปวาด">${ICON.svg(S.hidden ? 'eyeOff' : 'eye')}</button></div>`;
   h += `<div class="tg"><button id="t-layers" title="รายการรูปวาด (Object tree)">${ICON.svg('layers')}</button></div>`;
+  // menu: export / import drawings (JSON), export to TradingView — wired in drawings-transfer.ts
+  h += `<div class="tg" id="t-io-g"><button id="t-io" title="ส่งออก / นำเข้าเส้น · TradingView (Export / Import drawings)" aria-haspopup="menu">${ICON.svg('file-braces')}</button></div>`;
   h += `<div class="tg"><button id="t-clear" title="ลบรูปวาดทั้งหมด">${ICON.svg('trash')}</button></div>`;
   tb.innerHTML = h;
 

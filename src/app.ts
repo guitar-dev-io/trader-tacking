@@ -17,6 +17,7 @@ import './app/mm-learn';
 import './app/app';
 import './chart/text-tools';
 import './chart/draw';
+import './chart/drawings-transfer';
 import './app/planner';
 import './ui/settings/index';
 import './app/extras';
