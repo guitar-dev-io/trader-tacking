@@ -58,7 +58,7 @@
     <button class="su-card" data-path="mt5" disabled={ctx.mobile} onclick={() => pick('mt5')}><i><Icon name="monitor" size={24} bare /></i><span><b>MT5 โบรกเกอร์ของฉัน</b><small>{ctx.mobile ? 'ใช้ได้เฉพาะแอปบนคอม (Mac/Windows)' : 'Exness, XM, Brex ฯลฯ · EA อ่านอย่างเดียว ส่งออเดอร์ไม่ได้ — ดูออเดอร์/โพซิชันของตัวเองได้'}</small></span></button>
     <div class="su-sec">ยังไม่ได้ติดตั้ง หรืออยากอัปเดต?</div>
     <button class="su-card" data-path="install" onclick={() => pick('install')}><i><Icon name="download" size={24} bare /></i><span><b>วิธีติดตั้งแอป</b><small>Mac (zip) และ Android (apk) · แก้ปัญหาเปิดครั้งแรกไม่ได้</small></span></button>
-    <p class="su-ro"><Icon name="shield-check" size={15} />แอปนี้<b>อ่านและแสดงราคาเท่านั้น</b> ไม่ส่งคำสั่งซื้อขาย · ผลวิเคราะห์มีไว้เพื่อการเรียนรู้ ไม่ใช่คำแนะนำการลงทุน</p>
+    <p class="su-ro"><Icon name="shield-check" size={15} />แอปนี้<b>อ่านและแสดงราคาเท่านั้น</b> ไม่ส่งคำสั่งซื้อขาย · ผลวิเคราะห์มีไว้เพื่อการเรียนรู้ ไม่ใช่คำแนะนำการลงทุน · ไม่เก็บข้อมูลของคุณ — <a href="https://guitar-dev-io.github.io/trader-tacking/privacy.html" target="_blank" rel="noopener">ความเป็นส่วนตัว</a> · <a href="https://guitar-dev-io.github.io/trader-tacking/terms.html" target="_blank" rel="noopener">ข้อกำหนด</a></p>
   {:else if sp && cs}
     {@const n = sp.steps.length}
     <h2>{sp.title}</h2>

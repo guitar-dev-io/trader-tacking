@@ -409,8 +409,10 @@
             <li>MT5: EA PriceTrackerBridge อ่านอย่างเดียว ส่งออเดอร์ไม่ได้ — ดูออเดอร์/โพซิชันของตัวเองได้</li>
             <li>VCG: รหัสผ่านกรอกในหน้าเว็บของ VCG เอง แอปไม่เห็นและไม่เก็บรหัสผ่าน</li>
             <li>บัญชีฝึกเทรดในแอปใช้เงินสมมติทั้งหมด</li>
+            <li><b>ไม่เก็บข้อมูลของคุณ:</b> ไม่มีบัญชีผู้ใช้ ไม่มี analytics ไม่มีเซิร์ฟเวอร์ของผู้พัฒนา — การตั้งค่า รูปวาด และประวัติการเทรด อยู่ในเครื่องนี้เท่านั้น</li>
           </ul>
           <p class="muted">ผลวิเคราะห์ สัญญาณ และบทเรียนมีไว้เพื่อการเรียนรู้ ไม่ใช่คำแนะนำการลงทุน — การเทรดมีความเสี่ยง ตัดสินใจด้วยตัวเองเสมอ</p>
+          <p class="legal-links"><a href="https://guitar-dev-io.github.io/trader-tacking/privacy.html" target="_blank" rel="noopener">นโยบายความเป็นส่วนตัว</a> · <a href="https://guitar-dev-io.github.io/trader-tacking/terms.html" target="_blank" rel="noopener">ข้อกำหนดและคำเตือนความเสี่ยง</a></p>
         </div>
         <About />
         <p class="muted" id="st-about-ver">{ver.app ? `เวอร์ชัน ${ver.app}` : ''}</p>
