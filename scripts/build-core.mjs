@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SHARED = { analysis: 'AN', bounce: 'BOUNCE', mm: 'MM', journal: 'JOURNAL' };
-export const NODE_ONLY = ['ea-version', 'mt5-protocol', 'drawings-io', 'pine-export', 'money', 'alert-rules'];
+export const NODE_ONLY = ['ea-version', 'mt5-protocol', 'drawings-io', 'pine-export', 'money', 'journal-insights', 'alert-rules'];
 
 export async function buildCore({ quiet = false } = {}) {
   const out = path.join(root, 'gen');
@@ -45,7 +45,7 @@ export async function buildCore({ quiet = false } = {}) {
 //  • trader-preload.js — preload of the hidden WebTrader window
 //  • price-tracker-mcp.js — the Claude MCP server (standalone, no dependencies; run with ELECTRON_RUN_AS_NODE=1)
 //  • logger, api, mt5, mt5-auto, journal-store, ea-update, notify — the same modules on their own, for the unit tests
-export const MAIN_ENTRIES = ['main', 'preload', 'trader-preload', 'logger', 'api', 'mt5', 'mt5-auto', 'journal-store', 'ea-update', 'notify'];
+export const MAIN_ENTRIES = ['main', 'preload', 'trader-preload', 'logger', 'api', 'mt5', 'mt5-auto', 'journal-store', 'journal-notes', 'ea-update', 'notify'];
 /** @param {import('esbuild').BuildOptions} common */
 async function buildMain(common) {
   const out = path.join(root, 'gen', 'main');
