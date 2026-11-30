@@ -8,7 +8,7 @@ export interface MoneyPosition {
   /** EA ≥ 1.04: digits, tick value (account currency per tick per 1.0 lot), tick size, contract size */
   dg?: number; tv?: number; tsz?: number; cs?: number;
 }
-export interface MoneyAccount { currency?: string; balance?: number; equity?: number; margin?: number; free?: number; leverage?: number; demo?: boolean }
+export interface MoneyAccount { currency?: string; balance?: number; equity?: number; margin?: number; free?: number; leverage?: number; demo?: boolean; credit?: number }
 
 const num = (x: unknown): number | null => (typeof x === 'number' && isFinite(x) ? x : typeof x === 'string' && x !== '' && isFinite(+x) ? +x : null);
 const dir = (p: { side: string }): number => (p.side === 'sell' ? -1 : 1);
@@ -109,12 +109,18 @@ export function aggregate(list: MoneyPosition[]): Aggregate {
 export interface AccountTotals {
   currency: string; balance: number | null; equity: number | null; floating: number;
   margin: number | null; free: number | null; marginLevel: number | null;
+  /** broker credit / bonus (0 when none or EA < 1.06). Part of equity, NOT of balance; every % of balance keeps using balance only */
+  credit: number;
   /** sum of money at SL over positions that have one (negative = loss) */
   risk: number; riskPct: number | null;
   /** sum of money at TP over positions that have one */
   reward: number;
   noSL: number; noTP: number; unknownValue: number;
 }
+/** Broker credit / bonus of an account: a finite number, else 0 (old EA, missing field). */
+export const creditOf = (a: { credit?: unknown } | null | undefined): number => num(a && a.credit) || 0;
+/** Equity without credit = the user's own money (floating P/L included). */
+export const realEquity = (a: MoneyAccount | null | undefined): number | null => { const e = num(a && a.equity); return e == null ? null : e - creditOf(a); };
 export function accountTotals(acct: MoneyAccount | null | undefined, positions: MoneyPosition[], rate?: (p: MoneyPosition) => number | null): AccountTotals {
   const a = acct || {};
   const bal = num(a.balance), eq = num(a.equity), mg = num(a.margin), fr = num(a.free);
@@ -128,7 +134,7 @@ export function accountTotals(acct: MoneyAccount | null | undefined, positions: 
     if (!num(p.tp)) noTP++; else if (rw != null) reward += rw;
   }
   return {
-    currency: a.currency || 'USD', balance: bal, equity: eq, floating: fl,
+    currency: a.currency || 'USD', balance: bal, equity: eq, floating: fl, credit: creditOf(a),
     margin: mg, free: fr, marginLevel: mg && eq != null ? (eq / mg) * 100 : null,
     risk, riskPct: bal ? (risk / bal) * 100 : null, reward, noSL, noTP, unknownValue,
   };
@@ -146,10 +152,12 @@ export function realized(deals: { side: string; entry: string; profit: number; c
 }
 
 // ------------------------------------------------------------ several accounts ("all accounts" view)
-export interface AccountMoney { id?: string; currency?: string | null; balance?: number | null; equity?: number | null; floating?: number | null; margin?: number | null; free?: number | null; positions?: number }
+export interface AccountMoney { id?: string; currency?: string | null; balance?: number | null; equity?: number | null; floating?: number | null; margin?: number | null; free?: number | null; credit?: number | null; positions?: number }
 export interface CurrencyTotal {
   /** USD also holds the cent (USC) accounts converted ÷ 100; every other currency stays on its own */
   currency: string; balance: number; equity: number; floating: number; margin: number; free: number;
+  /** only present when some account has credit / bonus (so totals of ordinary accounts keep their shape) */
+  credit?: number;
   accounts: number; positions: number;
   /** how many of `accounts` were USC accounts converted to USD */
   fromCent: number;
@@ -164,10 +172,10 @@ export function combineAccounts(list: AccountMoney[]): CurrencyTotal[] {
     let t = by.get(cur);
     if (!t) { t = { currency: cur, balance: 0, equity: 0, floating: 0, margin: 0, free: 0, accounts: 0, positions: 0, fromCent: 0 }; by.set(cur, t); }
     t.balance += (num(a.balance) || 0) * k; t.equity += (num(a.equity) ?? num(a.balance) ?? 0) * k; t.floating += (num(a.floating) || 0) * k;
-    t.margin += (num(a.margin) || 0) * k; t.free += (num(a.free) || 0) * k;
+    t.margin += (num(a.margin) || 0) * k; t.free += (num(a.free) || 0) * k; if (num(a.credit)) t.credit = (t.credit || 0) + (num(a.credit) as number) * k;
     t.accounts++; t.positions += a.positions || 0; if (cent) t.fromCent++;
   }
   const r2 = (x: number): number => Math.round(x * 100) / 100;
-  return [...by.values()].map((t) => ({ ...t, balance: r2(t.balance), equity: r2(t.equity), floating: r2(t.floating), margin: r2(t.margin), free: r2(t.free) }))
+  return [...by.values()].map((t) => ({ ...t, balance: r2(t.balance), equity: r2(t.equity), floating: r2(t.floating), margin: r2(t.margin), free: r2(t.free), ...(t.credit ? { credit: r2(t.credit) } : {}) }))
     .sort((a, b) => (a.currency === 'USD' ? -1 : b.currency === 'USD' ? 1 : a.currency.localeCompare(b.currency)));
 }

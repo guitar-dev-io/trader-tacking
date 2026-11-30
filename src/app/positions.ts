@@ -90,7 +90,7 @@ const POSITIONS = (() => {
     const v = accountsNow(), rows = v.list.filter((a) => a.enabled).map((a) => {
       const p = v.positions[a.id], ac = (p && p.acct) || null, fl = p ? (p.positions || []).reduce((x, y) => x + M.floating(y), 0) : null;
       return { id: a.id, label: accLabel({ ...a, currency: (ac && ac.currency) || a.currency }), state: a.state, currency: (ac && ac.currency) || a.currency || null,
-        balance: ac ? ac.balance : null, equity: ac ? ac.equity : null, floating: fl, margin: ac ? ac.margin ?? null : null, free: ac ? ac.free ?? null : null, positions: p ? (p.positions || []).length : 0, has: !!p };
+        balance: ac ? ac.balance : null, equity: ac ? ac.equity : null, floating: fl, margin: ac ? ac.margin ?? null : null, free: ac ? ac.free ?? null : null, credit: M.creditOf(ac), positions: p ? (p.positions || []).length : 0, has: !!p };
     });
     const totals = M.combineAccounts(rows.filter((r) => r.has));
     const positions = v.list.flatMap((a) => ((v.positions[a.id] && v.positions[a.id]!.positions) || []).map((p) => ({ ...p, acc: a.id, accName: a.nickname, cur: (v.positions[a.id]!.acct || {}).currency || 'USD' })));

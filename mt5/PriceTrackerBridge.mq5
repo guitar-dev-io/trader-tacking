@@ -19,7 +19,7 @@
 //| (when asked) your own positions, pending orders and deal history. |
 //+------------------------------------------------------------------+
 #property copyright "Price Tracker"
-#property version   "1.05"   // keep in sync with "build" in the hello message (1.05 -> 105)
+#property version   "1.06"   // keep in sync with "build" in the hello message (1.06 -> 106)
 #property description "Sends ticks and candles to Price Tracker (127.0.0.1). Read-only: it never trades."
 
 input string InpHost    = "127.0.0.1"; // Price Tracker address
@@ -179,7 +179,7 @@ bool EnsureConnected()
    string server   = AccountInfoString(ACCOUNT_SERVER);
    string currency = AccountInfoString(ACCOUNT_CURRENCY);
    long   login    = (long)AccountInfoInteger(ACCOUNT_LOGIN);
-   string hello = StringFormat("{\"t\":\"hello\",\"v\":3,\"build\":105,\"caps\":[\"pos\",\"deals\",\"balance\",\"acct\"],\"broker\":\"%s\",\"company\":\"%s\",\"server\":\"%s\",\"login\":%I64d,\"currency\":\"%s\",\"port\":%d,\"offset\":%I64d,\"symbols\":[%s]}",
+   string hello = StringFormat("{\"t\":\"hello\",\"v\":3,\"build\":106,\"caps\":[\"pos\",\"deals\",\"balance\",\"acct\"],\"broker\":\"%s\",\"company\":\"%s\",\"server\":\"%s\",\"login\":%I64d,\"currency\":\"%s\",\"port\":%d,\"offset\":%I64d,\"symbols\":[%s]}",
                                Esc(company), Esc(company), Esc(server), login, Esc(currency), (int)InpPort, g_offset, MarketWatchJson());
    return SendLine(hello);
   }
@@ -400,10 +400,11 @@ string SymbolMoneyJson(string sym, int dg)
 string PositionsJson()
   {
    string s = "{\"t\":\"pos\",\"acct\":{";
-   s += StringFormat("\"currency\":\"%s\",\"balance\":%s,\"equity\":%s,\"margin\":%s,\"free\":%s,\"leverage\":%I64d,\"demo\":%s",
+   s += StringFormat("\"currency\":\"%s\",\"balance\":%s,\"equity\":%s,\"margin\":%s,\"free\":%s,\"leverage\":%I64d,\"demo\":%s,\"credit\":%s",
                      Esc(AccountInfoString(ACCOUNT_CURRENCY)), Num(AccountInfoDouble(ACCOUNT_BALANCE), 2), Num(AccountInfoDouble(ACCOUNT_EQUITY), 2),
                      Num(AccountInfoDouble(ACCOUNT_MARGIN), 2), Num(AccountInfoDouble(ACCOUNT_MARGIN_FREE), 2), AccountInfoInteger(ACCOUNT_LEVERAGE),
-                     (AccountInfoInteger(ACCOUNT_TRADE_MODE) == ACCOUNT_TRADE_MODE_REAL) ? "false" : "true");
+                     (AccountInfoInteger(ACCOUNT_TRADE_MODE) == ACCOUNT_TRADE_MODE_REAL) ? "false" : "true",
+                     Num(AccountInfoDouble(ACCOUNT_CREDIT), 2));   // 1.06: broker credit / bonus (in equity, not in balance, not withdrawable)
    s += "},\"positions\":[";
    int n = PositionsTotal();
    for(int i = 0; i < n; i++)
@@ -490,7 +491,7 @@ void SendDeals(string id, long fromUnix, long toUnix)
          continue;
         }
       if(ty != DEAL_TYPE_BUY && ty != DEAL_TYPE_SELL)
-         continue;                             // skip credit / commission / bonus rows
+         continue;                             // skip credit / commission / bonus rows (credit never changes ACCOUNT_BALANCE; the live amount is acct.credit)
       string sym = HistoryDealGetString(tk, DEAL_SYMBOL);
       int dg = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
       long en = HistoryDealGetInteger(tk, DEAL_ENTRY);
