@@ -4,7 +4,7 @@
   // into `posView`. Nothing here can place, change or close an order.
   import Icon from '../Icon.svelte';
   import { posView } from './positions-view';
-  import { fmtMoney, usdEquivalent, fmtPct, signCls } from '../../core/money';
+  import { fmtMoney, creditOf, realEquity, usdEquivalent, fmtPct, signCls } from '../../core/money';
   import RiskBar from '../risk/RiskBar.svelte';
 
   let { onRow, onOpt, onAcc }: { onRow: (sym: string) => void; onOpt: (k: 'onChart' | 'hist' | 'days', v: boolean | number) => void; onAcc?: (id: string) => void } = $props();
@@ -19,6 +19,7 @@
   const row = (t: number) => (v.m ? v.m.rows.find((r: any) => r.ticket === t) : null);
   /** badge for a position/order that crosses one of the user's own risk rules (title = the rule messages) */
   const RK_TXT: Record<string, string> = { violation: 'เกินกฎ', warning: 'ใกล้กฎ' };
+  const CR_TIP = 'เครดิต/โบนัสจากโบรกเกอร์ — ใช้เป็นเงินเทรดได้ แต่ถอนไม่ได้ · รวมอยู่ใน Equity ไม่รวมใน Balance · % ความเสี่ยงคิดจาก Balance';
   const FL_TIP = 'กำไร/ขาดทุนลอยตัวตาม MT5 = profit + swap (ค่าคอมมิชชันตอนเปิดไม้ถูกหักไปจาก Balance แล้ว)';
   const a = $derived((v.data && v.data.acct) || {});
   const hist = $derived.by(() => {
@@ -36,10 +37,10 @@
 {#if v.acc && v.acc.all}{@const A = v.acc.all}
   <div class="pos-all" data-view="all">
     <table class="pos-t pos-accs"><thead><tr><th>บัญชี</th><th>Balance</th><th>Equity</th><th>ลอยตัว</th><th>ไม้</th></tr></thead><tbody>
-      {#each A.rows as r (r.id)}<tr data-acc={r.id}><td>{r.label}</td>{#if r.has}<td>{fmtMoney(r.balance, r.currency, { sign: false })}</td><td>{fmtMoney(r.equity, r.currency, { sign: false })}</td><td class={cls(r.floating)}>{fmtMoney(r.floating, r.currency)}</td><td>{r.positions}</td>{:else}<td colspan="4" class="muted">ยังไม่มีข้อมูลจาก EA</td>{/if}</tr>{/each}
+      {#each A.rows as r (r.id)}<tr data-acc={r.id}><td>{r.label}{#if r.credit}<small title={CR_TIP}>เครดิต/โบนัส {fmtMoney(r.credit, r.currency, { sign: false })}</small>{/if}</td>{#if r.has}<td>{fmtMoney(r.balance, r.currency, { sign: false })}</td><td>{fmtMoney(r.equity, r.currency, { sign: false })}</td><td class={cls(r.floating)}>{fmtMoney(r.floating, r.currency)}</td><td>{r.positions}</td>{:else}<td colspan="4" class="muted">ยังไม่มีข้อมูลจาก EA</td>{/if}</tr>{/each}
     </tbody></table>
     <div class="pos-tot" title="บัญชีเซ็นต์ (USC) แปลงเป็น USD (100 USC = 1 USD) · สกุลอื่นแยกบรรทัด ไม่แปลงอัตราแลกเปลี่ยน">
-      {#each A.totals as t (t.currency)}<div data-cur={t.currency}><b>รวม {t.currency}</b> · Balance {fmtMoney(t.balance, t.currency, { sign: false })} · Equity {fmtMoney(t.equity, t.currency, { sign: false })} · ลอยตัว <span class={cls(t.floating)}>{fmtMoney(t.floating, t.currency)}</span><small> · {t.accounts} บัญชี{t.fromCent ? ` (รวม USC ${t.fromCent} บัญชี แปลงเป็น USD)` : ''}</small></div>{/each}
+      {#each A.totals as t (t.currency)}<div data-cur={t.currency}><b>รวม {t.currency}</b> · Balance {fmtMoney(t.balance, t.currency, { sign: false })} · Equity {fmtMoney(t.equity, t.currency, { sign: false })}{#if t.credit} (รวมเครดิต/โบนัส {fmtMoney(t.credit, t.currency, { sign: false })}){/if} · ลอยตัว <span class={cls(t.floating)}>{fmtMoney(t.floating, t.currency)}</span><small> · {t.accounts} บัญชี{t.fromCent ? ` (รวม USC ${t.fromCent} บัญชี แปลงเป็น USD)` : ''}</small></div>{/each}
       {#if A.totals.length > 1}<small class="muted">สกุลเงินต่างกันแสดงแยกกัน — แอปไม่เดาอัตราแลกเปลี่ยน</small>{/if}
     </div>
     {#if A.positions.length}<table class="pos-t"><tbody>{#each A.positions as p (p.acc + ':' + p.ticket)}<tr data-s={p.s} data-acc={p.acc} class={v.same(p.s) ? 'cur' : ''} onclick={() => onRow(p.s)}><td>{p.s}<small>{p.accName}</small></td><td class={p.side === 'buy' ? 'up' : 'down'}>{p.side === 'buy' ? 'Buy' : 'Sell'} {p.vol}</td><td>{p.open}<small>→ {p.price}</small></td><td class={cls(p.profit + p.swap)}>{fmtMoney(p.profit + p.swap, p.cur)}</td></tr>{/each}</tbody></table>{:else}<p class="muted pos-empty">ไม่มีออเดอร์เปิดอยู่ในทุกบัญชี</p>{/if}
@@ -55,8 +56,9 @@
   </div>
 {:else}
   {@const t = v.m && v.m.t}
-  {@const fl = t ? t.floating : (a.equity || 0) - (a.balance || 0)}
-  <div class="pos-acct"><span>Balance<b>{money(a.balance, false)}</b>{#if eq(a.balance)}<small>{eq(a.balance)}</small>{/if}</span><span>Equity<b>{money(a.equity, false)}</b>{#if eq(a.equity)}<small>{eq(a.equity)}</small>{/if}</span><span title={FL_TIP}>ลอยตัว<b class={cls(fl)}>{money(fl)}</b>{#if eq(fl)}<small>{eq(fl)}</small>{/if}</span><small class="pos-cur">{C}{a.leverage ? ' · 1:' + a.leverage : ''}</small></div>
+  {@const cr = creditOf(a)}
+  {@const fl = t ? t.floating : (a.equity || 0) - (a.balance || 0) - cr}
+  <div class="pos-acct"><span>Balance<b>{money(a.balance, false)}</b>{#if eq(a.balance)}<small>{eq(a.balance)}</small>{/if}</span><span>Equity<b>{money(a.equity, false)}</b>{#if eq(a.equity)}<small>{eq(a.equity)}</small>{/if}</span><span title={FL_TIP}>ลอยตัว<b class={cls(fl)}>{money(fl)}</b>{#if eq(fl)}<small>{eq(fl)}</small>{/if}</span>{#if cr}<span class="pos-credit" title={CR_TIP + ' · เงินจริง (Equity − เครดิต) = ' + money(realEquity(a), false)}>เครดิต/โบนัส<b>{money(cr, false)}</b><small>ถอนไม่ได้{eq(cr) ? ' · ' + eq(cr) : ''}</small></span>{/if}<small class="pos-cur">{C}{a.leverage ? ' · 1:' + a.leverage : ''}</small></div>
   {#if t}<div class="pos-risk">
     <span class="pos-margin" title="Margin ที่ใช้อยู่ · Margin level = Equity ÷ Margin">Margin<b>{money(t.margin, false)}</b><small>{t.marginLevel != null ? 'level ' + t.marginLevel.toFixed(0) + '%' : 'ไม่มีไม้เปิด'}</small></span>
     <span class="pos-free" title="Free margin = Equity − Margin">Free margin<b>{money(t.free, false)}</b>{#if eq(t.free)}<small>{eq(t.free)}</small>{/if}</span>

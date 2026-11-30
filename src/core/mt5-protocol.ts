@@ -4,7 +4,7 @@
 export type DealSide = 'buy' | 'sell' | 'balance';
 export type DealEntry = 'in' | 'out' | 'inout' | 'outby';
 
-/** One MT5 history deal (DEALS reply). `side: 'balance'` = deposit/withdrawal/credit (profit holds the amount). */
+/** One MT5 history deal (DEALS reply). `side: 'balance'` = deposit/withdrawal (profit holds the amount). Credit/bonus deals are not sent: they never change balance, the live amount is Account.credit. */
 export interface Deal {
   ticket: number;
   /** position id (0 for balance operations) */
@@ -30,6 +30,8 @@ export interface Account {
   free?: number;
   leverage?: number;
   demo?: boolean;
+  /** EA ≥ 1.06: broker credit / bonus (ACCOUNT_CREDIT). Part of equity, not of balance, not withdrawable. Absent (old EA) = 0 */
+  credit?: number;
 }
 
 export interface Position {

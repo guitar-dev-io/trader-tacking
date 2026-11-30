@@ -22,3 +22,9 @@ test('ea-version: build numbers, update decision and compile log', () => {
   assert.deepEqual(V.parseCompileLog('Result: 0 errors, 2 warnings'), { errors: 0, warnings: 2 });
   assert.equal(V.parseCompileLog('nothing'), null);
 });
+test('pos message: credit parsed when the EA >= 1.06 sends it, absent for an older EA', () => {
+  const withC = P.parseEAMessage('{"t":"pos","acct":{"currency":"USD","balance":100,"equity":130,"credit":30},"positions":[],"orders":[]}');
+  assert.equal(withC.t, 'pos'); assert.equal(withC.acct.credit, 30);
+  const old = P.parseEAMessage('{"t":"pos","acct":{"currency":"USD","balance":100,"equity":100},"positions":[],"orders":[]}');
+  assert.equal(old.acct.credit, undefined);
+});

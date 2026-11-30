@@ -69,3 +69,20 @@ test('formatting: signs, zero, percent, class', () => {
   assert.equal(M.fmtMoney(3.3, 'USD'), '+$3.30'); assert.equal(M.fmtMoney(0, 'USD'), '$0.00'); assert.equal(M.fmtMoney(-0.001, 'USD'), '$0.00');
   assert.equal(M.fmtMoney(5, 'EUR'), '+5.00 EUR'); assert.equal(M.fmtPct(-1.934), '−1.9%'); assert.equal(M.signCls(-2), 'down'); assert.equal(M.signCls(0.001), '');
 });
+// broker credit / bonus: part of equity, not of balance, never in % of balance
+test('credit: zero credit changes nothing, non-zero credit is shown but keeps % on balance', () => {
+  const pos = [{ s: 'XAUUSD', side: 'buy', vol: 0.1, open: 100, sl: 90, tp: 0, price: 100, profit: 0, swap: 0 }];
+  const base = M.accountTotals({ currency: 'USD', balance: 1000, equity: 1000, margin: 50, free: 950 }, pos);
+  const zero = M.accountTotals({ currency: 'USD', balance: 1000, equity: 1000, margin: 50, free: 950, credit: 0 }, pos);
+  const bonus = M.accountTotals({ currency: 'USD', balance: 1000, equity: 1300, margin: 50, free: 1250, credit: 300 }, pos);
+  assert.equal(base.credit, 0); assert.deepEqual(zero, base);
+  assert.equal(bonus.credit, 300); near(bonus.riskPct, base.riskPct); near(bonus.risk, base.risk);
+  near(bonus.marginLevel, 2600);
+  assert.equal(M.creditOf({ credit: 'x' }), 0); assert.equal(M.creditOf(null), 0); assert.equal(M.creditOf({ credit: -50 }), -50);
+  near(M.realEquity({ balance: 1000, equity: 1290, credit: 300 }), 990); assert.equal(M.realEquity({ equity: 5 }), 5); assert.equal(M.realEquity({}), null);
+});
+test('credit: totals over accounts (USC converted) and missing credit = 0', () => {
+  const t = M.combineAccounts([{ currency: 'USD', balance: 100, equity: 130, credit: 30 }, { currency: 'USC', balance: 10000, equity: 10000, credit: 5000 }, { currency: 'USD', balance: 1, equity: 1 }]);
+  assert.equal(t.length, 1); near(t[0].credit, 80); assert.equal(t[0].accounts, 3);
+  assert.equal('credit' in M.combineAccounts([{ currency: 'EUR', balance: 5, equity: 5 }])[0], false);
+});

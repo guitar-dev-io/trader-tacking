@@ -562,6 +562,16 @@ app.whenReady().then(async () => {
     check('money: several positions → one "รวม" break-even line with lots and P/L', /^รวม 2 ไม้ · 0\.03 lot SELL · จุดคุ้มทุน · \+\$5\.30$/.test(mo.agg), mo.agg);
     check('money: panel flags the position without SL, shows a per-symbol subtotal, totals and currency', mo.nosl === 1 && mo.sub === 1 && mo.risk === '−$19.30' && /ของ Balance/.test(mo.riskPct) && mo.bal === '$1,000.00', mo);
     check('money: header pill shows open positions and floating P/L', mo.pill === '2 ไม้ · +$5.30' && /pnl-up/.test(mo.pillCls), { pill: mo.pill, cls: mo.pillCls });
+    // broker credit / bonus (EA 1.06): shown only when non-zero; equity includes it, balance and % of balance do not
+    const noCr = await js(`document.querySelectorAll('#positions-panel .pos-credit').length`);
+    await js(`(() => { const m = JSON.parse(JSON.stringify(window.__posMoney)); m.acct.credit = 300; m.acct.equity = 1295.3; m.acct.free = 1255.3; window.__posCredit = m; return true; })()`);
+    send('positions', await js('window.__posCredit')); await new Promise((r) => setTimeout(r, 1000));
+    const cr = JSON.parse(await js(`(() => { const el = document.getElementById('positions-panel'), q = (s) => (el.querySelector(s) || {}).textContent || '';
+      return JSON.stringify({ credit: q('.pos-credit'), title: (el.querySelector('.pos-credit') || {}).title || '', bal: q('.pos-acct span:nth-child(1) b'), eq: q('.pos-acct span:nth-child(2) b'), open: q('.pos-acct span:nth-child(3) b'), slRow: q('tr[data-ticket="11"] [data-k=sl]') }); })()`));
+    await shot('money-panel-credit');
+    check('credit: hidden when 0; with 300 shows "เครดิต/โบนัส $300.00 ถอนไม่ได้", equity includes it, floating and % of balance unchanged', +noCr === 0 && /เครดิต\/โบนัส\$300\.00ถอนไม่ได้/.test(cr.credit) && /ถอนไม่ได้/.test(cr.title) && cr.bal === '$1,000.00' && cr.eq === '$1,295.30' && cr.open === '+$5.30' && cr.slRow === 'SL −$19.30 (−1.93%)', { noCr, cr });
+    send('positions', null); await new Promise((r) => setTimeout(r, 150));
+    send('positions', await js('window.__posMoney')); await new Promise((r) => setTimeout(r, 600));
     // cent account: amounts in USC with the USD equivalent
     // (EA 1.04 tick value in USC: XAUUSDc tick 0.01 = 1 USC per 1.0 lot → 2.00 lots × 9.65 = −1,930 USC = −1.93% of 100,000 USC)
     await js(`(() => { const m = JSON.parse(JSON.stringify(window.__posMoney)); m.acct.currency = 'USC'; m.acct.balance = 100000; m.acct.equity = 99530; m.acct.margin = 4000; m.acct.free = 95530;
