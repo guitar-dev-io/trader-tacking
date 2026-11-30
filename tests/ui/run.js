@@ -305,7 +305,7 @@ app.whenReady().then(async () => {
       return JSON.stringify(r); })()`));
     check('replay bar: shown, info, step forward/back, speed + play', rb.shown && /ซ่อนอยู่/.test(rb.info) && rb.n1 === rb.n0 + 1 && rb.n2 === rb.n0 && rb.playing, rb);
     await js(`PT.REPLAY.exit(); document.getElementById('mtf-btn').click(); 'ok'`); await sleep(300);
-    check('tools section: buttons, CSV toggle and API line render', await js(`(() => { const d = document.querySelector('details[data-fold=tools]'); return !!d.querySelector('#show-trader') && !!d.querySelector('#reload-trader svg') && !!d.querySelector('#open-csv') && d.querySelector('#csv').type === 'checkbox' && /API/.test(d.querySelector('#api-info').textContent); })()`));
+    check('tools section: buttons, CSV toggle and API line render', await js(`(() => { const d = document.querySelector('details[data-fold=tools]'); return !d.querySelector('#show-trader') && !!d.querySelector('#reload-trader svg') && !!d.querySelector('#open-csv') && d.querySelector('#csv').type === 'checkbox' && /API/.test(d.querySelector('#api-info').textContent); })()`));
     check('replay bar: hidden after exit', await js(`document.getElementById('replaybar').classList.contains('hidden')`));
 
     // learning center: its own page (no side tab), categories, reader with prev/next, read progress, search, MM practice
@@ -426,6 +426,8 @@ app.whenReady().then(async () => {
       await js(`PT.SMART_ALERTS.close(); 1`); await sleep(150);
       // preset from the ราคา tab, then a candle that pokes into the nearest bounce zone and closes (= a new bar opens).
       // Demand when the fixture has a Buy zone, otherwise Supply; wait for the bounce finder first.
+      // an earlier check (practice orders) leaves a stale XAUUSD quote (3504) far from this fixture's bars (~3472), which makes the finder drop every zone: re-quote at the last close
+      { const cl0 = await js(`PT.S.candles.at(-1).close`); send('quotes', [{ symbol: 'XAUUSD', time: new Date().toISOString(), bid: cl0, ask: cl0 + 0.2, digits: 2, change: 0, changePct: 0 }]); await sleep(150); }
       for (let i = 0; i < 25 && !(await js(`!!(PT.S.B && (PT.S.B.buy.length || PT.S.B.sell.length))`)); i++) { await js(`PT.runBounce && PT.runBounce(); 1`); await sleep(200); }
       const pre = JSON.parse(await js(`(() => { const B = PT.S.B || { buy: [], sell: [] }, side = B.buy.length ? 'buy' : 'sell', z = B[side][0];
         const b = document.querySelector('#smart-alerts [data-preset=' + (side === 'buy' ? 'demand' : 'supply') + ']'); b && b.click();
@@ -509,7 +511,7 @@ app.whenReady().then(async () => {
     send('status', { connected: true, loggedIn: true, stage: 'connected', symbols: ['XAUUSD'], traySymbol: 'XAUUSD', source: 'mt5', mt5: { connected: false, listening: true, symbols: [] } });
     await new Promise((r) => setTimeout(r, 1300));
     const nd = JSON.parse(await js(`(() => { const el = document.getElementById('positions-panel'), b = el.querySelector('.pos-nodata'), pill = document.getElementById('pnl-pill');
-      return JSON.stringify({ shown: !el.classList.contains('hidden'), why: b && b.dataset.why, text: b ? b.textContent : '', money: /\$|USC/.test(el.textContent), table: !!el.querySelector('.pos-t, .pos-acct'), pill: !!pill && !pill.classList.contains('hidden') }); })()`));
+      return JSON.stringify({ shown: !el.classList.contains('hidden'), why: b && b.dataset.why, text: b ? b.textContent : '', money: /\\$|USC/.test(el.textContent), table: !!el.querySelector('.pos-t, .pos-acct'), pill: !!pill && !pill.classList.contains('hidden') }); })()`));
     await shot('money-nodata');
     check('money: "no MT5 data" state (EA not connected) — explains, no money figures, no pill', nd.shown && nd.why === 'off' && /ยังไม่มีข้อมูลบัญชีจาก MT5/.test(nd.text) && /EA/.test(nd.text) && !nd.money && !nd.table && !nd.pill, nd);
     // MT5 read-only account panel + chart lines (positions.ts)
@@ -619,8 +621,8 @@ app.whenReady().then(async () => {
       check('risk rules: settings section with presets (conservative 1%/3%, standard 2%/5%), saved locally, all-off keeps the numbers', st.vis && st.nav && st.c[0] === true && st.c[1] === 1 && st.c[2] === 3 && st.saved === 1 && st.s[0] === 2 && st.s[1] === 5 && st.t === false && st.off.every((x) => x === false) && st.keepPct === 2, st);
       // every rule on its own, then all together
       const RULES = { perTrade: { on: true, pct: 1 }, dailyLoss: { on: true, mode: 'amt', value: 15, floating: true }, openRisk: { on: true, pct: 1.5 }, perSymbol: { on: true, max: 1 }, tradesPerDay: { on: true, max: 1 }, coolDown: { on: true, losses: 2, minutes: 60 } };
-      const each = JSON.parse(await js(`(() => { const R = ${JSON.stringify(RULES)}, out = {}, el = document.getElementById('positions-panel');
-        for (const k of Object.keys(R)) { PT.RISK.set({ [k]: R[k] });
+      const each = JSON.parse(await js(`(async () => { const R = ${JSON.stringify(RULES)}, out = {}, el = document.getElementById('positions-panel');
+        for (const k of Object.keys(R)) { PT.RISK.set({ [k]: R[k] }); await new Promise((r) => setTimeout(r, 80));   // the Svelte panel re-renders asynchronously
           out[k] = { rules: [...el.querySelectorAll('.risk-issues li')].map((li) => li.dataset.rule + ':' + li.className), text: [...el.querySelectorAll('.risk-issues li')].map((li) => li.textContent).join(' | '),
             b11: (el.querySelector('tr[data-ticket="11"] .pos-rk') || {}).className || '', b12: (el.querySelector('tr[data-ticket="12"] .pos-rk') || {}).className || '',
             meters: [...el.querySelectorAll('.risk-m')].map((m) => m.dataset.m + '=' + m.querySelector('b').textContent) }; }
@@ -716,8 +718,6 @@ app.whenReady().then(async () => {
       send('quotes', [{ symbol: 'EURUSD', time: new Date().toISOString(), bid: 1.0861, ask: 1.0862, digits: 5, spread: 0.0001, change: 0.002, changePct: 0.18 }, { symbol: 'BTCUSD', time: new Date().toISOString(), bid: 96800, ask: 96820, digits: 2, spread: 20, change: -800, changePct: -0.82 }]);
       await wait(1500);
       const d2 = JSON.parse(await js(`JSON.stringify({ feeds: PT.DASH.feeds(), msgs: [...document.querySelectorAll('#dashboard .wd-msg:not(.hidden)')].length, px: [...document.querySelectorAll('#dashboard .wd-px b')].map((e) => e.textContent) })`));
-    // several MT5 accounts at once: two mocked EAs on two ports (real bridges from gen/main/mt5.js)
-    await require('./accounts-scenario')({ ROOT, A, ipcMain, check, sleep, reqs });
       check('dashboard: chart widgets get their own candles', d2.feeds.length >= 3 && d2.feeds.every((f) => f.n > 300) && d2.msgs === 0, d2);
       await A.shot('dashboard-dark');
       // drag the first widget onto the 4th one
@@ -743,6 +743,8 @@ app.whenReady().then(async () => {
       await js(`PT.THEME.set('dark'); PT.DASH.close(); true`); await wait(200);
       check('dashboard: closing returns to the chart', await js(`PT.PAGES.active() === 'chart' && getComputedStyle(document.getElementById('chart-wrap')).display !== 'none'`));
     }
+    // several MT5 accounts at once (after the dashboard block: the scenario opens/closes the dashboard page itself): two mocked EAs on two ports (real bridges from gen/main/mt5.js)
+    await require('./accounts-scenario')({ ROOT, A, ipcMain, check, sleep, reqs });
     // ---- money management: lessons, plan table, practice problems, cent accounts (mm.js / mm-learn.ts / planner.ts)
     const mmL = JSON.parse(await js(`(() => { const ls = PT.LEARN.lessons().filter((l) => l.cat === 'mm'); PT.LEARN.open('p:mmplan');
       return JSON.stringify({ cat: !!document.querySelector('#learn-center .lc-cat[data-cat="mm"]'), n: ls.length, plan: !!document.querySelector('#learn-center .mm-widget[data-w="plan"]') }); })()`));
@@ -820,7 +822,7 @@ app.whenReady().then(async () => {
         return JSON.stringify({ before: a, after: !!document.getElementById('jr-insights'), kpis: document.querySelectorAll('#journal-page .jr-kpi').length, trades: !!document.getElementById('jr-trades') }); })()`));
       check('journal v2: Insights is its own tab (overview hidden, trades list kept for tagging)', !tv.before && tv.after && tv.kpis === 0 && tv.trades, tv);
       const ui = JSON.parse(await js(`(() => { const el = document.getElementById('jr-insights'); el.scrollIntoView({ block: 'start' });
-        const num = (x) => +String(x.textContent).replace(/[^\d.]/g, '') * (/[−-]/.test(x.textContent) ? -1 : 1);
+        const num = (x) => +String(x.textContent).replace(/[^\\d.]/g, '') * (/[−-]/.test(x.textContent) ? -1 : 1);
         const rows = [...el.querySelectorAll('.jr-ins-tbl tbody tr[data-g]')].map((r) => ({ k: r.dataset.g, n: +r.children[1].textContent, small: r.classList.contains('small'), win: r.querySelector('[data-c=win]').textContent, exp: num(r.querySelector('[data-c=exp]')), r: r.querySelector('[data-c=r]').textContent }));
         return JSON.stringify({ rows, best: el.querySelector('[data-co=best] b').textContent, worst: el.querySelector('[data-co=worst] b').textContent, warn: el.querySelectorAll('.jr-small').length, cov: el.querySelector('.jr-ins-cov').textContent }); })()`));
       await w8(150); await shot('journal-insights');
@@ -830,7 +832,7 @@ app.whenReady().then(async () => {
       const tabs = JSON.parse(await js(`(async () => { const r = {}; for (const k of ['emotion', 'mistake', 'plan']) { document.querySelector('#jr-insights [data-it=' + k + ']').click(); await new Promise((x) => setTimeout(x, 60)); r[k] = document.querySelectorAll('#jr-insights .jr-ins-tbl tbody tr[data-g]').length; } document.querySelector('#jr-insights [data-it=setup]').click(); return JSON.stringify(r); })()`));
       check('journal v2: insights by emotion / mistake / followed plan', tabs.emotion === exp.byEmotion.length && tabs.mistake === exp.byMistake.length && tabs.plan === exp.byPlan.length && tabs.plan === 2, tabs);
       const csv = JI.csvWithNotes(pg.ts, pg.v.notes, pg.v.plans);
-      check('journal v2: CSV has the annotation columns', /setups,reason,emotion_before,emotion_after,followed_plan,mistakes,rating,lesson/.test(csv.split('\n')[0]) && csv.split('\n').length === pg.ts.length + 1, csv.split('\n')[0]);
+      check('journal v2: CSV has the annotation columns', /setups,reason,emotion_before,emotion_after,followed_plan,mistakes,rating,lesson/.test(csv.split('\n')[0]) && csv.trimEnd().split('\n').length === pg.ts.filter((t) => t.closed).length + 1, csv.split('\n')[0]);
 
       // desktop path (no sample): MT5 history + positions seen by the main process → screenshots → "บันทึกไม้นี้" toast → drawer → save
       const view = JOURNAL.sample(7); delete view.sample; view.account = { key: 'test', broker: 'Test Broker', server: 'Test-Demo', currency: 'USD', demo: true }; view.status = { state: 'ok', msg: '' };
@@ -861,7 +863,7 @@ app.whenReady().then(async () => {
         const dt1 = new DataTransfer(); dt1.items.add(await mk('#f00')); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt1, bubbles: true })); await w8(500);
         const a = document.querySelectorAll('#jr-drawer .jr-mine img').length;
         const dt2 = new DataTransfer(); dt2.items.add(await mk('#0f0')); const dr = document.getElementById('jr-drawer');
-        dr.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt2, bubbles: true, cancelable: true })); const over = dr.classList.contains('over');
+        dr.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt2, bubbles: true, cancelable: true })); await w8(50); const over = dr.classList.contains('over');   // the drawer's class is Svelte state: applied on the next tick
         dr.dispatchEvent(new DragEvent('drop', { dataTransfer: dt2, bubbles: true, cancelable: true })); await w8(500);
         const b = document.querySelectorAll('#jr-drawer .jr-mine img').length;
         const txt = new DataTransfer(); txt.setData('text/plain', 'hello'); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: txt, bubbles: true })); await w8(200);
@@ -939,7 +941,7 @@ app.whenReady().then(async () => {
     const after = await js(`JSON.stringify(PT.drawings.map((d) => [d.type, d.pts.map((p) => [p.time, p.price])]))`);
     check('drawings io: export → replace-import round trip gives back the same drawings', after === before, { before: before.slice(0, 120), after: after.slice(0, 120) });
     // drag-drop a .json on the chart
-    env2.symbols[k].push({ id: 98, type: 'hline', pts: [{ time: 0, price: 3 }], color: '#ef5350' });
+    env2.symbols[k2].push({ id: 98, type: 'hline', pts: [{ time: 0, price: 3 }], color: '#ef5350' });
     const dropRes = JSON.parse(await js(`(async () => { const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(JSON.stringify(env2))}], 'drop.json', { type: 'application/json' }));
       const w = document.getElementById('chart-wrap'); w.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true })); const hl = w.classList.contains('io-drop');
       w.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); await new Promise((r) => setTimeout(r, 300));

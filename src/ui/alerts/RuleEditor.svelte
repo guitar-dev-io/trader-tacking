@@ -30,7 +30,7 @@
   }
 </script>
 
-<form class="sa-edit" data-edit={d.id} onsubmit={(e) => { e.preventDefault(); save(); }}>
+<form class="sa-edit" novalidate data-edit={d.id} onsubmit={(e) => { e.preventDefault(); save(); }}>
   <div class="sa-edit-h"><b>{api.kindName[d.kind]}</b> · {api.describe(d)}</div>
   <div class="sa-grid">
     {#if d.kind !== 'session' && d.kind !== 'news'}
