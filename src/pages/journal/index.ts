@@ -18,6 +18,8 @@ import { SETUP } from '../../ui/setup/index';
 import { PAGES } from '../../app/pages';
 import Journal from './Journal.svelte';
 import { jr, load, compute, setRange, money, tz } from './model.svelte';
+import { nt, loadNotes, addShot } from './notes.svelte';
+import { csvWithNotes } from '../../core/journal-insights';
 
 export const JOURNALPAGE: PageApi = (() => {
   const mobile = document.body.classList.contains('mobile');
@@ -36,7 +38,8 @@ export const JOURNALPAGE: PageApi = (() => {
       try { const r = await vcg.journalSync(); toast(r.state === 'error' ? r.msg : r.added ? `ซิงค์แล้ว +${r.added} รายการ` : 'ซิงค์แล้ว — ไม่มีรายการใหม่', r.state === 'error' ? 'warn' : 'ok'); } catch (e) { toast('ซิงค์ไม่สำเร็จ: ' + (e as Error).message, 'warn'); }
       await reload();
     } else if (a === 'csv') {
-      const text = JOURNAL.csv(jr.raw ? compute().ts : []);
+      if (!nt.v) await loadNotes();
+      const text = nt.v ? csvWithNotes(jr.raw ? compute().ts : [], nt.v.notes, nt.v.plans) : JOURNAL.csv(jr.raw ? compute().ts : []);
       if (vcg.journalExport && !jr.sampleMode) { const p = await vcg.journalExport(text); if (p) toast('บันทึกแล้ว: ' + p, 'ok'); }
       else { const url = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })), aEl = document.createElement('a'); aEl.href = url; aEl.download = 'trades.csv'; aEl.click(); setTimeout(() => URL.revokeObjectURL(url), 2000); }
     } else if (a === 'guide') { if (typeof SETUP !== 'undefined') SETUP.open('mt5', 3); }
@@ -65,7 +68,20 @@ export const JOURNALPAGE: PageApi = (() => {
     })();
   }
 
-  const ensure = lazyMount(() => mount(Journal, { target: root, props: { mobile, onclose: () => close(), onact: (a: string) => { void act(a); }, ontrade: showOnChart } }));
+  const ensure = lazyMount(() => mount(Journal, { target: root, props: { mobile, onclose: () => close(), onact: (a: string) => { void act(a); }, ontrade: showOnChart, oncapture: captureChart } }));
+
+  /** "capture the chart now" for trade `pos`: bring the chart to the front for a moment, take the picture in the main
+   *  process (saved on this computer), then come back to the journal with the drawer open */
+  async function captureChart(pos: number): Promise<void> {
+    if (mobile) root.classList.add('hidden'); else PAGES.activate('chart');
+    try {
+      await new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 350)));
+      await addShot(pos, null);
+    } finally {
+      if (mobile) root.classList.remove('hidden'); else PAGES.activate('journal');
+      nt.sel = pos;
+    }
+  }
 
   // ------------------------------------------------------------ page plumbing
   async function open() {
@@ -108,6 +124,26 @@ export const JOURNALPAGE: PageApi = (() => {
     });
   }
   if (vcg.onJournal) vcg.onJournal(() => { if (visible() && !jr.sampleMode) void reload(); });
+  // a position just closed → a toast with "บันทึกไม้นี้" that opens its detail drawer
+  async function tagTrade(pos: number) {
+    if (jr.sampleMode) { jr.sampleMode = false; store.set('jr.sample', false); jr.raw = null; }
+    await open();
+    if (!compute().all.some((t) => t.pos === pos) && vcg.journalSync) { try { await vcg.journalSync(); } catch (_) { /* status shows it */ } await reload(); }
+    nt.sel = pos; render();
+  }
+  function quickTag(t: { pos: number; s: string }) {
+    const box = document.getElementById('toasts'); if (!box) return;
+    const el = document.createElement('div'); el.className = 'toast info jr-qt'; el.dataset.pos = String(t.pos);
+    el.innerHTML = ICON.html('pencil', 16, 'toast-ic') + '<span></span><button type="button" class="jr-qt-b"></button><button type="button" class="jr-qt-x" aria-label="ปิด">' + ICON.svg('x', 14) + '</button>';
+    (el.querySelector('span') as HTMLElement).textContent = `ปิดไม้ ${t.s} แล้ว — จดไว้ก่อนลืม`;
+    const b = el.querySelector('.jr-qt-b') as HTMLButtonElement; b.textContent = 'บันทึกไม้นี้';
+    b.onclick = () => { el.remove(); void tagTrade(t.pos); };
+    (el.querySelector('.jr-qt-x') as HTMLButtonElement).onclick = () => el.remove();
+    box.appendChild(el);
+    while (box.children.length > 4) box.firstChild!.remove();
+    setTimeout(() => el.remove(), 20000);
+  }
+  if (vcg.onJournalTradeClosed) vcg.onJournalTradeClosed((t: { pos: number; s: string }) => quickTag(t));
   // keep "sync" state fresh while the page is open (backfill progress)
   setInterval(() => { if (visible() && !jr.sampleMode && jr.raw && jr.raw.status && jr.raw.status.state === 'backfill') void reload(); }, 3000);
 
@@ -115,6 +151,9 @@ export const JOURNALPAGE: PageApi = (() => {
     open, close, render, isOpen: visible,
     sample: (on: boolean) => { jr.sampleMode = !!on; store.set('jr.sample', jr.sampleMode); jr.raw = null; return reload(); },
     setRange: (r: string) => { setRange(r); render(); }, data: () => (jr.raw ? compute() : null), showOnChart,
+    /** journal v2: open a trade's detail drawer / the notes and insights */
+    detail: (pos: number | null) => { nt.sel = pos; render(); }, notes: () => nt.v, quickTag, tagTrade, captureChart,
+    tab: (k: 'overview' | 'insights') => { nt.tab = k; render(); },
   };
 })();
 pages.journal = JOURNALPAGE;

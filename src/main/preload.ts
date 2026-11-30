@@ -4,6 +4,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { InvokeArgs, InvokeChannel, InvokeResult, PushMap, SendMap } from './ipc';
 import type { LogLevel, SettingsPatch, ChartRequest, ApiCmdResult } from './types';
+import type { Annotation } from '../core/journal-insights';
 
 const invoke = <K extends InvokeChannel>(ch: K, ...args: InvokeArgs<K>): Promise<InvokeResult<K>> => ipcRenderer.invoke(ch, ...args) as Promise<InvokeResult<K>>;
 const send = <K extends keyof SendMap>(ch: K, ...args: SendMap[K]): void => ipcRenderer.send(ch, ...args);
@@ -56,6 +57,14 @@ const api = {
   journalExport: (csv: string) => invoke('journal-export', csv),
   saveFile: (o: InvokeArgs<'save-file'>[0]) => invoke('save-file', o),
   openFile: (o: InvokeArgs<'open-file'>[0]) => invoke('open-file', o),
+  journalNotesGet: () => invoke('journal-notes-get'),
+  journalAnnotate: (pos: number, a: Partial<Annotation> | null) => invoke('journal-annotate', pos, a),
+  journalTags: (tags: string[]) => invoke('journal-tags', tags),
+  journalShotsOn: (on: boolean) => invoke('journal-shots-on', on),
+  journalShot: (pos: number, kind: string) => invoke('journal-shot', pos, kind),
+  journalShotAdd: (pos: number, img: string | null) => invoke('journal-shot-add', pos, img),
+  journalShotDel: (pos: number, id: string) => invoke('journal-shot-del', pos, id),
+  onJournalTradeClosed: (cb: (t: { pos: number; s: string }) => void) => on('journal-trade-closed', cb),
   onJournal: (cb: () => void) => on('journal-changed', () => cb()),
   mt5Positions: (on_: boolean) => invoke('mt5-positions', on_),
   mt5Deals: (from: number, to?: number) => invoke('mt5-deals', from, to),

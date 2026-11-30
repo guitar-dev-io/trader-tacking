@@ -35,6 +35,7 @@ test('insights: per setup, emotion, mistake, followed plan; best/worst setup; sm
   const ob = r.bySetup.find((g) => g.key === 'OB'), br = r.bySetup.find((g) => g.key === 'Breakout');
   assert.deepEqual([ob.n, ob.net, ob.winRate, ob.pf], [2, 30, 1, Infinity]);
   assert.deepEqual([br.n, br.net, br.wins, br.losses, br.pf], [2, -13, 0, 2, 0]);
+  assert.equal(ob.exp, 15); assert.equal(br.exp, -6.5);   // expectancy = net per trade
   assert.equal(ob.avgR, 2);              // only trade 1 has a plan with SL
   assert.equal(ob.small, true);           // n < 10
   assert.equal(r.best.key, 'OB'); assert.equal(r.worst.key, 'Breakout');

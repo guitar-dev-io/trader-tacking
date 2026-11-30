@@ -72,7 +72,10 @@ export function rMultiple(t: Pick<Trade, 'side' | 'openPrice' | 'closePrice' | '
 
 export interface IGroup {
   key: string; label: string; n: number; wins: number; losses: number; winRate: number;
-  net: number; gross: number; grossLoss: number; pf: number; avgR: number | null; rN: number; small: boolean;
+  net: number; gross: number; grossLoss: number; pf: number;
+  /** expectancy = average net result per trade (money) */
+  exp: number;
+  avgR: number | null; rN: number; small: boolean;
 }
 export interface Insights {
   total: number; annotated: number;
@@ -94,7 +97,7 @@ function group(key: string, label: string, ts: Trade[], plans: Plans): IGroup {
   }
   const n = ts.length;
   return { key, label, n, wins, losses, winRate: n ? wins / n : 0, net: r2(net), gross: r2(gross), grossLoss: r2(grossLoss),
-    pf: grossLoss > 0 ? r2(gross / grossLoss) : gross > 0 ? Infinity : 0, avgR: rN ? r2(rSum / rN) : null, rN, small: n < MIN_SAMPLE };
+    pf: grossLoss > 0 ? r2(gross / grossLoss) : gross > 0 ? Infinity : 0, exp: n ? r2(net / n) : 0, avgR: rN ? r2(rSum / rN) : null, rN, small: n < MIN_SAMPLE };
 }
 function groupBy(ts: Trade[], keysOf: (t: Trade) => string[], label: (k: string) => string, plans: Plans): IGroup[] {
   const m = new Map<string, Trade[]>();

@@ -46,6 +46,13 @@ app.whenReady().then(async () => {
   const reqs = [];
   ipcMain.handle('save-file', (_e, o) => { globalThis.__savedFile = o; return '/tmp/' + o.defaultName; }); ipcMain.handle('open-file', () => globalThis.__openFile || null);
   ipcMain.handle('mt5-positions', () => null); ipcMain.handle('open-site', (_e, u) => { globalThis.__siteOpened = u; return true; }); ipcMain.handle('mt5-deals', () => []); ipcMain.handle('journal-get', () => ({ account: null, deals: [], snapshots: [], status: { state: 'ready' } })); ipcMain.handle('journal-sync', () => ({ added: 0, state: 'ok' })); ipcMain.handle('mt5-ea-info', () => ({ bundled: 103, running: null, auto: true }));
+  const JN = require(path.join(ROOT, 'gen', 'main', 'journal-notes.js')), jnDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'pt-jn-')); let jn = JN.createJournalNotes({ dir: jnDir });
+  ipcMain.handle('journal-notes-get', () => jn.view('test')); ipcMain.handle('journal-annotate', (_e, pos, a) => jn.annotate('test', pos, a)); ipcMain.handle('journal-tags', (_e, t) => jn.setTags(t)); ipcMain.handle('journal-shots-on', (_e, on) => jn.setShotsOn(on)); ipcMain.handle('journal-shot', (_e, pos, k) => jn.shot('test', pos, k));
+  // my own pictures: a data URL, or null = "capture the chart now" (records which page was in front at that moment)
+  ipcMain.handle('journal-shot-add', async (_e, pos, img) => { const w = BrowserWindow.getAllWindows().find((x) => !x.isDestroyed() && x.isVisible()) || BrowserWindow.getAllWindows()[0];
+    if (img == null) { globalThis.__capPage = await w.webContents.executeJavaScript('PT.PAGES.active()'); return jn.addShot('test', pos, (await w.webContents.capturePage()).toPNG()); }
+    const b = JN.fromDataUrl(img); if (!b) throw new Error('not an image'); return jn.addShot('test', pos, b); });
+  ipcMain.handle('journal-shot-del', (_e, pos, id) => jn.delShot('test', pos, id));
   ipcMain.handle('get-settings', () => ({ api: {}, webhook: {}, telegram: {}, net: { slowMs: 800, delayMs: 3000, staleSec: 45, stuckSec: 60, notify: false }, version: 'test', source: 'vcg' }));
   ipcMain.handle('set-settings', (_e, v) => { globalThis.__savedSettings = v; return true; });
   ipcMain.handle('mt5-update-ea', () => { globalThis.__eaCalls = (globalThis.__eaCalls || []).concat('update'); return { ok: true, steps: [] }; }); ipcMain.handle('mt5-open-editor', () => { globalThis.__eaCalls = (globalThis.__eaCalls || []).concat('editor'); return true; }); ipcMain.handle('notify', () => 0); ipcMain.handle('sign-out', () => true);
@@ -783,14 +790,94 @@ app.whenReady().then(async () => {
     const dayRows = await js(`document.querySelectorAll('#journal-page tr[data-pos]').length`);
     check('journal: calendar day filters the trades', dayRows >= 1 && dayRows <= 3, dayRows);
     const before = reqs.length;
-    await js(`document.querySelector('#journal-page tr[data-pos]').click(); true`); await w8(4600);
-    const jt = JSON.parse(await js(`JSON.stringify({ page: PT.PAGES.active(), marks: PT.drawings.filter((d) => d.by === 'journal').length })`));
-    check('journal: trade click opens the chart with entry/exit marks', jt.page === 'chart' && jt.marks >= 1 && reqs.length >= before, { ...jt, reqs: reqs.length - before });
+    await js(`document.querySelector('#journal-page tr[data-pos]').click(); true`); await w8(300);
+    const jd = JSON.parse(await js(`(() => { const dr = document.getElementById('jr-drawer'), row = document.querySelector('#journal-page tr[data-pos]');
+      return JSON.stringify({ open: !!dr, pos: dr && dr.dataset.pos, row: row.dataset.pos, tl: dr ? dr.querySelectorAll('.jr-tl li').length : 0, r: dr && dr.querySelector('[data-r]').textContent, shots: dr ? dr.querySelectorAll('[data-shot]').length : 0, setups: dr ? dr.querySelectorAll('[data-f=setups] button').length : 0 }); })()`));
+    check('journal v2: trade row opens the detail drawer (timeline, R, shots, note form)', jd.open && jd.pos === jd.row && jd.tl >= 2 && /R$|—/.test(jd.r) && jd.shots === 2 && jd.setups >= 12, jd);
+    await js(`document.querySelector('#jr-drawer [data-a=chart]').click(); true`); await w8(4600);
+    const jt = JSON.parse(await js(`JSON.stringify({ page: PT.PAGES.active(), marks: PT.drawings.filter((d) => d.by === 'journal').length, drawer: !!document.getElementById('jr-drawer') })`));
+    check('journal: "ดูบนกราฟ" in the drawer opens the chart with entry/exit marks', jt.page === 'chart' && jt.marks >= 1 && !jt.drawer && reqs.length >= before, { ...jt, reqs: reqs.length - before });
     await js(`PT.JOURNALPAGE.open(); PT.THEME.set('light'); true`); await w8(600); await js(`document.getElementById('journal-page').scrollTop = 0; document.getElementById('pages').scrollTop = 0; true`); await w8(100); await shot('journal-light');
     const jl = await js(`getComputedStyle(document.getElementById('journal-page')).backgroundColor`);
     check('journal: light theme', /255, 255, 255|24[0-9], 24[0-9], 2[45][0-9]/.test(jl), jl);
     await js(`PT.THEME.set('dark'); PT.JOURNALPAGE.sample(false); true`); await w8(700); await shot('journal-empty');
     check('journal: empty state when no MT5 history', await js(`!!document.querySelector('#journal-page .jr-empty') && /ดูตัวอย่าง/.test(document.querySelector('#journal-page .jr-empty').textContent)`));
+    {
+      // journal v2 insights (sample notes): the table per setup matches journal-insights computed here
+      const JI = require(path.join(ROOT, 'gen', 'journal-insights.js')), JOURNAL = require(path.join(ROOT, 'gen', 'journal.js'));
+      await js(`PT.JOURNALPAGE.sample(true).then(() => PT.JOURNALPAGE.open()); true`); await w8(900); await js(`PT.JOURNALPAGE.setRange('all'); true`); await w8(400);
+      const pg = JSON.parse(await js(`JSON.stringify({ ts: PT.JOURNALPAGE.data().ts, v: PT.JOURNALPAGE.notes() })`));
+      const exp = JI.insights(pg.ts, pg.v.notes, pg.v.plans);
+      const tv = JSON.parse(await js(`(async () => { const a = !!document.getElementById('jr-insights'); document.querySelector('#journal-page [data-view=insights]').click(); await new Promise((r) => setTimeout(r, 120));
+        return JSON.stringify({ before: a, after: !!document.getElementById('jr-insights'), kpis: document.querySelectorAll('#journal-page .jr-kpi').length, trades: !!document.getElementById('jr-trades') }); })()`));
+      check('journal v2: Insights is its own tab (overview hidden, trades list kept for tagging)', !tv.before && tv.after && tv.kpis === 0 && tv.trades, tv);
+      const ui = JSON.parse(await js(`(() => { const el = document.getElementById('jr-insights'); el.scrollIntoView({ block: 'start' });
+        const num = (x) => +String(x.textContent).replace(/[^\d.]/g, '') * (/[−-]/.test(x.textContent) ? -1 : 1);
+        const rows = [...el.querySelectorAll('.jr-ins-tbl tbody tr[data-g]')].map((r) => ({ k: r.dataset.g, n: +r.children[1].textContent, small: r.classList.contains('small'), win: r.querySelector('[data-c=win]').textContent, exp: num(r.querySelector('[data-c=exp]')), r: r.querySelector('[data-c=r]').textContent }));
+        return JSON.stringify({ rows, best: el.querySelector('[data-co=best] b').textContent, worst: el.querySelector('[data-co=worst] b').textContent, warn: el.querySelectorAll('.jr-small').length, cov: el.querySelector('.jr-ins-cov').textContent }); })()`));
+      await w8(150); await shot('journal-insights');
+      check('journal v2: insights per setup (n, order, small-sample flags) match the stats', ui.rows.length === exp.bySetup.length && ui.rows.every((r, i) => r.k === exp.bySetup[i].key && r.n === exp.bySetup[i].n && r.small === exp.bySetup[i].small) && exp.bySetup.length >= 4, { ui: ui.rows, exp: exp.bySetup.map((g) => [g.key, g.n]) });
+      check('journal v2: insights show win rate, expectancy and average R per setup', ui.rows.every((r, i) => { const g = exp.bySetup[i]; return r.win === (g.winRate * 100).toFixed(0) + '%' && Math.abs(r.exp - g.exp) < 0.006 && r.r === (g.avgR == null ? '—' : (g.avgR > 0 ? '+' : '') + g.avgR.toFixed(2) + 'R'); }) && exp.bySetup.some((g) => g.avgR != null), { ui: ui.rows.slice(0, 3), exp: exp.bySetup.slice(0, 3).map((g) => [g.winRate, g.exp, g.avgR]) });
+      check('journal v2: callouts best / worst setup + coverage', ui.best === (exp.best && exp.best.label) && ui.worst === (exp.worst && exp.worst.label) && new RegExp(`${exp.annotated} / ${exp.total}`).test(ui.cov), { ui, best: exp.best && exp.best.label, worst: exp.worst && exp.worst.label });
+      const tabs = JSON.parse(await js(`(async () => { const r = {}; for (const k of ['emotion', 'mistake', 'plan']) { document.querySelector('#jr-insights [data-it=' + k + ']').click(); await new Promise((x) => setTimeout(x, 60)); r[k] = document.querySelectorAll('#jr-insights .jr-ins-tbl tbody tr[data-g]').length; } document.querySelector('#jr-insights [data-it=setup]').click(); return JSON.stringify(r); })()`));
+      check('journal v2: insights by emotion / mistake / followed plan', tabs.emotion === exp.byEmotion.length && tabs.mistake === exp.byMistake.length && tabs.plan === exp.byPlan.length && tabs.plan === 2, tabs);
+      const csv = JI.csvWithNotes(pg.ts, pg.v.notes, pg.v.plans);
+      check('journal v2: CSV has the annotation columns', /setups,reason,emotion_before,emotion_after,followed_plan,mistakes,rating,lesson/.test(csv.split('\n')[0]) && csv.split('\n').length === pg.ts.length + 1, csv.split('\n')[0]);
+
+      // desktop path (no sample): MT5 history + positions seen by the main process → screenshots → "บันทึกไม้นี้" toast → drawer → save
+      const view = JOURNAL.sample(7); delete view.sample; view.account = { key: 'test', broker: 'Test Broker', server: 'Test-Demo', currency: 'USD', demo: true }; view.status = { state: 'ok', msg: '' };
+      const last = JOURNAL.trades(view.deals).filter((t) => t.closed).sort((a, b) => b.close - a.close)[0];
+      const risk = Math.abs(last.closePrice - last.openPrice) || 1, sl = last.side === 'buy' ? last.openPrice - risk : last.openPrice + risk;
+      const posOf = (sl2) => ({ ticket: last.pos, s: last.s, side: last.side, vol: last.vol, open: last.openPrice, sl: sl2, tp: 0, price: last.openPrice, profit: 0, swap: 0, time: last.open });
+      const snapP = (ps) => ({ at: 0, acct: { balance: 1000 }, positions: ps, orders: [] });
+      let caps = 0; const deps = { capture: async () => { caps++; return (await A.w.webContents.capturePage({ x: 0, y: 40, width: 640, height: 400 })).toPNG(); }, canShoot: (s) => JN.sameSymbol(last.s, s), onClosed: (c) => send('journal-trade-closed', { pos: c.pos, s: c.s }) };
+      await JN.positionsHook(jn, 'test', snapP([]), deps); await JN.positionsHook(jn, 'test', snapP([posOf(sl)]), deps);
+      const capOpen = caps; await JN.positionsHook(jn, 'test', snapP([]), deps);
+      check('journal v2: screenshot captured when a position opens and when it closes', capOpen === 1 && caps === 2 && jn.view('test').shots[String(last.pos)].entry && jn.view('test').shots[String(last.pos)].exit, { capOpen, caps });
+      ipcMain.removeHandler('journal-get'); ipcMain.handle('journal-get', () => view);
+      await js(`PT.JOURNALPAGE.sample(false); PT.JOURNALPAGE.close(); true`); await w8(600);
+      const qt = await js(`!!document.querySelector('#toasts .jr-qt[data-pos="${last.pos}"] .jr-qt-b')`);
+      check('journal v2: "บันทึกไม้นี้" toast after a trade closes', qt);
+      await js(`document.querySelector('#toasts .jr-qt .jr-qt-b').click(); true`); await w8(1200);
+      const dd = JSON.parse(await js(`(() => { const dr = document.getElementById('jr-drawer'); return JSON.stringify({ page: PT.PAGES.active(), pos: dr && dr.dataset.pos, imgs: dr ? dr.querySelectorAll('.jr-shot img').length : 0, r: dr && dr.querySelector('[data-r]').textContent }); })()`));
+      check('journal v2: toast opens the drawer of that trade with both screenshots and its R', dd.page === 'journal' && dd.pos === String(last.pos) && dd.imgs === 2 && /^[+−-]?\d+\.\d\dR$/.test(dd.r), dd);
+      await js(`(() => { const dr = document.getElementById('jr-drawer'), q = (s) => dr.querySelector(s);
+        q('[data-tag="OB"]').click(); q('[data-f=emoBefore] [data-emo=fomo]').click(); q('[data-f=emoAfter] [data-emo=calm]').click(); q('[data-f=followed] [data-v=no]').click(); q('[data-mk=early]').click(); q('[data-star="2"]').click();
+        const ta = q('[data-f=reason]'); ta.value = 'ราคาแตะ OB แต่ยังไม่มีแท่งยืนยัน'; ta.dispatchEvent(new Event('input', { bubbles: true }));
+        const le = q('[data-f=lesson]'); le.value = 'รอ CHoCH ก่อนเข้า'; le.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`); await w8(100);
+      await shot('journal-drawer');
+      await js(`document.querySelector('#jr-drawer [data-a=save-note]').click(); true`); await w8(300);
+      // my own pictures: paste an image, drop an image, "capture the chart now" (chart brought to the front, then back)
+      const pics = JSON.parse(await js(`(async () => { const w8 = (ms) => new Promise((r) => setTimeout(r, ms));
+        const mk = (c) => new Promise((r) => { const cv = document.createElement('canvas'); cv.width = 64; cv.height = 40; const g = cv.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 64, 40); cv.toBlob((b) => r(new File([b], 'x.png', { type: 'image/png' })), 'image/png'); });
+        const dt1 = new DataTransfer(); dt1.items.add(await mk('#f00')); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt1, bubbles: true })); await w8(500);
+        const a = document.querySelectorAll('#jr-drawer .jr-mine img').length;
+        const dt2 = new DataTransfer(); dt2.items.add(await mk('#0f0')); const dr = document.getElementById('jr-drawer');
+        dr.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt2, bubbles: true, cancelable: true })); const over = dr.classList.contains('over');
+        dr.dispatchEvent(new DragEvent('drop', { dataTransfer: dt2, bubbles: true, cancelable: true })); await w8(500);
+        const b = document.querySelectorAll('#jr-drawer .jr-mine img').length;
+        const txt = new DataTransfer(); txt.setData('text/plain', 'hello'); document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: txt, bubbles: true })); await w8(200);
+        const c = document.querySelectorAll('#jr-drawer .jr-mine figure').length;
+        const cap = document.querySelector('#jr-drawer [data-a=capture]'); cap && cap.click(); await w8(1500);
+        const d2 = document.getElementById('jr-drawer');
+        return JSON.stringify({ a, b, c, over, cap: !!cap, page: PT.PAGES.active(), open: !!d2 && d2.dataset.pos, n: document.querySelectorAll('#jr-drawer .jr-mine figure').length, local: /เก็บไว้ในเครื่องนี้เท่านั้น/.test(d2 ? d2.textContent : '') }); })()`));
+      const ex = (jn.view('test').shots[String(last.pos)] || {}).extra || [];
+      check('journal v2: paste and drop an image into the drawer → saved as my pictures (text paste ignored)', pics.a === 1 && pics.b === 2 && pics.c === 2 && pics.over && pics.local, pics);
+      check('journal v2: "จับภาพกราฟตอนนี้" captures with the chart in front, then returns to the drawer', pics.cap && globalThis.__capPage === 'chart' && pics.page === 'journal' && pics.open === String(last.pos) && pics.n === 3 && ex.length === 3, { ...pics, capPage: globalThis.__capPage, stored: ex.length });
+      await shot('journal-drawer-pictures');
+      const saved = jn.view('test').notes[String(last.pos)];
+      jn.flush(); jn = JN.createJournalNotes({ dir: jnDir });          // "restart" the main process store
+      const again = jn.view('test').notes[String(last.pos)];
+      check('journal v2: annotation saved through IPC and persists after a restart', saved && again && again.setups.join() === 'OB' && again.emoBefore === 'fomo' && again.emoAfter === 'calm' && again.followed === false && again.mistakes.join() === 'early' && again.rating === 2 && /OB/.test(again.reason) && /CHoCH/.test(again.lesson), again);
+      await js(`document.querySelector('#jr-drawer [data-a=close-drawer]').click(); PT.JOURNALPAGE.close(); true`); await w8(200); await js(`PT.JOURNALPAGE.open(); true`); await w8(900);
+      const re = JSON.parse(await js(`(() => { document.querySelector('#journal-page tr[data-pos="${last.pos}"]').click(); return new Promise((r) => setTimeout(() => { const dr = document.getElementById('jr-drawer');
+        r(JSON.stringify({ ob: dr.querySelector('[data-tag="OB"]').classList.contains('on'), star: dr.querySelectorAll('[data-f=rating] .on').length, pics: dr.querySelectorAll('.jr-mine img').length, mark: !!document.querySelector('#journal-page tr[data-pos="${last.pos}"] .jr-noted'), ins: document.querySelector('#jr-insights .jr-ins-cov').textContent })); }, 300)); })()`));
+      check('journal v2: reopened drawer (after a store restart) shows the saved note and my 3 pictures; row marked; insights count it', re.ob && re.star === 2 && re.pics === 3 && re.mark && /บันทึกแล้ว 1 \//.test(re.ins), re);
+      const del = JSON.parse(await js(`(async () => { document.querySelector('#jr-drawer .jr-mine [data-a=del-shot]').click(); await new Promise((r) => setTimeout(r, 300)); return JSON.stringify({ n: document.querySelectorAll('#jr-drawer .jr-mine figure').length }); })()`));
+      check('journal v2: deleting one of my pictures removes it from the drawer and the disk', del.n === 2 && jn.view('test').shots[String(last.pos)].extra.length === 2, { ...del, stored: jn.view('test').shots[String(last.pos)].extra });
+      await js(`document.querySelector('#jr-drawer [data-a=close-drawer]').click(); PT.JOURNALPAGE.tab('overview'); true`);
+      ipcMain.removeHandler('journal-get'); ipcMain.handle('journal-get', () => ({ account: null, deals: [], snapshots: [], status: { state: 'ready' } }));
+    }
     await js(`PT.JOURNALPAGE.close(); PT.drawings = PT.drawings.filter((d) => d.by !== 'journal'); PT.dirty = true; true`);
     // EA auto-update controls in settings
     check('settings: EA auto-update toggle + buttons', await js(`!!document.getElementById('st-ea-auto') && !!document.getElementById('st-ea-update') && !!document.getElementById('st-ea-editor')`));
@@ -827,7 +914,7 @@ app.whenReady().then(async () => {
     const menuClosed = await js(`!document.querySelector('#t-io-g .fly')`);
     await js(`document.querySelector('#io-import [data-m=merge]').click(); true`);
     const n1 = await js('PT.drawings.length');
-    const env2 = JSON.parse(sf.content); const k = Object.keys(env2.symbols)[0]; env2.symbols[k].push({ id: 99, type: 'rect', pts: [{ time: env2.symbols[k][0].pts[0].time, price: 1 }, { time: env2.symbols[k][0].pts[1].time, price: 2 }], color: '#26a69a' });
+    const env2 = JSON.parse(sf.content); const k2 = Object.keys(env2.symbols)[0]; env2.symbols[k2].push({ id: 99, type: 'rect', pts: [{ time: env2.symbols[k2][0].pts[0].time, price: 1 }, { time: env2.symbols[k2][0].pts[1].time, price: 2 }], color: '#26a69a' });
     globalThis.__openFile = { name: 'y.json', content: JSON.stringify(env2) };
     await js(`PT.DRAWINGS_IO.importDrawings(); true`); await new Promise((r) => setTimeout(r, 300));
     await js(`document.querySelector('#io-import [data-m=merge]').click(); true`);
@@ -925,7 +1012,11 @@ app.whenReady().then(async () => {
       await N.js(`PT.LEARN.open(); true`); await sleep(250); await N.shot('learn-mobile-list');
       await N.js(`PT.JOURNALPAGE.sample(true).then(() => PT.JOURNALPAGE.open()); true`); await sleep(900); await N.shot('journal-mobile');
       check('journal (phone): full-screen page with KPI cards', await N.js(`!document.getElementById('journal-page').classList.contains('hidden') && document.querySelectorAll('#journal-page .jr-kpi').length === 8 && document.getElementById('journal-page').scrollWidth <= 392`));
-      await N.js(`PT.JOURNALPAGE.close(); true`);
+      const md = JSON.parse(await N.js(`(() => { document.querySelector('#journal-page tr[data-pos]').click(); return new Promise((r) => setTimeout(() => { const dr = document.getElementById('jr-drawer');
+        const out = { open: !!dr, w: dr ? Math.round(dr.getBoundingClientRect().width) : 0, sw: dr ? dr.scrollWidth : 0 }; if (dr) dr.querySelector('[data-tag="OB"]').click(); r(JSON.stringify(out)); }, 300)); })()`));
+      await sleep(150); await N.shot('journal-drawer-mobile');
+      check('journal (phone): trade detail drawer fills the screen', md.open && md.w >= 380 && md.sw <= 400, md);
+      await N.js(`document.querySelector('#jr-drawer [data-a=close-drawer]').click(); PT.JOURNALPAGE.close(); true`);
       await N.js(`PT.LEARN.open(PT.LEARN.lessons().find((l) => /^Hammer/.test(l.title)).id); true`); await sleep(300); await N.shot('learn-mobile-reader'); await N.js(`PT.LEARN.close(); true`);
       check('android shell: drawing sheet + tool pill + back', shell.toolsSheet && shell.pill && shell.back1, shell);
       check('android shell: indicator sheet borrows and returns the menu', shell.indSheet && shell.back2, shell);

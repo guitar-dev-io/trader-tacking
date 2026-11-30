@@ -6,6 +6,8 @@ import type {
   LogLevel, NetReport, Quote, SettingsPatch, SettingsView, StepsResult,
 } from './types';
 import type { Account, Deal, PendingOrder, Position } from '../core/mt5-protocol';
+import type { Annotation } from '../core/journal-insights';
+import type { NotesView } from './journal-notes';
 
 export interface PositionsSnapshot { at: number; acct: Account; positions: Position[]; orders: PendingOrder[] }
 export interface JournalStatus { state: 'idle' | 'ready' | 'old-ea' | 'backfill' | 'ok' | 'error' | 'offline'; msg: string }
@@ -41,10 +43,21 @@ export interface InvokeMap {
   'journal-get': [[], JournalView];
   'journal-sync': [[], { added: number } & JournalStatus];
   'journal-export': [[csv: string], string | null];
-  /** save a text file through the OS save dialog → the chosen path, or null when cancelled */
   'save-file': [[o: SaveFileOptions], string | null];
   /** pick a text file through the OS open dialog → its name and content, or null when cancelled */
   'open-file': [[o: OpenFileOptions], { name: string; content: string } | null];
+  /** journal v2: my notes, SL/TP plans, setup tags and which trades have screenshots (current / last account) */
+  'journal-notes-get': [[], NotesView];
+  /** save (or with null / empty: delete) my note for the position `pos` → the stored note */
+  'journal-annotate': [[pos: number, a: Partial<Annotation> | null], Annotation | null];
+  'journal-tags': [[tags: string[]], string[]];
+  'journal-shots-on': [[on: boolean], boolean];
+  /** a screenshot of a position as a data URL ('entry' / 'exit' or the id of one of my own pictures), or null */
+  'journal-shot': [[pos: number, kind: string], string | null];
+  /** add my own picture to a position: an image data URL (pasted / dropped), or null = capture the chart now → its id */
+  'journal-shot-add': [[pos: number, img: string | null], string];
+  'journal-shot-del': [[pos: number, id: string], boolean];
+  /** save a text file through the OS save dialog → the chosen path, or null when cancelled */
   'mt5-positions': [[on: boolean], PositionsSnapshot | null];
   'mt5-deals': [[from: number, to?: number], Deal[]];
   'notify': [[msg: { event: string; payload: unknown; text: string }], number];
@@ -84,6 +97,8 @@ export interface PushMap {
   'mt5-auto': { state: 'launching' };
   'ea-update': EaUpdateEvent;
   'journal-changed': null;
+  /** a position just closed (seen through the positions push) → offer to tag it */
+  'journal-trade-closed': { pos: number; s: string };
   'positions': PositionsSnapshot | null;
 }
 

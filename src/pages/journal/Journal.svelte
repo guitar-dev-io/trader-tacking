@@ -7,14 +7,24 @@
   import { POSITIONS } from '../../app/positions';
   import { jr, TH_MON, TH_WD, SESS, RANGES, money, pct, cls, dur, tz, compute, cur, setRange, type Computed } from './model.svelte';
   import { drawCharts } from './charts';
+  import { untrack } from 'svelte';
+  import TradeDrawer from './TradeDrawer.svelte';
+  import Insights from './Insights.svelte';
+  import { nt, loadNotes, noteOf } from './notes.svelte';
 
-  let { mobile, onclose, onact, ontrade }: {
+  let { mobile, onclose, onact, ontrade, oncapture }: {
     mobile: boolean; onclose: () => void; onact: (a: string) => void; ontrade: (t: Trade) => void;
+    /** journal v2: bring the chart to the front, capture it as a picture of trade `pos`, come back (desktop only) */
+    oncapture?: (pos: number) => Promise<void>;
   } = $props();
 
   const d: Computed | null = $derived(jr.raw ? compute() : null);
   const has = $derived(!!d && d.all.some((t) => t.closed));
   const vcg = (window as any).vcg;
+  // journal v2: my notes per trade (reloaded with the journal data)
+  $effect(() => { if (jr.raw) untrack(() => { void loadNotes(); }); });
+  const selTrade = $derived(d && nt.sel != null ? d.all.find((t) => t.pos === nt.sel) || null : null);
+  const selDeals = $derived(selTrade && jr.raw && jr.raw.deals ? jr.raw.deals.filter((x: { pos: number; ticket: number }) => (x.pos || x.ticket) === selTrade.pos) : []);
 
   // ------------------------------------------------------------ header
   const syncTxt = $derived.by(() => {
@@ -148,7 +158,7 @@
 
 {#snippet barRows(list: { key: string | number; net: number; n: number }[], label: (g: any) => string)}{@const mx = barMax(list)}{#each list as g}<div class="jr-br"><span class="jr-bl">{label(g)} <small>{g.n}</small></span><span class="jr-bt"><i class={cls(g.net)} style="width:{(Math.abs(g.net) / mx * 100).toFixed(1)}%"></i></span><span class="jr-bv {cls(g.net)}">{money(g.net)}</span></div>{/each}{/snippet}
 
-{#if !jr.raw}{@render shell()}<div class="jr-empty"><Icon name="loader-circle" size={28} cls="spin" /></div>{:else if d}<div class="jr-in">{@render shell()}{#if !has}<div class="jr-empty"><Icon name="chart-column" size={40} /><h3>{empty.h}</h3><p>{empty.p}</p><div class="jr-empty-a">{#if empty.act === 'ea'}<button class="primary" data-a="guide" onclick={() => onact('guide')}><Icon name="rocket" size={15} />วิธีอัปเดต EA</button>{:else if empty.act === 'mt5'}<button class="primary" data-a="guide" onclick={() => onact('guide')}><Icon name="plug" size={15} />ตัวช่วยเชื่อมต่อ MT5</button>{/if}<button data-a="sample" onclick={() => onact('sample')}><Icon name="sparkles" size={15} />ดูตัวอย่าง</button></div></div>{:else}{@const s = d.st}<div class="jr-kpis">
+{#if !jr.raw}{@render shell()}<div class="jr-empty"><Icon name="loader-circle" size={28} cls="spin" /></div>{:else if d}<div class="jr-in">{@render shell()}{#if !has}<div class="jr-empty"><Icon name="chart-column" size={40} /><h3>{empty.h}</h3><p>{empty.p}</p><div class="jr-empty-a">{#if empty.act === 'ea'}<button class="primary" data-a="guide" onclick={() => onact('guide')}><Icon name="rocket" size={15} />วิธีอัปเดต EA</button>{:else if empty.act === 'mt5'}<button class="primary" data-a="guide" onclick={() => onact('guide')}><Icon name="plug" size={15} />ตัวช่วยเชื่อมต่อ MT5</button>{/if}<button data-a="sample" onclick={() => onact('sample')}><Icon name="sparkles" size={15} />ดูตัวอย่าง</button></div></div>{:else}{@const s = d.st}<div class="jr-seg jr-views" role="tablist">{#each [['overview', 'ภาพรวม', 'chart-column'], ['insights', 'Insights', 'brain']] as [k, l, ic]}<button role="tab" data-view={k} aria-selected={nt.tab === k} class={nt.tab === k ? 'on' : ''} onclick={() => { nt.tab = k as typeof nt.tab; }}><Icon name={ic} size={14} />{l}</button>{/each}</div>{#if nt.tab === 'overview'}<div class="jr-kpis">
       {@render kpi('big', 'กำไรสุทธิ', money(s.net), `กำไร ${money(s.gross, false)} · ขาดทุน ${money(-s.grossLoss, false)}`, 'banknote', cls(s.net))}
       {@render kpi('', 'Win rate', pct(s.winRate), `ชนะ ${s.wins} · แพ้ ${s.losses}`, 'target', '')}
       {@render kpi('', 'Profit factor', s.profitFactor === Infinity ? '∞' : s.profitFactor ? s.profitFactor.toFixed(2) : '—', 'กำไรรวม ÷ ขาดทุนรวม', 'scale', s.profitFactor >= 1 ? 'pos' : s.trades ? 'neg' : '')}
@@ -178,13 +188,14 @@
       <div class="jr-sub">สถิติอื่น</div><div class="jr-facts">
         <span>ชนะติดกันสูงสุด<b>{bd.s.maxConsecWins}</b></span><span>แพ้ติดกันสูงสุด<b>{bd.s.maxConsecLosses}</b></span>
         <span>ไม้ที่ดีที่สุด<b class="pos">{money(bd.s.largestWin)}</b></span><span>ไม้ที่แย่ที่สุด<b class="neg">{money(bd.s.largestLoss)}</b></span>
-        <span>วันที่ดีที่สุด<b class="pos">{bd.s.bestDay ? money(bd.s.bestDay.net) : '—'}</b></span><span>วันที่แย่ที่สุด<b class="neg">{bd.s.worstDay ? money(bd.s.worstDay.net) : '—'}</b></span></div></div></div>{/if}{#if tbl}<div class="jr-card jr-trades" id="jr-trades"><div class="jr-ch"><b><Icon name="list" size={15} />รายการเทรด</b>
+        <span>วันที่ดีที่สุด<b class="pos">{bd.s.bestDay ? money(bd.s.bestDay.net) : '—'}</b></span><span>วันที่แย่ที่สุด<b class="neg">{bd.s.worstDay ? money(bd.s.worstDay.net) : '—'}</b></span></div></div></div>{/if}{:else}<Insights trades={d.ts} desktop={!!vcg.journalNotesGet && !jr.sampleMode} onpick={(p) => { nt.sel = p; }} />{/if}{#if tbl}<div class="jr-card jr-trades" id="jr-trades"><div class="jr-ch"><b><Icon name="list" size={15} />รายการเทรด</b>
         {#if jr.dayFilter}<span class="jr-chip">{jr.dayFilter}<button data-a="clearday" aria-label="ล้างวัน" onclick={() => { jr.dayFilter = null; }}><Icon name="x" size={12} /></button></span>{/if}
         <div class="jr-filters"><Icon name="filter" size={14} /><select data-f="s" value={jr.filt.s} onchange={(e) => setFilt('s', e.currentTarget.value)}><option value="">ทุก Symbol</option>{#each tbl.syms as x}<option value={x}>{x}</option>{/each}</select>
           <select data-f="side" value={jr.filt.side} onchange={(e) => setFilt('side', e.currentTarget.value)}><option value="">Buy + Sell</option><option value="buy">Buy</option><option value="sell">Sell</option></select>
           <select data-f="res" value={jr.filt.res} onchange={(e) => setFilt('res', e.currentTarget.value)}><option value="">ชนะ + แพ้</option><option value="win">ชนะ</option><option value="loss">แพ้</option></select></div></div>
       <div class="jr-tw"><table class="jr-tbl"><thead><tr>{#each [['close', 'ปิดเมื่อ'], ['s', 'Symbol'], ['side', 'ฝั่ง'], ['vol', 'Lot']] as [k, l]}<th data-sort={k} class={jr.sort.k === k ? 'on' : ''} onclick={() => sortBy(k)}>{l}{jr.sort.k === k ? (jr.sort.dir > 0 ? ' ▲' : ' ▼') : ''}</th>{/each}<th>เข้า → ออก</th>{#each [['dur', 'ถือ'], ['net', 'สุทธิ']] as [k, l]}<th data-sort={k} class={jr.sort.k === k ? 'on' : ''} onclick={() => sortBy(k)}>{l}{jr.sort.k === k ? (jr.sort.dir > 0 ? ' ▲' : ' ▼') : ''}</th>{/each}</tr></thead><tbody>
-      {#each tbl.rows as t}<tr data-pos={t.pos} title="ดูบนกราฟ" onclick={() => ontrade(t)}><td>{when(t.close!)}</td><td><b>{t.s}</b>{#if t.partial} <small class="muted">แบ่งปิด</small>{/if}</td><td><span class="jr-side {t.side}">{t.side === 'buy' ? 'Buy' : 'Sell'}</span></td><td>{t.vol.toFixed(2)}</td>
+      {#each tbl.rows as t}<tr data-pos={t.pos} title="ดูรายละเอียด / บันทึกไม้นี้" class={nt.sel === t.pos ? 'sel' : ''} onclick={() => { nt.sel = t.pos; }}><td>{when(t.close!)}</td><td><b>{t.s}</b>{#if noteOf(t.pos)} <span class="jr-noted" title="มีบันทึก"><Icon name="pencil" size={11} /></span>{/if}{#if t.partial} <small class="muted">แบ่งปิด</small>{/if}</td><td><span class="jr-side {t.side}">{t.side === 'buy' ? 'Buy' : 'Sell'}</span></td><td>{t.vol.toFixed(2)}</td>
         <td class="px">{t.openPrice != null ? +t.openPrice.toFixed(5) : '—'} → {t.closePrice != null ? +t.closePrice.toFixed(5) : '—'}</td><td>{dur(t.duration)}</td><td class={cls(t.net)}><b>{money(t.net)}</b></td></tr>{:else}<tr><td colspan="7" class="muted jr-none">ไม่มีรายการ</td></tr>{/each}
       </tbody></table></div>
       <div class="jr-pager"><span>{tbl.ts.length} รายการ · รวม <b class={cls(tbl.sum)}>{money(tbl.sum)}</b></span><span class="jr-pg"><button data-pg="-1" disabled={!tbl.page} aria-label="ก่อนหน้า" onclick={() => { jr.page = tbl.page - 1; }}><Icon name="chevron-left" size={15} /></button>{tbl.page + 1} / {tbl.pages}<button data-pg="1" disabled={!(tbl.page < tbl.pages - 1)} aria-label="ถัดไป" onclick={() => { jr.page = tbl.page + 1; }}><Icon name="chevron-right" size={15} /></button></span></div></div>{/if}{/if}</div>{/if}
+{#if selTrade}<TradeDrawer trade={selTrade} deals={selDeals} {mobile} oncapture={oncapture} onclose={() => { nt.sel = null; }} onchart={(x) => { nt.sel = null; ontrade(x); }} />{/if}

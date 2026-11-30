@@ -19,9 +19,12 @@ import * as mt5Auto from './mt5-auto';
 import * as eaUpd from './ea-update';
 import { createJournal } from './journal-store';
 import type { Journal } from './journal-store';
+import { createJournalNotes, fromDataUrl, positionsHook, sameSymbol } from './journal-notes';
+import type { JournalNotes } from './journal-notes';
+import * as JI from '../core/journal-insights';
 import * as J from '../core/journal';
 import VCGI from '../vcg-inject';
-import type { InvokeArgs, InvokeChannel, InvokeResult, PushMap, SendMap, TraderMsg } from './ipc';
+import type { InvokeArgs, InvokeChannel, InvokeResult, PositionsSnapshot, PushMap, SendMap, TraderMsg } from './ipc';
 import type { LogEntry } from './types';
 import type { AppStatus, ApiCmdResult, ChartMsg, ChartRequest, ClaudeSetupResult, LogLevel, McpEntry, NetLevel, NetReport, Quote, Settings, SettingsPatch, Source, Step, StepsResult } from './types';
 import type { RawQuote } from '../vcg-inject';
@@ -349,8 +352,13 @@ const apiHooks: ApiHooks = {
     const g = mt5.status().connected ? journal().get() : journal().openLast();
     const s = J.stats(J.trades(g.deals), { balanceOps: J.balanceOps(g.deals) });
     const { curve: _curve, byHour: _byHour, ...rest } = s;
+    const nv = notes().view(g.account?.key || null);
+    const ins = JI.insights(J.trades(g.deals), nv.notes, nv.plans);
+    const recent = J.trades(g.deals).slice(-30).map((t) => ({ pos: t.pos, s: t.s, side: t.side, net: t.net, close: t.close, r: JI.rMultiple(t, nv.plans[String(t.pos)]), note: nv.notes[String(t.pos)] || null }));
     return { account: g.account, syncedAt: g.syncedAt, status: g.status, deals: g.deals.length, stats: { ...rest, byDay: s.byDay.slice(-60) },
-      lastSnapshot: g.snapshots[g.snapshots.length - 1] || null };
+      lastSnapshot: g.snapshots[g.snapshots.length - 1] || null,
+      // journal v2: my own notes per trade (setup, emotion, mistakes, followed plan) and what they say about my results
+      insights: ins, recentTrades: recent };
   },
   analysis: () => state.analysis || { note: 'ยังไม่มีผลวิเคราะห์ (เปิดกราฟในแอปก่อน)' },
   command: rendererCommand,
@@ -568,9 +576,9 @@ function startMt5(): void {
     quote: (q) => { if (settings.source === 'mt5') acceptQuote(q); },
     chart: (m) => { if (settings.source === 'mt5') send('chart', m); },
     status: () => sendStatus(),
-    positions: (p) => { send('positions', p); api.broadcast('positions', p); journal().onPositions(p); },
+    positions: (p) => { send('positions', p); api.broadcast('positions', p); journal().onPositions(p); notesOnPositions(p); },
     hello: (info) => { eaHello(info); journal().onConnect(info); if ((info.caps || []).includes('pos')) mt5.positions(true); send('journal-changed', null); },
-    disconnect: () => journal().onDisconnect(),
+    disconnect: () => { journal().onDisconnect(); notes().reset(); },
   });
 }
 // ---------------- MT5 auto-launch: start MT5 minimized when needed, close the copy we started on quit ----------------
@@ -676,6 +684,37 @@ handle('journal-export', async (_e, csvText) => {
   shell.showItemInFolder(r.filePath);
   return r.filePath;
 });
+// journal v2: my notes per trade, the SL/TP plan seen when a position opened, screenshots at entry and exit
+let _notes: JournalNotes | null = null;
+function notes(): JournalNotes {
+  if (!_notes) _notes = createJournalNotes({ dir: path.join(app.getPath('userData'), 'journal'), log });
+  return _notes;
+}
+const notesKey = (): string | null => (mt5.status().connected ? journal().get() : journal().openLast()).account?.key || null;
+function notesOnPositions(p: PositionsSnapshot | null): void {
+  const key = journal().get().account?.key; if (!key) return;
+  void positionsHook(notes(), key, p, {
+    log,
+    onClosed: (c) => send('journal-trade-closed', { pos: c.pos, s: c.s }),
+    // light: only when the window is on screen and the chart shows that symbol
+    canShoot: (sym) => { const w = mainWin; return !!w && !w.isDestroyed() && w.isVisible() && !w.isMinimized() && sameSymbol((state.chart as { symbol?: string } | null)?.symbol, sym); },
+    // chart hidden (another page in front) → no picture rather than a picture of the wrong page
+    capture: async () => { const r = await rendererCommand('chart_rect', {}, 5000) as Rect | null; return r && r.width > 50 && r.height > 50 ? Buffer.from((await chartScreenshot()).data, 'base64') : null; },
+  });
+}
+handle('journal-notes-get', () => notes().view(notesKey()));
+handle('journal-annotate', (_e, pos, a) => { const k = notesKey(); if (!k) throw new Error('ยังไม่มีบัญชี MT5 — เชื่อมต่อ EA ก่อน'); return notes().annotate(k, pos, a); });
+handle('journal-tags', (_e, tags) => notes().setTags(tags));
+handle('journal-shots-on', (_e, on) => notes().setShotsOn(!!on));
+handle('journal-shot', (_e, pos, kind) => { const k = notesKey(); return k ? notes().shot(k, pos, String(kind)) : null; });
+handle('journal-shot-add', async (_e, pos, img) => {
+  const k = notesKey(); if (!k) throw new Error('ยังไม่มีบัญชี MT5 — เชื่อมต่อ EA ก่อน');
+  // null → the chart as it is on screen now (the renderer brings the chart page to the front first)
+  const buf = img == null ? Buffer.from((await chartScreenshot()).data, 'base64') : fromDataUrl(img);
+  if (!buf) throw new Error('ไฟล์นี้ไม่ใช่รูปภาพ');
+  return notes().addShot(k, pos, buf);
+});
+handle('journal-shot-del', (_e, pos, id) => { const k = notesKey(); return k ? notes().delShot(k, pos, String(id)) : false; });
 listen('chart-data', (_e, d) => { state.chart = d; });
 listen('analysis', (_e, a) => { state.analysis = a; });
 listen('log', (_e, e) => { log.write(e.level || 'info', e.source || 'ui', e.msg, e.data); });
@@ -823,5 +862,5 @@ app.whenReady().then(() => {
 process.on('uncaughtException', (e) => log.error('app', 'uncaughtException: ' + e.stack));
 process.on('unhandledRejection', (e) => log.error('app', 'unhandledRejection: ' + ((e instanceof Error && e.stack) || String(e))));
 app.on('activate', showMain);
-app.on('before-quit', () => { quitting = true; mt5AutoQuit(); if (_journal) _journal.flush(); api.stop(); mt5.stop(); log.info('app', 'ปิดโปรแกรม'); });
+app.on('before-quit', () => { quitting = true; mt5AutoQuit(); if (_journal) _journal.flush(); if (_notes) _notes.flush(); api.stop(); mt5.stop(); log.info('app', 'ปิดโปรแกรม'); });
 app.on('window-all-closed', () => {});
