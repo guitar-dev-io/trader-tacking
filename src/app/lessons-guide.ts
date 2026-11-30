@@ -47,6 +47,8 @@ let LESSON_CATS!: LessonCat[]; // set below; exported (was window.LESSON_CATS)
     { id: 'liquidity', name: 'SL เม่า / Liquidity / Fibo', icon: 'coins' },
     { id: 'risk', name: 'บริหารเงิน / lot / แผนเทรด', icon: 'shield' },
     { id: 'app', name: 'วิธีใช้แอป Price Tracker', icon: 'smartphone' },
+    { id: 'course', name: 'หัวข้อคอร์สเทรด', icon: 'graduation-cap' },
+    { id: 'coach', name: 'เทคนิคท่าเทรดลับเฉพาะจากโค้ช', icon: 'star' },
   ];
 
   LESSON_CAT_OF = {
@@ -392,6 +394,16 @@ ${svg([{ o: 60, c: 45, h: 62, l: 30 }, { o: 45, c: 55, h: 57, l: 30.5 }, { o: 55
 <tr><td><b>สัปดาห์ 6</b></td><td>🛡️ บริหารเงิน · เขียนแผนเทรดของตัวเอง</td></tr>
 <tr><td><b>สัปดาห์ 7+</b></td><td>📱 ฝึกใน Replay + แท็บ ฝึก 50–100 ไม้ · จดบันทึก · ทบทวนทุกสัปดาห์</td></tr></table>
 <p>อย่ากระโดดไปเทรดจริงก่อนผ่านสัปดาห์ 7 — ความรู้เรื่องโซนไม่ช่วยถ้ายังคุมความเสี่ยงไม่ได้</p>` },
+    { c: 'course', t: 'Basic Trading ปรับพื้นฐานการเทรด', b: '' },
+    { c: 'course', t: 'เวลาตลาด Time Zone', b: '' },
+    { c: 'course', t: 'เทคนิคการออกไม้ Money Management  การบริหารทุน/ความเสี่ยง (MM)', b: '' },
+    { c: 'course', t: 'การอ่านแท่งเทียน', b: '' },
+    { c: 'course', t: 'โครงสร้างกราฟ Trend', b: '' },
+    { c: 'course', t: 'เทคนิคการดูกราฟ แพ้-ชนะ', b: '' },
+    { c: 'course', t: 'Mindset ที่ดีในการเทรด', b: '' },
+    { c: 'course', t: 'เทคนิคดูกราฟ และ พาเทรดทำกำไร', b: '' },
+    { c: 'coach', t: 'Swing Trade Game เก็บกำไรง่ายๆได้ทุก swing', b: '' },
+    { c: 'coach', t: 'สอนทุนรายใหญ่ เทคนิคเข้าปลายไส้เก็บกำไรง่ายๆ1000จุด', b: '' },
   ];
 })();
 export { LESSON_CATS };
