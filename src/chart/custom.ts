@@ -1,10 +1,11 @@
 import { def } from '../pt';
 import type { Candle } from '../core/types';
+import * as LIB from '../core/indicators';
 
 // User-written indicators (JavaScript). A script is the body of a function that receives:
 //   candles, open, high, low, close   – data (arrays, oldest → newest)
 //   input(name, default)              – a parameter the user can edit with ⚙
-//   ta                                – helper functions (see TA below)
+//   ta                                – helper functions (see TA below); ta.ind(id, params) runs any library indicator
 //   plot(name, values, opts)          – draw a line/histogram; opts: {color, pane:'main'|'sub', type:'line'|'histogram', width}
 //   hline(price, opts)                – horizontal level in the sub pane (e.g. 70 / 30)
 //   marker(index, opts)               – label on a candle; opts: {text, position:'above'|'below', color}
@@ -35,6 +36,13 @@ export const TA = {
   crossunder(a: Arr, b: Arr | number, i: number): boolean { const bv = (k: number) => (Array.isArray(b) ? b[k] : b); const a0 = a[i], a1 = a[i - 1], b0 = bv(i), b1 = bv(i - 1); return i > 0 && a0 != null && a1 != null && b0 != null && b1 != null && a0 < b0 && a1 >= b1; },
 };
 
+/** Library indicator by id (e.g. ta.ind('macd', {fast: 8})) → one array per output key, aligned to `candles` (null = no value). */
+export function libInd(candles: Candle[], id: string, params: Record<string, unknown> = {}): Record<string, Arr> {
+  if (!LIB.get(id)) throw new Error(`ta.ind: indicator '${id}' ไม่มี (ดู ta.list())`);
+  return LIB.compute(id, candles, params).values as Record<string, Arr>;
+}
+/** ids of all library indicators */
+export const libList = (): string[] => LIB.ALL.map((d) => d.id);
 export const EXAMPLES: Record<string, string> = {
   'EMA Cross + สัญญาณ': `// เส้น EMA เร็ว/ช้า และป้าย BUY/SELL เมื่อเส้นตัดกัน
 const fast = input('fast', 9);
@@ -75,6 +83,9 @@ for (let i = 1; i < r.length; i++) {
 if (ta.crossunder(r, 70, i)) marker(i, { text: 'OB', position: 'above', color: '#ef5350' });
 if (ta.crossover(r, 30, i)) marker(i, { text: 'OS', position: 'below', color: '#26a69a' });
 }`,
+  'Library: MACD histogram': `// เรียก indicator จากไลบรารีด้วย id: ta.ind(id, params) → { outputKey: array } (ta.list() = id ทั้งหมด)
+const m = ta.ind('macd', { fast: input('fast', 12), slow: input('slow', 26), signal: input('signal', 9) });
+plot('MACD hist', m.hist, { pane: 'sub', type: 'histogram' });`,
   'Momentum histogram': `// โมเมนตัม = close - close[n] แสดงเป็นแท่ง
 const n = input('length', 10);
 const m = ta.change(close, n);
@@ -85,6 +96,7 @@ export const TEMPLATE = `// เขียน indicator ของคุณที�
 // ข้อมูล: candles, open, high, low, close (array เก่า → ใหม่)
 // พารามิเตอร์: const n = input('period', 20)
 // ฟังก์ชัน: ta.sma ta.ema ta.wma ta.rma ta.rsi ta.atr ta.stdev ta.highest ta.lowest ta.change ta.crossover ta.crossunder
+// ไลบรารี indicator: ta.ind('bb', {period:20}) → {upper, middle, lower, ...}   ta.list() = รายชื่อ id
 // วาด: plot(name, values, {color, pane:'main'|'sub', type:'line'|'histogram', width})
 //      hline(70, {color})   marker(i, {text:'BUY', position:'below', color:'#26a69a'})
 const n = input('period', 20);
@@ -101,10 +113,11 @@ export function run(code: string, candles: Candle[], params: Record<string, unkn
   };
   const hline = (price: number, o: { color?: string } = {}) => out.hlines.push({ price, color: o.color || '#787b8688' });
   const marker = (index: number, o: { text?: string; position?: string; color?: string } = {}) => out.markers.push({ index, text: String(o.text || '●'), position: o.position === 'above' ? 'above' : 'below', color: o.color || '#f5a623' });
+  const ta = { ...TA, ind: (id: string, p?: Record<string, unknown>) => libInd(candles, id, p), list: libList };
   try {
     // eslint-disable-next-line no-new-func
     const fn = new Function('candles', 'open', 'high', 'low', 'close', 'input', 'ta', 'plot', 'hline', 'marker', '"use strict";\n' + code);
-    fn(candles, candles.map((c) => c.open), candles.map((c) => c.high), candles.map((c) => c.low), candles.map((c) => c.close), input, TA, plot, hline, marker);
+    fn(candles, candles.map((c) => c.open), candles.map((c) => c.high), candles.map((c) => c.low), candles.map((c) => c.close), input, ta, plot, hline, marker);
   } catch (e: any) { out.error = (e as Error).message; }
   return out;
 }
