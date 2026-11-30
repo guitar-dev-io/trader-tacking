@@ -33,3 +33,7 @@ test('minimized start command: wine start /min on macOS, cmd start /min on Windo
   assert.deepEqual(A.closeCmd(mac, 'darwin').args, ['taskkill', '/IM', 'terminal64.exe']);
   assert.equal(A.closeCmd(win, 'win32').cmd, 'taskkill');
 });
+
+test('closeOnQuit defaults to false: MT5 keeps running after the app quits', () => {
+  assert.strictEqual(A.DEFAULT_CLOSE_ON_QUIT, false);
+});

@@ -91,7 +91,7 @@ let settings: Settings = {
   net: { slowMs: 800, delayMs: 3000, staleSec: 45, stuckSec: 60, notify: true },
   openAtLogin: false,
   source: 'mt5',            // desktop: always MT5 (Demo is handled in the window)
-  mt5: { port: 7788, autoUpdateEA: true, eaAttempted: {}, autoLaunch: true, closeOnQuit: true, eaSeen: false },
+  mt5: { port: 7788, autoUpdateEA: true, eaAttempted: {}, autoLaunch: true, closeOnQuit: mt5Auto.DEFAULT_CLOSE_ON_QUIT, eaSeen: false },
   accounts: [],
 };
 function loadSettings() {
