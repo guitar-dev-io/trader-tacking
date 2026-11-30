@@ -97,3 +97,42 @@ body.mobile #pnl-pill { font-size: 11px; padding: 1px 8px; }
 .risk-rules .row.sub { padding-left: 22px; }
 .risk-rules input[type=number] { width: 72px; }
 .risk-rules .risk-presets button small { opacity: .75; font-size: 10.5px; margin-left: 4px; }
+/* ---- visual polish: hierarchy (dim small labels, prominent values), grouped cards, tinted P/L, subtle edit button ---- */
+#positions-panel .pos-h { padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+#positions-panel .pos-h b { font-size: 13.5px; font-weight: 600; letter-spacing: .1px; }
+#positions-panel .pos-ro, #positions-panel .pos-acc { padding: 1px 7px; line-height: 15px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 8%, transparent); white-space: nowrap; }
+#positions-panel .pos-acc { font-weight: 600; letter-spacing: .4px; }
+#positions-panel .pos-acc.demo { background: color-mix(in srgb, var(--warn) 12%, transparent); }
+#positions-panel .pos-acc.real { background: color-mix(in srgb, var(--up) 12%, transparent); }
+#positions-panel .pos-acct { gap: 6px 18px; margin-bottom: 10px; font-size: 10.5px; }
+#positions-panel .pos-acct b { font-size: 16px; font-weight: 650; line-height: 1.25; margin-top: 1px; }
+#positions-panel .pos-acct b.up, #positions-panel .pos-acct b.down { font-weight: 700; }
+#positions-panel .pos-acct .pos-cur { font-size: 10.5px; align-self: flex-start; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); }
+#positions-panel .pos-risk { gap: 6px; margin: 0 0 10px; padding: 0; background: none; }
+#positions-panel .pos-risk > span { padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2, rgba(127,127,127,.06)); font-size: 10.5px; }
+#positions-panel .pos-risk > span:last-child:nth-child(odd) { grid-column: 1 / -1; }
+#positions-panel .pos-risk b { font-size: 14px; font-weight: 650; margin: 1px 0; }
+#positions-panel .pos-risk > span small { line-height: 1.35; white-space: normal; }
+#positions-panel .pos-risk b.up, #positions-panel .pos-risk b.down { align-self: flex-start; padding: 0 6px; margin-left: -6px; border-radius: 5px; }
+#positions-panel .pos-risk b.up { background: color-mix(in srgb, var(--up) 14%, transparent); }
+#positions-panel .pos-risk b.down { background: color-mix(in srgb, var(--down) 14%, transparent); }
+#positions-panel .risk-bar { margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2, rgba(127,127,127,.04)); }
+#positions-panel .risk-h { gap: 7px; margin: -2px 0 8px; padding-bottom: 7px; border-bottom: 1px solid var(--line); }
+#positions-panel .risk-h b { font-size: 12.5px; font-weight: 600; }
+#positions-panel .risk-state { padding: 0 8px; border-radius: 999px; font-weight: 600; white-space: nowrap; background: color-mix(in srgb, currentColor 12%, transparent); }
+#positions-panel .risk-h .linkish { padding: 1px 9px; line-height: 15px; font-size: 11px; text-decoration: none; color: var(--text-2, var(--text)); border: 1px solid var(--line); border-radius: 6px; background: color-mix(in srgb, var(--muted) 8%, transparent); transition: border-color .12s, color .12s, background .12s; }
+#positions-panel .risk-h .linkish:hover { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+#positions-panel .risk-h .linkish:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#positions-panel .risk-stop { margin: 0 0 8px; padding: 7px 9px; border-radius: 8px; }
+#positions-panel .risk-meters { gap: 9px 14px; }
+#positions-panel .risk-m { font-size: 10.5px; }
+#positions-panel .risk-m b { font-size: 13px; font-weight: 600; margin: 1px 0 2px; }
+#positions-panel .risk-m i { height: 5px; border-radius: 3px; }
+#positions-panel .risk-m i::after { border-radius: 3px; }
+#positions-panel .risk-issues { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--line); gap: 5px; }
+#positions-panel .pos-t td { padding: 6px 2px; }
+/* toasts: sit left of the (resizable) side panel and never run off the viewport */
+#toasts { right: calc(var(--side-w, 330px) + 10px); max-width: calc(100vw - var(--side-w, 330px) - 70px); }
+#toasts .toast { max-width: min(360px, 100%); overflow-wrap: anywhere; }
+body.hide-side #toasts { right: 70px; max-width: calc(100vw - 140px); }
+body.mobile #toasts, body.m2 #toasts { max-width: none; } body.mobile #toasts .toast, body.m2 #toasts .toast { max-width: none; }
