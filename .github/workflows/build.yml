@@ -130,8 +130,8 @@ jobs:
   # Website (GitHub Pages, "Deploy from a branch: gh-pages"): download page + installable web app at /app/
   site:
     needs: test
-    # the live download page/web app is published from the app branch only — never from the framework branch
-    if: ${{ !contains(github.ref_name, 'framework') }}
+    # the live download page/web app (gh-pages force push) is published only for a release tag v*, never from a branch
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
