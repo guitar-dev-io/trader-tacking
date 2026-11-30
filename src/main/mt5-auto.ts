@@ -14,6 +14,8 @@ export type AutoDecision =
 export interface Cmd { cmd: string; args: string[]; env: Record<string, string>; verbatim?: boolean }
 
 /** What to do on each check. */
+/** Quitting the app leaves MT5 running unless the user opts in (a saved value, true or false, always wins). */
+export const DEFAULT_CLOSE_ON_QUIT = false;
 export function decide(s: AutoState): AutoDecision {
   if (s.source !== 'mt5' || !s.enabled) return { act: 'none', why: 'off' };
   if (s.connected || s.launching) return { act: 'none', why: s.connected ? 'connected' : 'launching' };

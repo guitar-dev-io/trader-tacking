@@ -34,7 +34,7 @@
   let sess: Sess[] = $state([]);
   const f = $state({
     tz: 'local', bars: 1500, login: false, autoupd: true,
-    mt5port: 7788, eaAuto: true, autoLaunch: true, closeQuit: true,
+    mt5port: 7788, eaAuto: true, autoLaunch: true, closeQuit: false,
     slow: 800, delay: 3000, stale: 45, stuck: 60, netnotify: false,
     syncon: true, syncevery: 15, syncpf: true,
     sound: true, desktop: false, toast: true, signotify: false, learnonly: false,
@@ -59,7 +59,7 @@
     const P = S.prefs, m = c.mt5 || {}, n = c.net, a = c.api, w = c.webhook, t = c.telegram;
     Object.assign(f, {
       tz: store.get('tz', 'local'), autoupd: store.get('autoUpdateCheck', true), bars: P.historyBars, login: !!c.openAtLogin,
-      eaAuto: m.autoUpdateEA !== false, autoLaunch: m.autoLaunch !== false, closeQuit: m.closeOnQuit !== false, mt5port: m.port || 7788,
+      eaAuto: m.autoUpdateEA !== false, autoLaunch: m.autoLaunch !== false, closeQuit: m.closeOnQuit === true, mt5port: m.port || 7788,
       slow: n.slowMs, delay: n.delayMs, stale: n.staleSec, stuck: n.stuckSec, netnotify: n.notify,
       sound: P.sound, desktop: P.desktop, toast: P.toast, signotify: S.an.notify, learnonly: S.an.learnOnly,
       swing: S.an.swingLen, rr1: P.rr1, rr2: P.rr2, slbuf: P.slBuf, minsamp: P.minSamples, maxbars: P.maxBars,
@@ -296,6 +296,7 @@
             <div class="ea-auto">
               <label class="chk" title="เปิด MT5 แบบย่อหน้าต่างให้เองเมื่อเปิดแอป และเปิดใหม่ถ้า MT5 ปิดไป — ไม่ต้องเปิด MT5 ค้างไว้เอง"><input type="checkbox" id="st-mt5-autolaunch" bind:checked={f.autoLaunch} disabled={!hasEA}> เปิด MT5 ให้อัตโนมัติ (ย่อหน้าต่าง)</label>
               <label class="chk"><input type="checkbox" id="st-mt5-closequit" bind:checked={f.closeQuit} disabled={!hasEA}> ปิด MT5 ตอนปิดแอป (เฉพาะที่แอปเปิดให้)</label>
+              <p class="muted" id="st-mt5-closequit-note">{f.closeQuit ? 'ตอน Quit แอป MT5 ที่แอปเปิดให้จะถูกปิดไปด้วย' : 'ตอน Quit แอป MT5 จะยังทำงานต่อเบื้องหลัง (ไม่ถูกปิด) — ถ้ามีออเดอร์เปิดอยู่จะยังอยู่ใน MT5 ต้องดูแลเอง · ติ๊กช่องด้านบนถ้าต้องการให้ปิดพร้อมแอป'}</p>
             </div>
             <div class="ea-auto"><label class="chk"><input type="checkbox" id="st-ea-auto" bind:checked={f.eaAuto} disabled={!hasEA}> อัปเดต EA อัตโนมัติ</label><span id="st-ea-ver" class="muted">{eaVer}</span>
               <span class="btns"><button id="st-ea-update" disabled={!hasEA || eaBusy} onclick={updateEA}><Icon name="refresh-cw" />อัปเดต EA ตอนนี้</button><button id="st-ea-editor" disabled={!hasEA} onclick={openEditor}><Icon name="file-text" />เปิด MetaEditor</button></span></div>

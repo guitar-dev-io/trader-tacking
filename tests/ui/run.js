@@ -892,13 +892,13 @@ app.whenReady().then(async () => {
     // EA auto-update controls in settings
     check('settings: EA auto-update toggle + buttons', await js(`!!document.getElementById('st-ea-auto') && !!document.getElementById('st-ea-update') && !!document.getElementById('st-ea-editor')`));
     const al = JSON.parse(await js(`(async () => { document.getElementById('open-settings').click(); await new Promise((r) => setTimeout(r, 300));
-      const a = document.getElementById('st-mt5-autolaunch'), c = document.getElementById('st-mt5-closequit'); const r = { has: !!a && !!c, def: !!(a && a.checked && c.checked) };
+      const a = document.getElementById('st-mt5-autolaunch'), c = document.getElementById('st-mt5-closequit'); const r = { has: !!a && !!c, def: !!(a && a.checked && !c.checked), note: !!document.getElementById('st-mt5-closequit-note') };
       if (a) { a.checked = false; a.dispatchEvent(new Event('change', { bubbles: true })); } const save = document.getElementById('st-save'); if (save) save.click(); await new Promise((r) => setTimeout(r, 200));
       document.getElementById('modal-settings').classList.add('hidden'); return JSON.stringify(r); })()`));
     const sv = globalThis.__savedSettings && globalThis.__savedSettings.mt5;
     await js(`(async () => { document.getElementById('open-settings').click(); await new Promise((r) => setTimeout(r, 300)); document.getElementById('st-ea-update').click(); await new Promise((r) => setTimeout(r, 150)); document.getElementById('st-ea-editor').click(); await new Promise((r) => setTimeout(r, 150)); document.getElementById('modal-settings').classList.add('hidden'); return true; })()`);
     check('settings: "อัปเดต EA ตอนนี้" and "เปิด MetaEditor" buttons are wired', (globalThis.__eaCalls || []).includes('update') && (globalThis.__eaCalls || []).includes('editor'), globalThis.__eaCalls);
-    check('settings: MT5 auto-launch toggles (on by default) are saved', al.has && al.def && sv && sv.autoLaunch === false && sv.closeOnQuit === true, { ...al, saved: sv });
+    check('settings: MT5 auto-launch toggles (auto-launch on, close-on-quit off by default + keep-running note) are saved', al.has && al.def && al.note && sv && sv.autoLaunch === false && sv.closeOnQuit === false, { ...al, saved: sv });
     // drawings ⇄ file (JSON) and → TradingView (Pine Script)
     {
     await js(`(() => { const D = PT.drawings; D.length = 0; const c = PT.S.candles, t = (k) => c[c.length - k].time;
