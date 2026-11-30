@@ -75,6 +75,7 @@ const api = {
   onJournalTradeClosed: (cb: (t: { pos: number; s: string }) => void) => on('journal-trade-closed', cb),
   onJournal: (cb: () => void) => on('journal-changed', () => cb()),
   mt5Positions: (on_: boolean) => invoke('mt5-positions', on_),
+  mt5Draw: (op: InvokeArgs<'mt5-draw'>[0]) => invoke('mt5-draw', op),
   mt5Deals: (from: number, to?: number, account?: string) => invoke('mt5-deals', from, to, account),
   onPositions: (cb: (d: PushMap['positions']) => void) => on('positions', cb),
   claudeDisable: () => invoke('claude-disable'),

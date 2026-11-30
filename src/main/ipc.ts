@@ -10,6 +10,7 @@ import type { Account, Deal, PendingOrder, Position } from '../core/mt5-protocol
 import type { Annotation } from '../core/journal-insights';
 import type { NotesView } from './journal-notes';
 import type { ImportProgress } from './journal-import';
+import type { WireObj } from '../core/mt5-drawings';
 
 export interface PositionsSnapshot { at: number; acct: Account; positions: Position[]; orders: PendingOrder[] }
 export interface JournalStatus { state: 'idle' | 'ready' | 'old-ea' | 'backfill' | 'ok' | 'error' | 'offline'; msg: string }
@@ -30,6 +31,12 @@ export type AccountOp =
   | { op: 'remove'; id: string }
   /** start this account's terminal now (in front, so the user can log in) */
   | { op: 'launch'; id: string };
+/** drawings → MT5 (phase 1, app → MT5): `account` empty = every enabled account */
+export type DrawOp =
+  | { op: 'sync'; symbol: string; objs: WireObj[]; account?: string; force?: boolean }
+  | { op: 'clear'; symbol?: string; account?: string };
+export interface DrawAccountResult { id: string; nickname: string; ok: boolean; charts?: number; del?: number; sent?: number; unchanged?: boolean; error?: string }
+export interface DrawResult { accounts: DrawAccountResult[] }
 export interface Mt5EaInfo { bundled: number | null; running: number | null; auto: boolean }
 export interface SaveFileOptions { title: string; defaultName: string; content: string; ext: string; filterName: string }
 export interface OpenFileOptions { title: string; ext: string; filterName: string }
@@ -80,6 +87,7 @@ export interface InvokeMap {
   'journal-shot-del': [[pos: number, id: string], boolean];
   /** save a text file through the OS save dialog → the chosen path, or null when cancelled */
   'mt5-positions': [[on: boolean], PositionsSnapshot | null];
+  'mt5-draw': [[op: DrawOp], DrawResult];
   'mt5-deals': [[from: number, to?: number, account?: string], Deal[]];
   'notify': [[msg: { event: string; payload: unknown; text: string }], number];
   'get-settings': [[], SettingsView];

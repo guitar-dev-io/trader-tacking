@@ -18,6 +18,7 @@ import notify from './notify';
 import * as mt5mod from './mt5';
 import type { Bridge, LaunchPlan, Mt5Hooks, Mt5Info } from './mt5';
 import * as ACC from './mt5-accounts';
+import { sanitizeObjs } from '../core/mt5-drawings';
 import type { Mt5Account } from './mt5-accounts';
 import * as mt5Auto from './mt5-auto';
 import * as eaUpd from './ea-update';
@@ -27,7 +28,7 @@ import { createJournalNotes, fromDataUrl, positionsHook, sameSymbol } from './jo
 import type { JournalNotes } from './journal-notes';
 import * as JI from '../core/journal-insights';
 import * as J from '../core/journal';
-import type { AccountsView, InvokeArgs, InvokeChannel, InvokeResult, JournalView, PositionsSnapshot, PushMap, SendMap } from './ipc';
+import type { AccountsView, DrawAccountResult, InvokeArgs, InvokeChannel, InvokeResult, JournalView, PositionsSnapshot, PushMap, SendMap } from './ipc';
 import type { LogEntry } from './types';
 import type { AccountStatus, AppStatus, ApiCmdResult, ChartMsg, ChartRequest, ClaudeSetupResult, LogLevel, McpEntry, NetLevel, NetReport, Quote, Settings, SettingsPatch, Step, StepsResult } from './types';
 
@@ -534,6 +535,23 @@ handle('open-site', (_e, url) => {
   return true;
 });
 handle('mt5-positions', (_e, on) => mt5.positions(on));
+/** App drawings → the PTD_* objects on the MT5 charts of the chosen account(s). Chart objects only: nothing here can trade. */
+handle('mt5-draw', async (_e, op) => {
+  const want = op && typeof op.account === 'string' && op.account ? op.account : '';
+  const targets = enabledAccounts().filter((a) => !want || a.id === want);
+  const sym = typeof op?.symbol === 'string' ? op.symbol.slice(0, 40) : '';
+  const objs = op?.op === 'sync' ? sanitizeObjs(op.objs) : [];
+  const accounts = await Promise.all(targets.map(async (a): Promise<DrawAccountResult> => {
+    const b = bridges.get(a.id), base = { id: a.id, nickname: a.nickname };
+    if (!b) return { ...base, ok: false, error: 'ไม่ได้เชื่อมต่อ' };
+    try {
+      if (op?.op === 'sync') { if (!sym) throw new Error('ไม่มี symbol'); return { ...base, ok: true, ...(await b.drawSync(sym, objs, !!op.force)) }; }
+      if (op?.op === 'clear') return { ...base, ok: true, ...(await b.drawClear(sym || undefined)) };
+      throw new Error('คำสั่งไม่ถูกต้อง');
+    } catch (e) { return { ...base, ok: false, error: errMsg(e) }; }
+  }));
+  return { accounts };
+});
 handle('mt5-deals', (_e, from, to, account) => (account ? bridgeOf(account) : prim()).deals(from, to));
 handle('mt5-ea-source', () => fs.readFileSync(path.join(ROOT, 'mt5', 'PriceTrackerBridge.mq5'), 'utf8'));
 // the hooks of the primary account (watchlist quotes, positions push, journal); every account gets its own link

@@ -15,12 +15,17 @@
 //| (7788, 7789, ...). Price Tracker sets it for you when it starts   |
 //| the terminal (MQL5/Presets/PriceTrackerBridge-<account>.set).     |
 //|                                                                   |
-//| The EA never places or changes orders. It only READS prices and   |
-//| (when asked) your own positions, pending orders and deal history. |
+//| The EA never places or changes orders. It READS prices and (when  |
+//| asked) your own positions, pending orders and deal history, and   |
+//| (v1.06, only if you turn it on in Price Tracker) it draws the     |
+//| lines you drew in the app as chart objects named PTD_<id>. It     |
+//| creates / updates / deletes only objects with that prefix and     |
+//| never touches your own objects. No trading permission is needed.  |
+//| Objects live in this terminal only (MT5 mobile does not show them).|
 //+------------------------------------------------------------------+
 #property copyright "Price Tracker"
-#property version   "1.05"   // keep in sync with "build" in the hello message (1.05 -> 105)
-#property description "Sends ticks and candles to Price Tracker (127.0.0.1). Read-only: it never trades."
+#property version   "1.06"   // keep in sync with "build" in the hello message (1.06 -> 106)
+#property description "Sends ticks and candles to Price Tracker (127.0.0.1). Never trades. Can draw the app's lines as PTD_ chart objects."
 
 input string InpHost    = "127.0.0.1"; // Price Tracker address
 input int    InpPort    = 7788;        // Price Tracker MT5 port (one port per MT5 account / terminal)
@@ -46,6 +51,8 @@ SubInfo  g_subs[];
 long     g_offset = 0;           // broker server time - GMT (seconds)
 datetime g_lastTry = 0;
 bool     g_warned4014 = false;
+#define  PT_PREFIX "PTD_"        // every chart object this EA creates starts with this; it never touches any other object
+#define  PT_TIP    "Price Tracker: "   // tooltip = PT_TIP + symbol (to find objects left behind when a chart changes symbol)
 bool     g_posSub = false;       // app wants positions/orders pushed when they change
 string   g_posLast = "";
 uint     g_posAt = 0;
@@ -67,6 +74,12 @@ string PositionsJson();
 string SymbolMoneyJson(string sym, int dg);
 void   SendPositions(bool force);
 void   SendDeals(string id, long fromUnix, long toUnix);
+string PtDec(string s);
+bool   ObjKindOf(string kind, ENUM_OBJECT &ot, int &np);
+void   DrawObj(const string &f[], int n);
+void   ApplyObj(long cid, string name, string kind, ENUM_OBJECT ot, int np, datetime &tm[], double &pr[], color clr, int width, int style, int size, string text, string sym);
+void   DrawSync(string id, string sym, string keysCsv);
+void   DrawClear(string id, string sym);
 //+------------------------------------------------------------------+
 int OnInit()
   {
@@ -179,7 +192,7 @@ bool EnsureConnected()
    string server   = AccountInfoString(ACCOUNT_SERVER);
    string currency = AccountInfoString(ACCOUNT_CURRENCY);
    long   login    = (long)AccountInfoInteger(ACCOUNT_LOGIN);
-   string hello = StringFormat("{\"t\":\"hello\",\"v\":3,\"build\":105,\"caps\":[\"pos\",\"deals\",\"balance\",\"acct\"],\"broker\":\"%s\",\"company\":\"%s\",\"server\":\"%s\",\"login\":%I64d,\"currency\":\"%s\",\"port\":%d,\"offset\":%I64d,\"symbols\":[%s]}",
+   string hello = StringFormat("{\"t\":\"hello\",\"v\":3,\"build\":106,\"caps\":[\"pos\",\"deals\",\"balance\",\"acct\",\"draw\"],\"broker\":\"%s\",\"company\":\"%s\",\"server\":\"%s\",\"login\":%I64d,\"currency\":\"%s\",\"port\":%d,\"offset\":%I64d,\"symbols\":[%s]}",
                                Esc(company), Esc(company), Esc(server), login, Esc(currency), (int)InpPort, g_offset, MarketWatchJson());
    return SendLine(hello);
   }
@@ -232,6 +245,10 @@ void ReadCommands()
 //|   POS|1 / POS|0                 push my positions + orders (on/off)|
 //|   DEALS|id|fromUnix|toUnix      my deal history (UTC, read-only)   |
 //|   PING                                                             |
+//| Drawing (v1.06, chart objects named PTD_* only; times are UTC):   |
+//|   OBJ|sym|key|KIND|t1|p1|t2|p2|t3|p3|color|width|style|size|text  |
+//|   OBJSYNC|id|sym|key1,key2   delete my objects of sym not listed   |
+//|   OBJCLR|id|sym|             delete all my objects (sym * = all)    |
 //+------------------------------------------------------------------+
 void HandleCommand(string line)
   {
@@ -283,6 +300,21 @@ void HandleCommand(string line)
    if(f[0] == "DEALS" && n >= 4)
      {
       SendDeals(f[1], StringToInteger(f[2]), StringToInteger(f[3]));
+      return;
+     }
+   if(f[0] == "OBJ" && n >= 14)
+     {
+      DrawObj(f, n);
+      return;
+     }
+   if(f[0] == "OBJSYNC" && n >= 3)
+     {
+      DrawSync(f[1], PtDec(f[2]), (n >= 4) ? f[3] : "");
+      return;
+     }
+   if(f[0] == "OBJCLR" && n >= 3)
+     {
+      DrawClear(f[1], PtDec(f[2]));
       return;
      }
    if(f[0] == "SUB" && n >= 4)
@@ -506,5 +538,164 @@ void SendDeals(string id, long fromUnix, long toUnix)
      }
    s += "]}";
    SendLine(s);
+  }
+//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
+//| Drawings from the app (v1.06). Chart objects only. Every object   |
+//| is named PTD_<key>; nothing else on the chart is ever modified.   |
+//| The objects are shown on every timeframe of every open chart of   |
+//| the symbol. A chart that is not open gets nothing (the app sends  |
+//| the list again when you switch symbol or press "send now").       |
+//+------------------------------------------------------------------+
+string PtDec(string s)
+  {
+   StringReplace(s, "%0A", "\n");
+   StringReplace(s, "%0D", "\r");
+   StringReplace(s, "%7C", "|");
+   StringReplace(s, "%25", "%");     // last, so an escaped "%" followed by digits stays literal
+   return s;
+  }
+//+------------------------------------------------------------------+
+bool ObjKindOf(string kind, ENUM_OBJECT &ot, int &np)
+  {
+   np = 1;
+   if(kind == "HLINE")      { ot = OBJ_HLINE;       return true; }
+   if(kind == "VLINE")      { ot = OBJ_VLINE;       return true; }
+   if(kind == "TREND")      { ot = OBJ_TREND;  np = 2; return true; }
+   if(kind == "RAY")        { ot = OBJ_TREND;  np = 2; return true; }
+   if(kind == "RECT")       { ot = OBJ_RECTANGLE; np = 2; return true; }
+   if(kind == "CHANNEL")    { ot = OBJ_CHANNEL; np = 3; return true; }
+   if(kind == "TEXT")       { ot = OBJ_TEXT;        return true; }
+   if(kind == "ARROW_UP")   { ot = OBJ_ARROW_UP;    return true; }
+   if(kind == "ARROW_DOWN") { ot = OBJ_ARROW_DOWN;  return true; }
+   return false;
+  }
+//+------------------------------------------------------------------+
+void DrawObj(const string &f[], int n)
+  {
+   string sym = PtDec(f[1]);
+   string key = f[2];
+   if(sym == "" || key == "")
+      return;
+   ENUM_OBJECT ot;
+   int np;
+   if(!ObjKindOf(f[3], ot, np))
+      return;
+   datetime tm[3];
+   double   pr[3];
+   for(int i = 0; i < 3; i++)
+     {
+      long t = StringToInteger(f[4 + 2 * i]);
+      tm[i] = (t > 0) ? (datetime)(t + g_offset) : 0;          // UTC -> broker server time (same offset the bars use)
+      pr[i] = StringToDouble(f[5 + 2 * i]);
+     }
+   color  clr   = (color)StringToInteger(f[10]);
+   int    width = (int)StringToInteger(f[11]);
+   int    style = (int)StringToInteger(f[12]);
+   int    size  = (int)StringToInteger(f[13]);
+   string text  = (n > 14) ? PtDec(f[14]) : "";
+   for(long cid = ChartFirst(); cid >= 0; cid = ChartNext(cid))
+     {
+      if(ChartSymbol(cid) != sym)
+         continue;
+      ApplyObj(cid, PT_PREFIX + key, f[3], ot, np, tm, pr, clr, width, style, size, text, sym);
+     }
+  }
+//+------------------------------------------------------------------+
+void ApplyObj(long cid, string name, string kind, ENUM_OBJECT ot, int np, datetime &tm[], double &pr[], color clr, int width, int style, int size, string text, string sym)
+  {
+   if(ObjectFind(cid, name) >= 0 && (ENUM_OBJECT)ObjectGetInteger(cid, name, OBJPROP_TYPE) != ot)
+      ObjectDelete(cid, name);                                  // the app changed the kind of this drawing
+   if(ObjectFind(cid, name) < 0)
+     {
+      if(!ObjectCreate(cid, name, ot, 0, tm[0], pr[0], tm[1], pr[1], tm[2], pr[2]))
+        {
+         Print("PriceTrackerBridge: cannot create ", name, " (", GetLastError(), ")");
+         return;
+        }
+     }
+   for(int i = 0; i < np; i++)
+     {
+      if(ot != OBJ_HLINE)
+         ObjectSetInteger(cid, name, OBJPROP_TIME, i, tm[i]);
+      if(ot != OBJ_VLINE)
+         ObjectSetDouble(cid, name, OBJPROP_PRICE, i, pr[i]);
+     }
+   ObjectSetInteger(cid, name, OBJPROP_COLOR, clr);
+   ObjectSetInteger(cid, name, OBJPROP_WIDTH, MathMax(1, width));
+   ObjectSetInteger(cid, name, OBJPROP_STYLE, style);
+   ObjectSetInteger(cid, name, OBJPROP_TIMEFRAMES, OBJ_ALL_PERIODS);
+   ObjectSetInteger(cid, name, OBJPROP_SELECTABLE, false);     // edit it in Price Tracker (the next send would overwrite a move)
+   ObjectSetInteger(cid, name, OBJPROP_SELECTED, false);
+   ObjectSetInteger(cid, name, OBJPROP_HIDDEN, false);
+   ObjectSetString(cid, name, OBJPROP_TOOLTIP, PT_TIP + sym);
+   if(ot == OBJ_TREND)
+      ObjectSetInteger(cid, name, OBJPROP_RAY_RIGHT, kind == "RAY");
+   if(ot == OBJ_RECTANGLE)
+     {
+      ObjectSetInteger(cid, name, OBJPROP_FILL, false);        // outline only: a filled box would hide the candles
+      ObjectSetInteger(cid, name, OBJPROP_BACK, true);
+     }
+   if(ot == OBJ_TEXT)
+     {
+      ObjectSetString(cid, name, OBJPROP_TEXT, text);
+      ObjectSetInteger(cid, name, OBJPROP_FONTSIZE, (size > 0) ? size : 10);
+      ObjectSetInteger(cid, name, OBJPROP_ANCHOR, ANCHOR_LEFT_LOWER);
+     }
+  }
+//+------------------------------------------------------------------+
+// Delete this app's objects: on charts of `sym` those not in keysCsv; on any chart those left over from another symbol.
+void DrawSync(string id, string sym, string keysCsv)
+  {
+   string keys[];
+   int nk = (keysCsv == "") ? 0 : StringSplit(keysCsv, ',', keys);
+   int charts = 0, del = 0;
+   for(long cid = ChartFirst(); cid >= 0; cid = ChartNext(cid))
+     {
+      string csym = ChartSymbol(cid);
+      if(csym == sym)
+         charts++;
+      for(int i = ObjectsTotal(cid, -1, -1) - 1; i >= 0; i--)
+        {
+         string nm = ObjectName(cid, i, -1, -1);
+         if(StringFind(nm, PT_PREFIX) != 0)
+            continue;                                          // not ours: never touch
+         string tip = ObjectGetString(cid, nm, OBJPROP_TOOLTIP);
+         bool stale = (StringFind(tip, PT_TIP) == 0 && StringSubstr(tip, StringLen(PT_TIP)) != csym);
+         bool keep = true;
+         if(csym == sym)
+           {
+            keep = false;
+            for(int k = 0; k < nk; k++)
+               if(nm == PT_PREFIX + keys[k])
+                  keep = true;
+           }
+         if((stale || !keep) && ObjectDelete(cid, nm))
+            del++;
+        }
+      if(csym == sym)
+         ChartRedraw(cid);
+     }
+   SendLine(StringFormat("{\"t\":\"objs\",\"id\":%I64d,\"s\":\"%s\",\"charts\":%d,\"del\":%d}", StringToInteger(id), Esc(sym), charts, del));
+  }
+//+------------------------------------------------------------------+
+// sym "*" = every chart, otherwise the charts of that symbol. Only PTD_* objects.
+void DrawClear(string id, string sym)
+  {
+   int charts = 0, del = 0;
+   for(long cid = ChartFirst(); cid >= 0; cid = ChartNext(cid))
+     {
+      if(sym != "*" && ChartSymbol(cid) != sym)
+         continue;
+      charts++;
+      for(int i = ObjectsTotal(cid, -1, -1) - 1; i >= 0; i--)
+        {
+         string nm = ObjectName(cid, i, -1, -1);
+         if(StringFind(nm, PT_PREFIX) == 0 && ObjectDelete(cid, nm))
+            del++;
+        }
+      ChartRedraw(cid);
+     }
+   SendLine(StringFormat("{\"t\":\"objs\",\"id\":%I64d,\"s\":\"%s\",\"charts\":%d,\"del\":%d}", StringToInteger(id), Esc(sym), charts, del));
   }
 //+------------------------------------------------------------------+

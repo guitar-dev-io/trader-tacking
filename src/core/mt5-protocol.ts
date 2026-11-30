@@ -1,5 +1,6 @@
 // Messages between the read-only MT5 EA (mt5/PriceTrackerBridge.mq5) and the app (mt5.js), one JSON object per line.
 // Times are UTC unix seconds unless the name says ms. Nothing in this protocol can place, change or close an order.
+// EA ≥ 1.06 can also draw chart objects for the app (OBJ / OBJSYNC / OBJCLR, see src/core/mt5-drawings.ts); older EAs ignore those lines.
 
 export type DealSide = 'buy' | 'sell' | 'balance';
 export type DealEntry = 'in' | 'out' | 'inout' | 'outby';
@@ -66,13 +67,16 @@ export type EAMessage =
   | { t: 'deals'; id: number | string; deals: Deal[] }
   | { t: 'err'; id?: number | string; retry?: number; msg: string }
   | { t: 'unknown'; s: string }
+  /** EA ≥ 1.06: answer to OBJSYNC / OBJCLR — open charts of that symbol and how many of the app's objects were deleted */
+  | { t: 'objs'; id: number | string; s?: string; charts: number; del: number }
   | { t: 'pong' };
 
 export type EAMessageOf<T extends EAMessage['t']> = Extract<EAMessage, { t: T }>;
 
-/** app → EA: the only commands the EA understands (all read-only). */
-export type EACommand = 'WATCH' | 'HIST' | 'SUB' | 'POS' | 'DEALS' | 'PING';
-export const EA_COMMANDS: readonly EACommand[] = ['WATCH', 'HIST', 'SUB', 'POS', 'DEALS', 'PING'];
+/** app → EA: the only commands the EA understands. None can trade: the first group reads data, OBJ* only draws / removes
+ *  chart objects named PTD_* (EA ≥ 1.06). */
+export type EACommand = 'WATCH' | 'HIST' | 'SUB' | 'POS' | 'DEALS' | 'PING' | 'OBJ' | 'OBJSYNC' | 'OBJCLR';
+export const EA_COMMANDS: readonly EACommand[] = ['WATCH', 'HIST', 'SUB', 'POS', 'DEALS', 'PING', 'OBJ', 'OBJSYNC', 'OBJCLR'];
 
 /** Parse one line from the EA; null when it is not a known message. */
 export function parseEAMessage(line: string): EAMessage | null {
@@ -80,8 +84,8 @@ export function parseEAMessage(line: string): EAMessage | null {
   try { m = JSON.parse(line); } catch { return null; }
   if (!m || typeof m !== 'object') return null;
   const t = (m as { t?: unknown }).t;
-  return typeof t === 'string' && ['hello', 'tick', 'bars', 'bar', 'pos', 'deals', 'err', 'unknown', 'pong'].includes(t) ? (m as EAMessage) : null;
+  return typeof t === 'string' && ['hello', 'tick', 'bars', 'bar', 'pos', 'deals', 'err', 'unknown', 'objs', 'pong'].includes(t) ? (m as EAMessage) : null;
 }
 
-/** True when a command line sent to the EA is one of the read-only commands. */
+/** True when a command line sent to the EA is one of the known non-trading commands (data reads, chart objects). */
 export const isReadOnlyCommand = (line: string): boolean => EA_COMMANDS.includes(line.split('|')[0] as EACommand);
