@@ -28,6 +28,7 @@ import './ui/setup/index';
 import './app/positions';
 import './app/smart-alerts';
 import './app/offline-sync';
+import './app/mt5-drawings';
 import './chart/mtf';
 import './app/ui';
 import './app/mobile';

@@ -31,12 +31,15 @@
   let claude: any = $state(null);
   let syncInfo = $state('');
   const syncText = () => { const st = ui.sync?.status(); return st && st.lastAt ? 'ซิงก์ล่าสุด ' + ageLabel(Date.now() - st.lastAt) : 'ยังไม่เคยซิงก์'; };
+  // drawings → MT5 (app/mt5-drawings.ts): off by default
+  let drawInfo = $state(''), drawAccs: { id: string; nickname: string; ready: boolean }[] = $state([]);
+  const drawText = () => { const st = ui.mt5draw?.status(); return st ? st.text : 'ยังไม่เคยส่ง'; };
   let sess: Sess[] = $state([]);
   const f = $state({
     tz: 'local', bars: 1500, login: false, autoupd: true,
     mt5port: 7788, eaAuto: true, autoLaunch: true, closeQuit: false,
     slow: 800, delay: 3000, stale: 45, stuck: 60, netnotify: false,
-    syncon: true, syncevery: 15, syncpf: true,
+    syncon: true, syncevery: 15, syncpf: true, drawon: false, drawacc: '',
     sound: true, desktop: false, toast: true, signotify: false, learnonly: false,
     swing: 5, rr1: 1, rr2: 2, slbuf: 0.2, minsamp: 5, maxbars: 100,
     apiOn: false, apiPort: 8787, apiToken: '', apiLan: false,
@@ -69,6 +72,7 @@
       ...(ui.sync ? { syncon: ui.sync.prefs().on, syncevery: ui.sync.prefs().everyMin, syncpf: ui.sync.prefs().prefetch } : {}),
     });
     syncInfo = syncText();
+    if (ui.mt5draw) { const dp = ui.mt5draw.prefs(); f.drawon = dp.on; f.drawacc = dp.acc; drawAccs = ui.mt5draw.accounts(); drawInfo = drawText(); }
     ver.app = c.version || (window as any).APP_VERSION || ''; ver.data = c.userData || ''; ver.apiPort = a.port;
     msg = ''; resetMsg = ''; resetArmed = false;
     sess = JSON.parse(JSON.stringify(SESSIONS_ALL));
@@ -90,6 +94,7 @@
     });
     S.an.notify = f.signotify; S.an.learnOnly = f.learnonly; S.an.swingLen = clampNum(f.swing, 2, 30, 5);
     ui.sync?.set({ on: f.syncon, everyMin: +f.syncevery, prefetch: f.syncpf });
+    ui.mt5draw?.set({ on: f.drawon, acc: f.drawacc });
     store.set('prefs', P); store.set('an', S.an); store.set('autoUpdateCheck', f.autoupd);
     setSessions(sess.filter((x) => x.name && /^\d{1,2}:\d{2}$/.test(x.open) && /^\d{1,2}:\d{2}$/.test(x.close)).map((x) => ({ ...x })));
     await vcg.setSettings({
@@ -343,6 +348,17 @@
         <div class="row"><label for="st-syncevery">ทุก</label><select id="st-syncevery" bind:value={f.syncevery}>{#each SYNC_CHOICES as v}<option value={v}>{v ? v + ' นาที' : 'ปิด'}</option>{/each}</select><span class="muted">ตอนออฟไลน์จะแสดงข้อมูลจากแคชล่าสุด</span></div>
         <label class="chk"><input type="checkbox" id="st-syncpf" bind:checked={f.syncpf}> เก็บราคาย้อนหลังของ symbol ใน watchlist ไว้ดูตอนออฟไลน์ (เฉพาะ MT5)</label>
         <div class="row"><span class="muted" id="st-synclast">{syncInfo}</span><button id="st-syncnow" onclick={async () => { await ui.sync?.runNow(true); syncInfo = syncText(); }}>ซิงก์ตอนนี้</button></div>
+        {#if ui.mt5draw?.available()}
+          <h4>ส่งเส้นที่วาดไปที่ MT5</h4>
+          <label class="chk"><input type="checkbox" id="st-drawon" bind:checked={f.drawon}> ส่งเส้นที่วาดในแอปไปแสดงบนกราฟ MT5 (ทางเดียว: แอป → MT5)</label>
+          <div class="row"><label for="st-drawacc">ส่งไปบัญชี</label><select id="st-drawacc" bind:value={f.drawacc}><option value="">ทุกบัญชีที่เชื่อมต่อ</option>{#each drawAccs as a}<option value={a.id}>{a.nickname}{a.ready ? '' : ' (EA ยังไม่รองรับ/ไม่ได้เชื่อมต่อ)'}</option>{/each}</select></div>
+          <p class="muted">ส่งเฉพาะเส้นที่มีของเทียบเท่าใน MT5 (เส้นแนวนอน/ตั้ง, เทรนด์, ray, สี่เหลี่ยม, channel, ข้อความ, ลูกศร) ใช้ชื่อ PTD_… จึงไม่แตะวัตถุที่คุณวาดเองใน MT5 · วัตถุอยู่ในโปรแกรม MT5 บนคอมนี้เท่านั้น <b>ไม่ซิงก์ไปแอป MT5 บนมือถือ</b> · ต้องติดตั้ง EA รุ่น 1.07 ขึ้นไป · ต้องเปิดกราฟ symbol นั้นใน MT5 ไว้</p>
+          <div class="row"><span class="muted" id="st-drawlast">{drawInfo}</span></div>
+          <div class="row">
+            <button id="st-drawnow" disabled={!f.drawon} onclick={async () => { ui.mt5draw?.set({ on: f.drawon, acc: f.drawacc }); await ui.mt5draw?.sendNow(); drawInfo = drawText(); }}>ส่งตอนนี้</button>
+            <button id="st-drawclear" onclick={async () => { const r = await ui.mt5draw?.clear(); drawInfo = r ? r.text : ''; }}>ลบทุกอย่างที่แอปสร้างใน MT5</button>
+          </div>
+        {/if}
       </section>
 
       <section data-sec="risk" class:hidden={section !== 'risk'}>

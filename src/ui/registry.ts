@@ -25,6 +25,12 @@ export const ui: {
   cache?: { restore: () => void; save: () => void; list: () => Promise<{ key: string; saved: number }[]>; putFor: (source: string, symbol: string, tfType: number, candles: any[]) => Promise<void>; savedAt: (symbol: string, tfType: number) => Promise<number>; [k: string]: any };
   /** offline mode + periodic sync (app/offline-sync.ts) */
   sync?: { prefs: () => { on: boolean; everyMin: number; prefetch: boolean }; set: (p: { on: boolean; everyMin: number; prefetch: boolean }) => void; runNow: (force?: boolean) => Promise<void>; status: () => { state: 'online' | 'limited' | 'offline'; lastAt: number; running: boolean }; onMsg: (m: any) => void };
+  /** drawings → MT5 (app/mt5-drawings.ts): Settings reads / writes the choice, sends now, removes what the app created */
+  mt5draw?: {
+    prefs: () => { on: boolean; acc: string }; set: (p: { on: boolean; acc: string }) => void;
+    sendNow: () => Promise<{ at: number; text: string; ok: boolean } | null>; clear: (symbol?: string) => Promise<{ at: number; text: string; ok: boolean }>;
+    status: () => { at: number; text: string; ok: boolean } | null; accounts: () => { id: string; nickname: string; ready: boolean }[]; available: () => boolean;
+  };
   setSource?: (src: string) => void;
   /** bounce zones (app-bounce.ts): run after each analysis, and the new-signal alert */
   bounce?: { run: () => void; checkNewSignal: () => void };

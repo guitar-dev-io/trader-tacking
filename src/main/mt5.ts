@@ -1,11 +1,14 @@
 // MT5 data source (desktop): a TCP server on 127.0.0.1 that the PriceTrackerBridge EA (mt5/PriceTrackerBridge.mq5)
 // connects to from a logged-in MetaTrader 5 terminal. Lines are JSON from the EA and "CMD|a|b" text to the EA.
-// Read-only: the only commands sent are WATCH / HIST / SUB / POS / DEALS (see src/core/mt5-protocol.ts).
+// Never trades: the only commands sent are WATCH / HIST / SUB / POS / DEALS (read) and OBJ / OBJSYNC / OBJCLR (draw the
+// app's chart drawings as PTD_* objects, EA ≥ 1.07) — see src/core/mt5-protocol.ts and src/core/mt5-drawings.ts.
 import * as net from 'node:net';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import log from './logger';
 import { parseEAMessage } from '../core/mt5-protocol';
+import { clearLine, signature, supportsDraw, syncLines } from '../core/mt5-drawings';
+import type { WireObj } from '../core/mt5-drawings';
 import { accountFiles, accountIni, backoffMs, presetBytes } from './mt5-accounts';
 import type { Mt5Account } from './mt5-accounts';
 import type { Deal, EAMessage, EAMessageOf, WireBar } from '../core/mt5-protocol';
@@ -26,6 +29,8 @@ export interface Mt5Hooks {
   hello?(info: Mt5Info): void;
   disconnect?(): void;
 }
+/** what the EA reports after drawing: open charts of the symbol, objects deleted; `unchanged` = nothing sent (same as last time) */
+export interface DrawAck { symbol: string; charts: number; del: number; sent: number; unchanged?: boolean }
 interface Pending { slot: string; symbol: string; o: ChartRequest; tries?: number }
 interface Waiter<T> { resolve(v: T): void; reject(e: Error): void }
 
@@ -40,6 +45,10 @@ export interface Bridge {
   request(o: ChartRequest): void;
   positions(on: boolean): PositionsSnapshot | null;
   deals(fromUnix: number, toUnix?: number): Promise<Deal[]>;
+  /** draw the app's drawings of one symbol on this terminal's charts (EA ≥ 1.07); `symbol` is the app's name, resolved to the broker's */
+  drawSync(symbol: string, objs: WireObj[], force?: boolean): Promise<DrawAck>;
+  /** remove every object the app created: of one symbol, or on all charts when omitted */
+  drawClear(symbol?: string): Promise<DrawAck>;
   watch(symbols: string[]): void;
   getPositions(): PositionsSnapshot | null;
   info(): Mt5Info | null;
@@ -51,7 +60,7 @@ export interface Bridge {
 /** Create one bridge (one per enabled MT5 account). `id` only labels the log lines. */
 export function createBridge(id = 'a1'): Bridge {
   const st = {
-    dealWait: new Map<string, Waiter<Deal[]>>(), wantPos: false, positions: null as PositionsSnapshot | null,
+    dealWait: new Map<string, Waiter<Deal[]>>(), objWait: new Map<string, Waiter<{ charts: number; del: number }>>(), drawn: new Map<string, string>(), wantPos: false, positions: null as PositionsSnapshot | null,
     server: null as net.Server | null, sock: null as net.Socket | null, buf: '', connected: false, info: null as Mt5Info | null,
     reqId: 0, pending: new Map<string, Pending>(), last: {} as Record<string, ChartRequest>, unknown: new Set<string>(), lastTick: 0,
     attempt: 0, backoffUntil: 0, lostAt: 0, retry: undefined as ReturnType<typeof setTimeout> | undefined, stopped: true,
@@ -120,7 +129,7 @@ export function createBridge(id = 'a1'): Bridge {
       case 'hello': {
         const info: Mt5Info = { broker: m.broker, server: m.server, login: m.login || null, build: m.build || null, offset: m.offset, symbols: m.symbols || [], v: m.v || 1, caps: m.caps || [],
           ...(m.company ? { company: m.company } : {}), ...(m.currency ? { currency: m.currency } : {}), ...(m.port ? { port: m.port } : {}) };
-        st.connected = true; st.info = info; st.positions = null; st.lostAt = 0;
+        st.connected = true; st.info = info; st.positions = null; st.lostAt = 0; st.drawn.clear();
         log.info('mt5', `EA เชื่อมต่อแล้ว${tag}: ${m.broker} (${m.server})${m.login ? ' #' + m.login : ''}${m.currency ? ' ' + m.currency : ''} เวลา server = GMT${m.offset >= 0 ? '+' : ''}${m.offset / 3600}`, { symbols: (m.symbols || []).slice(0, 40) });
         if (m.port && m.port !== port) log.warn('mt5', `EA ตั้งพอร์ต ${m.port} แต่ต่อเข้าพอร์ต ${port}${tag}`);
         watch(k.symbols());
@@ -172,6 +181,10 @@ export function createBridge(id = 'a1'): Bridge {
         const w = st.dealWait.get(String(m.id)); if (w) { st.dealWait.delete(String(m.id)); w.resolve(m.deals || []); }
         break;
       }
+      case 'objs': {
+        const w = st.objWait.get(String(m.id)); if (w) { st.objWait.delete(String(m.id)); w.resolve({ charts: m.charts || 0, del: m.del || 0 }); }
+        break;
+      }
       case 'pong': break;
     }
   }
@@ -207,6 +220,31 @@ export function createBridge(id = 'a1'): Bridge {
       send(`DEALS|${did}|${Math.floor(fromUnix)}|${Math.floor(toUnix)}`);
     });
   }
+  /** send `lines` (the last one is OBJSYNC / OBJCLR) and wait for the EA's answer */
+  function drawSend(lines: string[], rid: string, symbol: string, sent: number): Promise<DrawAck> {
+    return new Promise<DrawAck>((ok, bad) => {
+      const t = setTimeout(() => { if (st.objWait.delete(rid)) bad(new Error('EA ไม่ตอบ')); }, 8000);
+      st.objWait.set(rid, { resolve: (v) => { clearTimeout(t); ok({ symbol, sent, ...v }); }, reject: (e) => { clearTimeout(t); bad(e); } });
+      for (const l of lines) send(l);
+    });
+  }
+  function canDraw(): void {
+    if (!st.connected || !st.info) throw new Error('EA ยังไม่ได้เชื่อมต่อ');
+    if (!supportsDraw(st.info.caps)) throw new Error('EA รุ่นเก่า — อัปเดต EA ก่อนจึงจะส่งเส้นที่วาดไปได้');
+  }
+  function drawSync(symbol: string, objs: WireObj[], force = false): Promise<DrawAck> {
+    try { canDraw(); } catch (e) { return Promise.reject(e as Error); }
+    const sym = res(symbol), sig = signature(sym, objs);
+    if (!force && st.drawn.get(sym) === sig) return Promise.resolve({ symbol: sym, charts: 0, del: 0, sent: 0, unchanged: true });
+    const rid = String(++st.reqId);
+    return drawSend(syncLines(+rid, sym, objs), rid, sym, objs.length).then((a) => { st.drawn.set(sym, sig); return a; });
+  }
+  function drawClear(symbol?: string): Promise<DrawAck> {
+    try { canDraw(); } catch (e) { return Promise.reject(e as Error); }
+    const sym = symbol ? res(symbol) : '*', rid = String(++st.reqId);
+    if (sym === '*') st.drawn.clear(); else st.drawn.delete(sym);
+    return drawSend([clearLine(+rid, sym)], rid, sym, 0);
+  }
   function watch(symbols: string[]): void {
     st.unknown.clear(); alias.clear();
     const out: string[] = [];
@@ -223,7 +261,7 @@ export function createBridge(id = 'a1'): Bridge {
     symbols: st.info ? st.info.symbols : [], eaVersion: st.info ? st.info.v : null, eaBuild: st.info ? st.info.build || null : null, unknown: [...st.unknown], port, lastTick: st.lastTick,
     login: st.info ? st.info.login : null, currency: (st.info && st.info.currency) || (st.positions && st.positions.acct && st.positions.acct.currency) || null,
     company: st.info ? st.info.company || st.info.broker || null : null });
-  return { id, start, stop, request, positions, deals, watch, getPositions: () => st.positions, info: () => st.info, status,
+  return { id, start, stop, request, positions, deals, drawSync, drawClear, watch, getPositions: () => st.positions, info: () => st.info, status,
     link: () => ({ backoffUntil: st.backoffUntil, lostAt: st.lostAt, attempt: st.attempt }) };
 }
 
