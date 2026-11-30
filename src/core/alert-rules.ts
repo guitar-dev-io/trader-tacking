@@ -6,7 +6,7 @@ import type { Analysis, PatternKey } from './analysis';
 import type { BounceResult, BounceZone, ZoneType } from './bounce';
 
 export type RuleKind = 'zone' | 'structure' | 'sweep' | 'pattern' | 'rsi' | 'session' | 'spread' | 'price' | 'news';
-export type SessionKey = 'tokyo' | 'london' | 'ny';
+export type SessionKey = 'tokyo' | 'shanghai' | 'london' | 'ny';
 
 export interface AlertRule {
   id: string; kind: RuleKind;
@@ -66,6 +66,7 @@ const BULL: PatternKey[] = ['morning', 'bullEng', 'hammer'];
 const BEAR: PatternKey[] = ['evening', 'bearEng', 'star'];
 export const SESSIONS: Record<SessionKey, { name: string; tz: string; open: number }> = {
   tokyo: { name: 'Tokyo', tz: 'Asia/Tokyo', open: 9 * 60 },
+  shanghai: { name: 'Shanghai (จีน)', tz: 'Asia/Shanghai', open: 9 * 60 + 30 },
   london: { name: 'London', tz: 'Europe/London', open: 8 * 60 },
   ny: { name: 'New York', tz: 'America/New_York', open: 8 * 60 },
 };
@@ -87,6 +88,7 @@ export const PRESETS: Preset[] = [
   { key: 'pinzone', label: 'แจ้งเมื่อเกิด Pin bar/Engulfing ที่โซน', hint: 'แท่งกลับตัวในโซนจุดเด้ง', make: (s, tf) => base('pattern', s, { tf, patterns: [...BULL, ...BEAR], atZone: true }) },
   { key: 'rsi70', label: 'แจ้งเมื่อ RSI ขึ้นเหนือ 70', hint: 'Overbought', make: (s, tf) => base('rsi', s, { tf, level: 70, dir: 'up', period: 14 }) },
   { key: 'rsi30', label: 'แจ้งเมื่อ RSI ลงต่ำกว่า 30', hint: 'Oversold', make: (s, tf) => base('rsi', s, { tf, level: 30, dir: 'down', period: 14 }) },
+  { key: 'shanghai', label: 'แจ้งเมื่อตลาดจีน (Shanghai) เปิด', hint: '09:30 เวลาจีน (08:30 เวลาไทย)', make: (s) => base('session', s, { session: 'shanghai', cooldownMin: 0 }) },
   { key: 'london', label: 'แจ้งเมื่อตลาด London เปิด', hint: '08:00 เวลาลอนดอน', make: (s) => base('session', s, { session: 'london', cooldownMin: 0 }) },
   { key: 'ny', label: 'แจ้งเมื่อตลาด New York เปิด', hint: '08:00 เวลานิวยอร์ก', make: (s) => base('session', s, { session: 'ny', cooldownMin: 0 }) },
   { key: 'spread', label: 'แจ้งเมื่อ Spread ถ่างผิดปกติ', hint: 'มากกว่า 3 เท่าของปกติ', make: (s) => base('spread', s, { mult: 3, cooldownMin: 15 }) },

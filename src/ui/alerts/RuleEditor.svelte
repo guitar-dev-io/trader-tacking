@@ -11,7 +11,7 @@
   let err = $state('');
   const BAR = ['zone', 'structure', 'sweep', 'pattern', 'rsi'];
   const TFS = ['', '1m', '5m', '15m', '30m', '1H', '4H', '1D'];
-  const SESS: [SessionKey, string][] = [['tokyo', 'Tokyo'], ['london', 'London'], ['ny', 'New York']];
+  const SESS: [SessionKey, string][] = [['tokyo', 'Tokyo'], ['shanghai', 'Shanghai (จีน)'], ['london', 'London'], ['ny', 'New York']];
   const num = (v: string | number | undefined) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : NaN; };
   function save() {
     err = '';

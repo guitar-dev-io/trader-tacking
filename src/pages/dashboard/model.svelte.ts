@@ -62,7 +62,7 @@ export const save = () => store.set('dash.layout', dash.cfg);
 // ------------------------------------------------------------ small widget helpers
 export const sparks = new Map<string, number[]>();             // symbol → recent bids (1/s)
 export function ago(iso: string) { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 60 ? m + ' นาที' : m < 1440 ? Math.round(m / 60) + ' ชม.' : Math.round(m / 1440) + ' วัน'; }
-export const SESS: [string, string, number, number][] = [['Sydney', 'Australia/Sydney', 7, 16], ['Tokyo', 'Asia/Tokyo', 9, 18], ['London', 'Europe/London', 8, 17], ['New York', 'America/New_York', 8, 17]];
+export const SESS: [string, string, number, number][] = [['Sydney', 'Australia/Sydney', 7, 16], ['Tokyo', 'Asia/Tokyo', 9, 18], ['Shanghai (จีน)', 'Asia/Shanghai', 9.5, 15], ['London', 'Europe/London', 8, 17], ['New York', 'America/New_York', 8, 17]];
 export function localHour(zone: string, d = new Date()) {
   const p = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'short' }).formatToParts(d);
   const g = (t: string) => p.find((x) => x.type === t)?.value; return { h: +g('hour')! + +g('minute')! / 60, wd: g('weekday') };

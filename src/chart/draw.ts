@@ -553,15 +553,20 @@ function setScale(which: string): void {
 document.querySelectorAll<HTMLElement>('#bottombar [data-scale]').forEach((b) => (b.onclick = () => setScale(b.dataset.scale as string)));
 
 // timezone selector + clock + sessions status
-const ZONES: [string, string][] = [['local', 'เวลาเครื่อง'], ['Asia/Bangkok', 'Bangkok (UTC+7)'], ['UTC', 'UTC'], ['Europe/London', 'London'], ['America/New_York', 'New York'], ['Asia/Tokyo', 'Tokyo'], ['Australia/Sydney', 'Sydney']];
+const ZONES: [string, string][] = [['local', 'เวลาเครื่อง'], ['Asia/Bangkok', 'Bangkok (UTC+7)'], ['UTC', 'UTC'], ['Europe/London', 'London'], ['America/New_York', 'New York'], ['Asia/Tokyo', 'Tokyo'], ['Asia/Shanghai', 'Shanghai / Hong Kong'], ['Australia/Sydney', 'Sydney']];
 // Trading sessions — editable in Settings → ช่วงเวลาตลาด. Times are in `zone` (a market's own zone follows its DST).
 const DEFAULT_SESSIONS: Session[] = [
   { name: 'Sydney', zone: 'Australia/Sydney', open: '07:00', close: '16:00', color: '#ab47bc', on: true },
   { name: 'Tokyo', zone: 'Asia/Tokyo', open: '09:00', close: '18:00', color: '#ef5350', on: true },
+  // China A-shares (SSE/SZSE) 09:30–15:00 with a lunch break 11:30–13:00; Hong Kong 09:30–16:00 (lunch 12:00–13:00)
+  { name: 'Shanghai (จีน)', zone: 'Asia/Shanghai', open: '09:30', close: '15:00', color: '#26a69a', on: true },
+  { name: 'Hong Kong', zone: 'Asia/Hong_Kong', open: '09:30', close: '16:00', color: '#8d6e63', on: false },
   { name: 'London', zone: 'Europe/London', open: '08:00', close: '17:00', color: '#2962ff', on: true },
   { name: 'New York', zone: 'America/New_York', open: '08:00', close: '17:00', color: '#ff9800', on: true },
 ];
-let SESSIONS_ALL: Session[] = store.get('sessionsCfg', DEFAULT_SESSIONS);
+// saved lists from older versions lack the China sessions → add them (user edits to other rows are kept)
+const withNewSessions = (list: Session[]): Session[] => [...list, ...DEFAULT_SESSIONS.filter((d) => !list.some((x) => x.zone === d.zone))];
+let SESSIONS_ALL: Session[] = withNewSessions(store.get('sessionsCfg', DEFAULT_SESSIONS));
 let SESSIONS = SESSIONS_ALL.filter((x) => x.on);
 function setSessions(list: Session[]): void { SESSIONS_ALL = list; SESSIONS = list.filter((x) => x.on); store.set('sessionsCfg', list); _sessCache.clear(); tickClock(); view.dirty = true; }
 const hmParse = (t: string): [number, number] => { const [h, m] = String(t || '0:0').split(':').map((x) => parseInt(x, 10) || 0); return [Math.max(0, Math.min(24, h)), Math.max(0, Math.min(59, m))]; };
