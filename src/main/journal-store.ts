@@ -3,6 +3,7 @@
 //  - first connect: backfill up to 365 days, one month per request (keeps EA messages small)
 //  - then: incremental sync every few minutes and shortly after a position closes
 //  - balance/equity snapshot on connect and every 15 minutes while connected
+//  - on request: the whole history since the account was opened (importAll → src/main/journal-import.ts)
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as crypto from 'node:crypto';
@@ -11,10 +12,17 @@ import type { Deal } from '../core/mt5-protocol';
 import type { JournalAccount, JournalStatus, JournalView, PositionsSnapshot, Snapshot } from './ipc';
 import type { Logger } from './logger';
 import type { Mt5Info } from './mt5';
+import { importHistory } from './journal-import';
+import type { ImportProgress } from './journal-import';
+export type { ImportProgress } from './journal-import';
+// pure stop rules + paging, re-exported for the unit tests (gen/main/journal-store.js)
+export { importHistory, stopAfter, newStopState, openingDeposit, balanceBefore } from './journal-import';
 
 const DAY = 86400, BACKFILL_DAYS = 365, SNAP_EVERY = 15 * 60, SYNC_EVERY = 5 * 60 * 1000;
 
-interface Stored { v: 1; account: JournalAccount; deals: Deal[]; snapshots: Snapshot[]; from: number | null; syncedAt: number | null }
+interface Stored { v: 1; account: JournalAccount; deals: Deal[]; snapshots: Snapshot[]; from: number | null; syncedAt: number | null;
+  /** the last full-history import: when, why it stopped, how far back it reached */
+  fullImport?: { at: number; reason?: string; reached: number } }
 export interface JournalDeps {
   dir: string;
   mt5: { connected(): boolean; deals(from: number, to: number): Promise<Deal[]> };
@@ -32,6 +40,10 @@ export interface Journal {
   openLast(): JournalView;
   keyOf(info: HelloLike): string;
   flush(): void;
+  /** "ดึงประวัติทั้งหมดตั้งแต่เปิดบัญชี": page back one month per EA request until a stop rule (journal-import.ts) */
+  importAll(progress?: (p: ImportProgress) => void): Promise<ImportProgress>;
+  /** stop a running importAll after the current window (keeps what was fetched) */
+  cancelImport(): boolean;
 }
 const noLog: Logger = { info() { /* no log */ }, warn() { /* no log */ } };
 
@@ -39,6 +51,7 @@ export function createJournal({ dir, mt5, log = noLog, now = () => Math.floor(Da
   let key: string | null = null, data: Stored | null = null, syncing: Promise<{ added: number }> | null = null;
   let timer: ReturnType<typeof setInterval> | null = null, saveT: ReturnType<typeof setTimeout> | undefined, lastPosCount: number | null = null;
   let status: JournalStatus = { state: 'idle', msg: '' };
+  let importing: Promise<ImportProgress> | null = null, importCancel = false, lastBalance: number | null = null;
 
   const fileOf = (k: string): string => path.join(dir, k + '.json');
   const keyOf = (info: HelloLike): string => {
@@ -84,6 +97,7 @@ export function createJournal({ dir, mt5, log = noLog, now = () => Math.floor(Da
     if (!p || !data) return;
     const a: Partial<PositionsSnapshot['acct']> = p.acct || {};
     data.account = { ...data.account, currency: a.currency || data.account.currency, demo: a.demo, leverage: a.leverage };
+    if (a.balance != null && isFinite(+a.balance)) lastBalance = +a.balance;
     const snaps = data.snapshots, last = snaps[snaps.length - 1], t = now();
     if (a.balance != null && (!last || t - last.time >= SNAP_EVERY)) {
       snaps.push({ time: t, balance: +a.balance, equity: +(a.equity ?? a.balance) });
@@ -146,5 +160,35 @@ export function createJournal({ dir, mt5, log = noLog, now = () => Math.floor(Da
     } catch (_) { /* no journal yet */ }
     return get();
   }
-  return { onConnect, onDisconnect, onPositions, sync, get, openLast, keyOf, flush: () => save(true) };
+  // full history since the account was opened: starts where the stored history ends, writes into the same store
+  // (de-duplicated by deal ticket; J.merge keeps fields the app added to a stored deal, e.g. its account `acc`)
+  async function importAll(progress?: (p: ImportProgress) => void): Promise<ImportProgress> {
+    if (importing) return importing;
+    const d = data;
+    if (!d || !mt5.connected()) return { state: 'error', windows: 0, added: 0, reached: now(), empty: 0, reason: 'error', msg: 'MT5 ไม่ได้เชื่อมต่อ — เปิด MT5 ที่ติด EA ไว้ก่อน' };
+    importCancel = false;
+    importing = (async (): Promise<ImportProgress> => {
+      await sync().catch(() => null);                          // the newest deals first: the deposit check rebuilds the balance from them
+      const t = now(), snap = d.snapshots[d.snapshots.length - 1];
+      log.info('journal', 'เริ่มดึงประวัติทั้งหมดตั้งแต่เปิดบัญชี');
+      const r = await importHistory({
+        fetch: (a, b) => mt5.deals(a, b),
+        merge: (ds) => { const m = J.merge(d.deals, ds); d.deals = m.deals; return m.added; },
+        all: () => d.deals,
+        balance: () => lastBalance ?? (snap ? snap.balance : null),
+        now: t, until: d.from && d.from < t ? d.from + DAY : t + 3600,
+        cancelled: () => importCancel || data !== d,
+        covered: (from) => { if (!d.from || from < d.from) d.from = from; save(); },
+        progress: (p) => { if (p.state === 'running') status = { state: 'backfill', msg: p.msg }; if (progress) progress(p); },
+      });
+      d.fullImport = { at: t, reason: r.reason, reached: r.reached };
+      status = r.state === 'error' ? { state: 'error', msg: r.msg } : { state: 'ok', msg: '' };
+      save(true);
+      log.info('journal', `ดึงประวัติทั้งหมด: ${r.msg} (รวม ${d.deals.length})`);
+      return r;
+    })();
+    try { return await importing; } finally { importing = null; }
+  }
+  function cancelImport(): boolean { if (!importing) return false; importCancel = true; return true; }
+  return { onConnect, onDisconnect, onPositions, sync, get, openLast, keyOf, flush: () => save(true), importAll, cancelImport };
 }

@@ -8,6 +8,7 @@ import type {
 import type { Account, Deal, PendingOrder, Position } from '../core/mt5-protocol';
 import type { Annotation } from '../core/journal-insights';
 import type { NotesView } from './journal-notes';
+import type { ImportProgress } from './journal-import';
 
 export interface PositionsSnapshot { at: number; acct: Account; positions: Position[]; orders: PendingOrder[] }
 export interface JournalStatus { state: 'idle' | 'ready' | 'old-ea' | 'backfill' | 'ok' | 'error' | 'offline'; msg: string }
@@ -42,6 +43,9 @@ export interface InvokeMap {
   'mt5-open-editor': [[], boolean | 'folder'];
   'journal-get': [[], JournalView];
   'journal-sync': [[], { added: number } & JournalStatus];
+  /** "ดึงประวัติทั้งหมดตั้งแต่เปิดบัญชี": page back month by month until a stop rule (journal-import.ts) */
+  'journal-import-all': [[], ImportProgress];
+  'journal-import-cancel': [[], boolean];
   'journal-export': [[csv: string], string | null];
   'save-file': [[o: SaveFileOptions], string | null];
   /** pick a text file through the OS open dialog → its name and content, or null when cancelled */
@@ -99,6 +103,8 @@ export interface PushMap {
   'journal-changed': null;
   /** a position just closed (seen through the positions push) → offer to tag it */
   'journal-trade-closed': { pos: number; s: string };
+  /** progress of the full-history import */
+  'journal-import': ImportProgress;
   'positions': PositionsSnapshot | null;
 }
 

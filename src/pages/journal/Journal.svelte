@@ -10,6 +10,7 @@
   import { untrack } from 'svelte';
   import TradeDrawer from './TradeDrawer.svelte';
   import Insights from './Insights.svelte';
+  import ImportAll from '../../ui/journal/ImportAll.svelte';
   import { nt, loadNotes, noteOf } from './notes.svelte';
 
   let { mobile, onclose, onact, ontrade, oncapture }: {
@@ -142,6 +143,7 @@
         <div class="jr-actions">
           <span class="jr-sync {jr.raw && jr.raw.status && jr.raw.status.state === 'error' ? 'bad' : ''}">{#if jr.raw && jr.raw.syncing}<Icon name="loader-circle" size={14} cls="spin" />{/if}{syncTxt}</span>
           {#if !jr.raw || !jr.raw.sample}<button data-a="sync" title="ดึงประวัติล่าสุดจาก MT5" onclick={() => onact('sync')}><Icon name="refresh-cw" size={15} /><span class="lbl">ซิงค์</span></button>{/if}
+          {#if !jr.sampleMode && (!jr.raw || !jr.raw.sample)}<ImportAll />{/if}
           <button data-a="csv" title="ส่งออกรายการเทรดเป็น CSV" onclick={() => onact('csv')}><Icon name="download" size={15} /><span class="lbl">CSV</span></button>
           <button data-a="sample" class={jr.sampleMode ? 'on' : ''} title="ดูหน้าตาด้วยข้อมูลตัวอย่าง" onclick={() => onact('sample')}><Icon name="sparkles" size={15} /><span class="lbl">{jr.sampleMode ? 'ออกจากตัวอย่าง' : 'ดูตัวอย่าง'}</span></button>
         </div>

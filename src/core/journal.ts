@@ -183,7 +183,8 @@ export const inRange = (deals: Deal[] | null | undefined, from?: number | null, 
 export function merge(stored: Deal[] | null | undefined, incoming: Deal[] | null | undefined): { deals: Deal[]; added: number } {
   const m = new Map<number, Deal>((stored || []).map((d) => [d.ticket, d]));
   let added = 0;
-  for (const d of incoming || []) { if (!m.has(d.ticket)) added++; m.set(d.ticket, d); }
+  // a deal seen again: the EA's fields win, fields the app added to the stored copy (e.g. its account `acc`) stay
+  for (const d of incoming || []) { const old = m.get(d.ticket); if (!old) added++; m.set(d.ticket, old ? { ...old, ...d } : d); }
   return { deals: [...m.values()].sort((a, b) => a.time - b.time || a.ticket - b.ticket), added };
 }
 

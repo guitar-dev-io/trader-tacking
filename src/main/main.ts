@@ -677,6 +677,8 @@ function journal(): Journal {
 }
 handle('journal-get', () => (mt5.status().connected ? journal().get() : journal().openLast()));
 handle('journal-sync', async () => { const r = await journal().sync(); send('journal-changed', null); return { ...r, ...journal().get().status }; });
+handle('journal-import-all', async () => { const r = await journal().importAll((p) => send('journal-import', p)); send('journal-changed', null); return r; });
+handle('journal-import-cancel', () => journal().cancelImport());
 handle('journal-export', async (_e, csvText) => {
     const r = await showSave({ title: 'ส่งออกประวัติการเทรด (CSV)', defaultPath: path.join(app.getPath('downloads'), `trades-${new Date().toISOString().slice(0, 10)}.csv`), filters: [{ name: 'CSV', extensions: ['csv'] }] });
   if (r.canceled || !r.filePath) return null;
