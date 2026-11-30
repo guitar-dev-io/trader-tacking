@@ -755,6 +755,8 @@ app.whenReady().then(async () => {
     }
     // several MT5 accounts at once (after the dashboard block: the scenario opens/closes the dashboard page itself): two mocked EAs on two ports (real bridges from gen/main/mt5.js)
     await require('./accounts-scenario')({ ROOT, A, ipcMain, check, sleep, reqs });
+    // upgrade from price-tracker-app v2.16.3: its localStorage + a schema:3 backup file, in windows of their own (tests/fixtures/v2.16.3)
+    await require('./upgrade-scenario')({ ROOT, BrowserWindow, check, sleep });
     // ---- money management: lessons, plan table, practice problems, cent accounts (mm.js / mm-learn.ts / planner.ts)
     const mmL = JSON.parse(await js(`(() => { const ls = PT.LEARN.lessons().filter((l) => l.cat === 'mm'); PT.LEARN.open('p:mmplan');
       return JSON.stringify({ cat: !!document.querySelector('#learn-center .lc-cat[data-cat="mm"]'), n: ls.length, plan: !!document.querySelector('#learn-center .mm-widget[data-w="plan"]') }); })()`));

@@ -1,0 +1,22 @@
+{
+  "symbol": "\"XAUUSD\"",
+  "tf": "3",
+  "source": "\"vcg\"",
+  "setupDone": "1",
+  "defaultsV": "2",
+  "schema": "3",
+  "theme": "\"dark\"",
+  "autoUpdateCheck": "true",
+  "inds": "[{\"id\":1,\"type\":\"sma\",\"params\":{\"period\":20}},{\"id\":2,\"type\":\"ema\",\"params\":{\"period\":50}},{\"id\":3,\"type\":\"wma\",\"params\":{\"period\":20}},{\"id\":4,\"type\":\"bb\",\"params\":{\"period\":20,\"mult\":2}},{\"id\":5,\"type\":\"donchian\",\"params\":{\"period\":20}},{\"id\":6,\"type\":\"keltner\",\"params\":{\"period\":20,\"mult\":2}},{\"id\":7,\"type\":\"rsi\",\"params\":{\"period\":14}},{\"id\":8,\"type\":\"macd\",\"params\":{\"fast\":12,\"slow\":26,\"signal\":9}},{\"id\":9,\"type\":\"stoch\",\"params\":{\"k\":14,\"smooth\":3,\"d\":3}},{\"id\":10,\"type\":\"atr\",\"params\":{\"period\":14}},{\"id\":11,\"type\":\"cci\",\"params\":{\"period\":20}},{\"id\":12,\"type\":\"custom\",\"scriptId\":1700000000001,\"params\":{\"fast\":9,\"slow\":21}}]",
+  "drawings:XAUUSD": "[{\"type\":\"trend\",\"p1\":{\"time\":1750180000,\"price\":3400},\"p2\":{\"time\":1750540000,\"price\":3480},\"color\":\"#2962ff\"},{\"type\":\"hline\",\"price\":3450},{\"type\":\"fib\",\"p1\":{\"time\":1750216000,\"price\":3390},\"p2\":{\"time\":1750720000,\"price\":3500}},{\"type\":\"rect\",\"p1\":{\"time\":1750360000,\"price\":3420},\"p2\":{\"time\":1750648000,\"price\":3470},\"color\":\"#26a69a\"}]",
+  "alerts": "[{\"id\":1700000000101,\"symbol\":\"XAUUSD\",\"price\":3500,\"dir\":\"up\",\"fired\":false},{\"id\":1700000000102,\"symbol\":\"XAUUSD\",\"price\":3300,\"dir\":\"down\",\"fired\":true}]",
+  "scripts": "[{\"id\":1700000000001,\"name\":\"EMA Cross + สัญญาณ\",\"code\":\"// เส้น EMA เร็ว/ช้า และป้าย BUY/SELL เมื่อเส้นตัดกัน\\nconst fast = input('fast', 9);\\nconst slow = input('slow', 21);\\nconst f = ta.ema(close, fast), s = ta.ema(close, slow);\\nplot('EMA fast', f, { color: '#26a69a' });\\nplot('EMA slow', s, { color: '#ef5350' });\\nfor (let i = 1; i < close.length; i++) {\\n  if (ta.crossover(f, s, i)) marker(i, { text: 'BUY', position: 'below', color: '#26a69a' });\\n  if (ta.crossunder(f, s, i)) marker(i, { text: 'SELL', position: 'above', color: '#ef5350' });\\n}\"}]",
+  "an": "{\"autofib\":true,\"bounce\":false,\"liquidity\":false,\"bounceSide\":\"both\",\"swing\":true,\"legs\":false,\"structure\":false,\"zones\":false,\"patterns\":false,\"signals\":false,\"history\":false,\"td\":false,\"learnOnly\":false,\"notify\":false,\"swingLen\":5}",
+  "prefs": "{\"sound\":true,\"desktop\":true,\"toast\":true,\"historyBars\":1500,\"rr1\":1,\"rr2\":2,\"slBuf\":0.2,\"minSamples\":5,\"maxBars\":100}",
+  "chartCfg": "{\"grid\":true}",
+  "mtf": "{\"on\":false}",
+  "note.XAUUSD": "\"โน้ตเก่า: รอย่อที่ 3400\"",
+  "sessions": "true",
+  "locked": "false",
+  "magnet": "true"
+}

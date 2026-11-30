@@ -1,0 +1,18 @@
+{
+  "t": "hello",
+  "v": 3,
+  "build": 103,
+  "caps": [
+    "pos",
+    "deals",
+    "balance"
+  ],
+  "broker": "Brex",
+  "server": "BrexCapital-Server",
+  "login": 123456,
+  "offset": 10800,
+  "symbols": [
+    "XAUUSD.m",
+    "EURUSD"
+  ]
+}

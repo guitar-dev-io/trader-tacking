@@ -1,0 +1,47 @@
+{
+  "symbols": [
+    "XAUUSD",
+    "EURUSD",
+    "BTCUSD"
+  ],
+  "traySymbol": "XAUUSD",
+  "csv": false,
+  "api": {
+    "enabled": true,
+    "port": 8787,
+    "token": "tok-abc",
+    "lan": false
+  },
+  "claude": {
+    "enabled": false,
+    "token": ""
+  },
+  "webhook": {
+    "url": "https://example.invalid/hook",
+    "onSignal": true,
+    "onAlert": true
+  },
+  "telegram": {
+    "botToken": "",
+    "chatId": "",
+    "onSignal": true,
+    "onAlert": true
+  },
+  "net": {
+    "slowMs": 800,
+    "delayMs": 3000,
+    "staleSec": 45,
+    "stuckSec": 60,
+    "notify": true
+  },
+  "openAtLogin": true,
+  "source": "vcg",
+  "mt5": {
+    "port": 7788,
+    "autoUpdateEA": true,
+    "eaAttempted": {},
+    "autoLaunch": true,
+    "closeOnQuit": true,
+    "eaSeen": true
+  }
+}
