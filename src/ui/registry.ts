@@ -22,7 +22,9 @@ export const ui: {
   headlines?: { render: () => void; [k: string]: any };
   /** demo data source + chart cache + source switch (extras.ts) */
   demo?: { requestChart: (req: any, handler?: (m: any) => void) => unknown; connect: () => void; [k: string]: any };
-  cache?: { restore: () => void; save: () => void; [k: string]: any };
+  cache?: { restore: () => void; save: () => void; list: () => Promise<{ key: string; saved: number }[]>; putFor: (source: string, symbol: string, tfType: number, candles: any[]) => Promise<void>; savedAt: (symbol: string, tfType: number) => Promise<number>; [k: string]: any };
+  /** offline mode + periodic sync (app/offline-sync.ts) */
+  sync?: { prefs: () => { on: boolean; everyMin: number; prefetch: boolean }; set: (p: { on: boolean; everyMin: number; prefetch: boolean }) => void; runNow: (force?: boolean) => Promise<void>; status: () => { state: 'online' | 'limited' | 'offline'; lastAt: number; running: boolean }; onMsg: (m: any) => void };
   setSource?: (src: string) => void;
   /** bounce zones (app-bounce.ts): run after each analysis, and the new-signal alert */
   bounce?: { run: () => void; checkNewSignal: () => void };

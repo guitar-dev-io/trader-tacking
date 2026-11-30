@@ -12,6 +12,7 @@ import { calendarFeatures, calendarSource } from './calendar-source';
 import type { CalEvent } from './calendar-source';
 import type { ChartMsg } from '../main/types';
 import { HAS_VCG } from '../platform/flags';
+import { pruneKeys } from '../core/offline-sync';
 
 def({ UPDATE: [() => UPDATE], NEWS: [() => NEWS] });   // tests/devtools
 // Extras: Demo data source (Binance public market data), local candle cache, economic calendar, update checker.
@@ -124,11 +125,33 @@ const CACHE = (() => {
   const key = () => `${S.source}|${S.symbol}|${S.tf}`;
   async function get(k: string): Promise<{ saved: number; candles: any[] } | null> { const d = await db(); return new Promise((res) => { const q = d.transaction('candles').objectStore('candles').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); }
   async function put(k: string, v: { saved: number; candles: any[] }) { const d = await db(); return new Promise((res) => { const t = d.transaction('candles', 'readwrite'); t.objectStore('candles').put(v, k); t.oncomplete = res; t.onerror = res; }); }
+  async function list(): Promise<{ key: string; saved: number }[]> {
+    const d = await db();
+    return new Promise((res) => {
+      const out: { key: string; saved: number }[] = [];
+      const q = d.transaction('candles').objectStore('candles').openCursor();
+      q.onsuccess = () => { const c = q.result; if (c) { out.push({ key: String(c.key), saved: (c.value && c.value.saved) || 0 }); c.continue(); } else res(out); };
+      q.onerror = () => res(out);
+    });
+  }
+  async function prune() {
+    const del = pruneKeys(await list(), 60); if (!del.length) return;
+    const d = await db(); const t = d.transaction('candles', 'readwrite'); del.forEach((k) => t.objectStore('candles').delete(k));
+  }
   return {
+    list,
+    /** offline sync (app/offline-sync.ts): cache another symbol at the current timeframe */
+    async putFor(source: string, symbol: string, tfType: number, candles: { time: number; open: number; high: number; low: number; close: number }[]) {
+      if (!candles.length) return;
+      await put(`${source}|${symbol}|${tfType}`, { saved: Date.now(), candles: candles.slice(-500).map((x) => ({ time: x.time - TZ, open: x.open, high: x.high, low: x.low, close: x.close })) });
+      prune().catch(() => {});
+    },
+    async savedAt(symbol: string, tfType: number) { const c = await get(`${S.source}|${symbol}|${tfType}`); return c ? c.saved : 0; },
     async restore() {
       try {
         const k = key(), c = await get(k);
         if (!c || !S.pendingHistory || k !== key()) return;
+        S.cachedAt = c.saved;
         S.candles = c.candles.map((x: { time: number; }) => ({ ...x, time: x.time + TZ }));
         setAllData(); $('loading').classList.add('hidden');
         chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, S.candles.length - 150), to: S.candles.length + 10 });
@@ -138,7 +161,7 @@ const CACHE = (() => {
     async peek() { return get(key()); },
     save() {
       if (S.replay || S.pendingHistory || !S.candles.length) return;
-      put(key(), { saved: Date.now(), candles: S.candles.slice(-3000).map((x: { time: number; open: any; high: any; low: any; close: any; }) => ({ time: x.time - TZ, open: x.open, high: x.high, low: x.low, close: x.close })) }).catch(() => {});
+      put(key(), { saved: Date.now(), candles: S.candles.slice(-3000).map((x: { time: number; open: any; high: any; low: any; close: any; }) => ({ time: x.time - TZ, open: x.open, high: x.high, low: x.low, close: x.close })) }).then(prune).catch(() => {});
     },
   };
 })();

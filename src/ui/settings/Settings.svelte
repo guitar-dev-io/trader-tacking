@@ -17,6 +17,7 @@
   import { DEFAULT_SESSIONS, SESSIONS_ALL, ZONES, _sessionWindow, setSessions } from '../../chart/draw';
   import { netState, NET_TH } from '../net';
   import { osKeys } from '../os';
+  import { SYNC_CHOICES, ageLabel } from '../../core/offline-sync';
 
   const vcg = (window as any).vcg;
   type Sess = { name: string; zone: string; open: string; close: string; color: string; on: boolean };
@@ -28,11 +29,14 @@
   let status: any = $state({});
   let eaVer = $state(''), eaOut = $state(''), claudeState = $state(''), claudeOut = $state('');
   let claude: any = $state(null);
+  let syncInfo = $state('');
+  const syncText = () => { const st = ui.sync?.status(); return st && st.lastAt ? 'ซิงก์ล่าสุด ' + ageLabel(Date.now() - st.lastAt) : 'ยังไม่เคยซิงก์'; };
   let sess: Sess[] = $state([]);
   const f = $state({
     tz: 'local', bars: 1500, login: false, autoupd: true,
     mt5port: 7788, eaAuto: true, autoLaunch: true, closeQuit: true,
     slow: 800, delay: 3000, stale: 45, stuck: 60, netnotify: false,
+    syncon: true, syncevery: 15, syncpf: true,
     sound: true, desktop: false, toast: true, signotify: false, learnonly: false,
     swing: 5, rr1: 1, rr2: 2, slbuf: 0.2, minsamp: 5, maxbars: 100,
     apiOn: false, apiPort: 8787, apiToken: '', apiLan: false,
@@ -62,7 +66,9 @@
       apiOn: a.enabled, apiPort: a.port, apiToken: a.token, apiLan: a.lan,
       whUrl: w.url, whSig: w.onSignal, whAlert: w.onAlert, tgToken: t.botToken, tgChat: t.chatId, tgSig: t.onSignal, tgAlert: t.onAlert,
       csv: !!byId('csv')?.checked,
+      ...(ui.sync ? { syncon: ui.sync.prefs().on, syncevery: ui.sync.prefs().everyMin, syncpf: ui.sync.prefs().prefetch } : {}),
     });
+    syncInfo = syncText();
     ver.app = c.version || (window as any).APP_VERSION || ''; ver.data = c.userData || ''; ver.apiPort = a.port;
     msg = ''; resetMsg = ''; resetArmed = false;
     sess = JSON.parse(JSON.stringify(SESSIONS_ALL));
@@ -83,6 +89,7 @@
       minSamples: clampNum(f.minsamp, 1, 100, 5), maxBars: clampNum(f.maxbars, 5, 2000, 100),
     });
     S.an.notify = f.signotify; S.an.learnOnly = f.learnonly; S.an.swingLen = clampNum(f.swing, 2, 30, 5);
+    ui.sync?.set({ on: f.syncon, everyMin: +f.syncevery, prefetch: f.syncpf });
     store.set('prefs', P); store.set('an', S.an); store.set('autoUpdateCheck', f.autoupd);
     setSessions(sess.filter((x) => x.name && /^\d{1,2}:\d{2}$/.test(x.open) && /^\d{1,2}:\d{2}$/.test(x.close)).map((x) => ({ ...x })));
     await vcg.setSettings({
@@ -330,6 +337,11 @@
         <div class="row"><label for="st-stale">ไม่มีราคาเกิน</label><input id="st-stale" type="number" min="10" step="5" bind:value={f.stale}><span class="muted">วินาที → เตือน "ราคาค้าง"</span></div>
         {#if HAS_VCG}<div class="row"><label for="st-stuck">หลุดนานเกิน</label><input id="st-stuck" type="number" min="20" step="10" bind:value={f.stuck}><span class="muted">วินาที → โหลด WebTrader ใหม่อัตโนมัติ</span></div>{/if}
         <label class="chk"><input type="checkbox" id="st-netnotify" bind:checked={f.netnotify}> แจ้งเตือนบน macOS เมื่อการเชื่อมต่อแย่ลง</label>
+        <h4>ซิงก์อัตโนมัติ / โหมดออฟไลน์</h4>
+        <label class="chk"><input type="checkbox" id="st-syncon" bind:checked={f.syncon}> อัปเดตแคชเป็นรอบ (ปฏิทินข่าว และราคาย้อนหลังใน watchlist)</label>
+        <div class="row"><label for="st-syncevery">ทุก</label><select id="st-syncevery" bind:value={f.syncevery}>{#each SYNC_CHOICES as v}<option value={v}>{v ? v + ' นาที' : 'ปิด'}</option>{/each}</select><span class="muted">ตอนออฟไลน์จะแสดงข้อมูลจากแคชล่าสุด</span></div>
+        <label class="chk"><input type="checkbox" id="st-syncpf" bind:checked={f.syncpf}> เก็บราคาย้อนหลังของ symbol ใน watchlist ไว้ดูตอนออฟไลน์ (เฉพาะ MT5)</label>
+        <div class="row"><span class="muted" id="st-synclast">{syncInfo}</span><button id="st-syncnow" onclick={async () => { await ui.sync?.runNow(true); syncInfo = syncText(); }}>ซิงก์ตอนนี้</button></div>
       </section>
 
       <section data-sec="risk" class:hidden={section !== 'risk'}>

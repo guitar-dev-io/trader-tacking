@@ -27,6 +27,7 @@ import './app/news';
 import './ui/setup/index';
 import './app/positions';
 import './app/smart-alerts';
+import './app/offline-sync';
 import './chart/mtf';
 import './app/ui';
 import './app/mobile';
