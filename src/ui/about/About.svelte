@@ -1,6 +1,7 @@
 <script lang="ts">
   // Developer credit + support box (settings → เกี่ยวกับ, mobile More page). Lucide icons (ISC): heart, code, bug.
   import { SUPPORT } from './support';
+  import LegalLinks from '../legal/LegalLinks.svelte';
   const I = {
     heart: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
     code: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
@@ -20,6 +21,6 @@
     {:else}<p class="muted ad-soon">ช่องทางสนับสนุนจะเปิดเร็ว ๆ นี้</p>{/if}
     <p class="muted">อีกวิธีที่ช่วยได้มาก: บอกต่อเพื่อนเทรดเดอร์ หรือแจ้งปัญหา/ไอเดียให้ผู้พัฒนา</p>
     <a class="ad-link" href="{SUPPORT.repo}/issues" target="_blank" rel="noopener">{@html svg(I.bug)}แจ้งปัญหา / เสนอไอเดีย</a>
-    <p class="muted ad-legal"><a href="https://guitar-dev-io.github.io/trader-tacking/privacy.html" target="_blank" rel="noopener">นโยบายความเป็นส่วนตัว</a> · <a href="https://guitar-dev-io.github.io/trader-tacking/terms.html" target="_blank" rel="noopener">ข้อกำหนดและคำเตือนความเสี่ยง</a></p>
+    <p class="muted ad-legal"><LegalLinks /></p>
   </div>
 </div>
