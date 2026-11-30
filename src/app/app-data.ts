@@ -78,7 +78,7 @@ function onChartMsg(m: ChartMsg) {
     if (S.pendingHistory) {
       const q = S.quotes[S.symbol], lastC = arr[arr.length - 1];
       if (q && lastC && Math.abs(lastC.close - q.bid) / q.bid > 0.25) { vcg.log('warn', `ข้ามข้อมูลกราฟที่ไม่ตรงกับ ${S.symbol} (ราคา ${lastC.close} vs ${q.bid}) — น่าจะเป็นของ symbol ก่อนหน้า`, null, 'chart'); return; }
-      S.pendingHistory = false; $('loading').classList.add('hidden');
+      S.pendingHistory = false; S.cachedAt = 0; $('loading').classList.add('hidden');
       S.candles = dedupe(arr);
       vcg.log('info', `ได้แท่งเทียน ${S.symbol} ${tf().label} ${S.candles.length} แท่ง`, null, 'chart');
       setAllData();
@@ -98,7 +98,7 @@ function onChartMsg(m: ChartMsg) {
   }
   if (d.updates && d.updates.candles && !S.pendingHistory) d.updates.candles.map(toCandle).filter(valid).forEach(upsert);
 }
-vcg.onChart((m) => { if (S.source === 'demo') return; if (m.slot === 'mtf') { ui.mtf?.onMsg(m); } else if (m.slot && /^w\d/.test(m.slot)) { if (pages.dash) pages.dash.onMsg(m); } else onChartMsg(m); });
+vcg.onChart((m) => { if (S.source === 'demo') return; if (m.slot === 'mtf') { ui.mtf?.onMsg(m); } else if (m.slot && /^w\d/.test(m.slot)) { if (pages.dash) pages.dash.onMsg(m); } else if (m.slot === 'sync') { ui.sync?.onMsg(m); } else onChartMsg(m); });
 
 function upsert(c: { time: number; }) {
   if (S.replay) return;

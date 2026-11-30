@@ -4,7 +4,7 @@ body.m2 button, body.m2 select, body.m2 input { min-height: 0; }
 
 /* header: symbol · price · change · status */
 body.m2 #titlebar { height: var(--mh); padding: 0 12px; gap: 8px; background: var(--bg); border-bottom: none; }
-body.m2 #titlebar .drag, body.m2 #side-btn, body.m2 #settings-btn, body.m2 #net #net-text, body.m2 #conn #conn-text { display: none !important; }
+body.m2 #titlebar .drag, body.m2 #side-btn, body.m2 #settings-btn, body.m2 #net #net-text, body.m2 #sync-pill, body.m2 #conn #conn-text { display: none !important; }
 body.m2 #sym-title { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; white-space: nowrap; overflow: hidden; cursor: pointer; }
 body.m2 #cur-sym { font-size: 18px; font-weight: 800; letter-spacing: .2px; }
 body.m2 .m-caret { color: var(--muted); font-size: 12px; margin-left: -4px; }

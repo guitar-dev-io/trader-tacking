@@ -118,11 +118,12 @@ const SIM = (() => {
   const pnlOf = (p: SimPos, exit: number) => (exit - p.entry) * p.side * p.lot * valuePer(p.symbol);
   const rOf = (p: SimPos, exit: number) => (p.sl ? ((exit - p.entry) * p.side) / Math.abs(p.entry - p.sl) : null);
 
+  let lastId = 0;   // ids are Date.now(): two orders in the same millisecond must not share one (closing one would remove both)
   function place() {
     const sym = S.replay ? S.replay.symbol : S.symbol, P = px(sym);
     if (!P) return toast('ยังไม่มีราคาของ ' + sym, 'warn');
     const side = (ticket.side === -1 ? -1 : 1) as 1 | -1, lot = Math.max(0.01, +ticket.lot || 0.01), sl = parseFloat(ticket.sl) || null, tp = parseFloat(ticket.tp) || null;
-    const base: SimBase = { id: Date.now(), symbol: sym, side, lot, sl, tp, tag: ticket.tag, note: ticket.note, mode: mode(), quiz: QUIZ.active() };
+    const base: SimBase = { id: (lastId = Math.max(Date.now(), lastId + 1)), symbol: sym, side, lot, sl, tp, tag: ticket.tag, note: ticket.note, mode: mode(), quiz: QUIZ.active() };
     if (ticket.type === 'market') {
       const entry = side === 1 ? P.ask : P.bid;
       if (sl && (entry - sl) * side <= 0) return toast('SL อยู่ผิดฝั่งของราคาเข้า', 'warn');

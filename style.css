@@ -218,6 +218,9 @@ button.danger { color: var(--bad-fg); }
 #net { margin-left: auto; display: flex; align-items: center; gap: 5px; color: var(--muted); font-variant-numeric: tabular-nums; cursor: default; }
 #net .nd { width: 8px; height: 8px; border-radius: 50%; background: #787b86; }
 #net.ok .nd { background: var(--up); } #net.slow .nd, #net.stale .nd { background: var(--warn); } #net.down .nd, #net.offline .nd { background: var(--down); }
+#sync-pill { margin-left: auto; font-size: 11px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+#sync-pill.hidden { display: none; } #sync-pill.offline { color: var(--warn); }
+#sync-pill:not(.hidden) + #net, #netbanner:not(.hidden) + #sync-pill.hidden + #net, #netbanner:not(.hidden) + #sync-pill { margin-left: 0; }
 #conn { margin-left: 0; }
 #netbanner { position: fixed; top: 38px; left: 50%; transform: translateX(-50%); z-index: 45; padding: 6px 14px; border-radius: 0 0 8px 8px; font-weight: 500; }
 #netbanner.slow, #netbanner.stale { background: var(--warn-bg); color: var(--warn-fg); } #netbanner.down, #netbanner.offline { background: var(--bad-bg); color: var(--bad-fg); }
