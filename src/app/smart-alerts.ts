@@ -11,8 +11,7 @@ import { $, S, TZ, fmt, store, tf } from './app-core';
 import { chart } from '../chart/chart';
 import { beep, onQuotes, switchSymbol } from './app-data';
 import { NEWS } from './extras';
-import { calendarFeatures, calendarSource } from './calendar-source';
-import { pages } from '../pages/registry';
+import { calendarFeatures, calendarSource, openCalendarSite } from './calendar-source';
 import * as AR from '../core/alert-rules';
 import type { AlertRule, Fire, RuleState, QuietHours, CalEvt } from '../core/alert-rules';
 import AlertsManager from '../ui/alerts/AlertsManager.svelte';
@@ -102,8 +101,8 @@ function updateBadge(now = Date.now()): void {
   let b = document.getElementById('news-soon') as HTMLButtonElement | null;
   if (!b) {
     b = document.createElement('button'); b.id = 'news-soon'; b.className = 'news-soon hidden'; b.type = 'button';
-    b.title = 'ข่าวเศรษฐกิจผลกระทบสูงที่เกี่ยวกับ symbol นี้ — กดเพื่อดูปฏิทิน';
-    b.onclick = () => pages.news?.open?.();
+    b.title = 'ข่าวเศรษฐกิจผลกระทบสูงที่เกี่ยวกับ symbol นี้ — กดเพื่อเปิดปฏิทินบนเว็บ Forex Factory';
+    b.onclick = () => openCalendarSite();
     const net = $('net'); net.parentElement.insertBefore(b, net);
   }
   const next = cfg.badge ? calEvents().filter((e) => e.impact === 'High' && e.t * 1000 > now && e.t * 1000 - now <= 3600e3).sort((a, c) => a.t - c.t)[0] : null;
@@ -111,7 +110,7 @@ function updateBadge(now = Date.now()): void {
   const m = Math.max(1, Math.round((next.t * 1000 - now) / 60e3));
   b.textContent = `ข่าวแรงใน ${m} นาที`;
   b.setAttribute('aria-label', `ข่าวแรงใน ${m} นาที: ${next.ccy} ${next.title}`);
-  b.title = `${next.ccy} ${next.title}${next.forecast ? ' · คาด ' + next.forecast : ''} — กดเพื่อดูปฏิทิน`;
+  b.title = `${next.ccy} ${next.title}${next.forecast ? ' · คาด ' + next.forecast : ''} — กดเพื่อเปิดปฏิทินบนเว็บ Forex Factory`;
   b.classList.toggle('urgent', m <= 15);
   b.classList.remove('hidden');
 }

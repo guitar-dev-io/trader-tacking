@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Headline list (news page): filter chips, short calendar, the list, sources. news.ts fetches/merges the RSS
+  // Headline list (news page): filter chips, the list, sources. news.ts fetches/merges the RSS
   // feeds and pushes a snapshot into `newsView`.
   import Icon from '../Icon.svelte';
   import { newsView } from './news-view';
@@ -9,7 +9,6 @@
 
 <div class="panel nw-head"><div class="panel-h"><span><Icon name="newspaper" />ข่าวตลาด</span><button id="nw-refresh" class="ib" title="โหลดใหม่" aria-label="โหลดใหม่" onclick={onRefresh}><Icon name={v.loading ? 'loader-circle' : 'refresh-cw'} bare /></button></div>
   <div class="nw-chips">{#each v.chips as [k, n]}<button data-nf={k} class={v.filter === k ? 'on' : ''} onclick={() => onFilter(k)}>{n}</button>{/each}</div>
-  {#if v.cal.length}<div class="nw-cal">{#each v.cal as e}<div><i class="imp {e.impact === 'High' ? 'hi' : 'md'}"></i><b>{e.when}</b> {e.ccy} {e.title}</div>{/each}<small class="muted">ปฏิทินเศรษฐกิจ (Forex Factory)</small></div>{/if}
 </div>
 <div class="nw-list">
   {#each v.list as x}

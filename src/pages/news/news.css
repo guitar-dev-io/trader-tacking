@@ -28,6 +28,9 @@
 .np-fc { color: var(--muted); font-size: 11.5px; text-align: right; } .np-fc small { display: block; }
 .imp.lo { background: var(--muted); }
 .np-src { font-size: 11.5px; margin-top: 10px; }
+/* calendar column: a launcher for Forex Factory's own calendar website (no feed data in the app) */
+.np-ffcal p { line-height: 1.6; }
+.np-ffcal-open { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 10px; font-size: 14px; cursor: pointer; margin: 4px 0 6px; }
 .np.m-full { position: fixed; left: 0; right: 0; top: 0; bottom: calc(56px + env(safe-area-inset-bottom)); z-index: 40; padding-top: env(safe-area-inset-top); overflow: auto; display: block; }
 .np.m-full.hidden { display: none; }
 .np.m-full .np-top { padding: 10px 12px; } .np.m-full .np-top h1 { font-size: 18px; }

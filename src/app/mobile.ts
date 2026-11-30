@@ -159,7 +159,7 @@ import { HAS_VCG } from '../platform/flags';
   side.insertAdjacentHTML('beforeend', `<div class="tab hidden" id="tab-more"><div class="m-more">
     <button data-do="dash">${ICON.svg('chart-candlestick', 22)}<span><b>แดชบอร์ด</b><small>หลายกราฟพร้อมกัน + ข่าว ราคา Session</small></span></button>
     <button data-go="calc">${ICON.svg('calc', 22)}<span><b>คำนวณ lot / จุดเติม</b><small>ขนาดไม้จาก % ความเสี่ยง, SL เป็นจุด</small></span></button>
-    <button data-do="news">${ICON.svg('newspaper', 22)}<span><b>ข่าวและปฏิทิน</b><small>FXStreet, Investing, Fed, ECB, BLS + ปฏิทินเศรษฐกิจ</small></span></button>
+    <button data-do="news">${ICON.svg('newspaper', 22)}<span><b>ข่าวและปฏิทิน</b><small>FXStreet, Investing, Fed, ECB, BLS + ลิงก์ปฏิทิน Forex Factory</small></span></button>
     <button data-do="journal">${ICON.svg('wallet', 22)}<span><b>ผลการเทรด</b><small>กำไร/ขาดทุน รายวัน รายเดือน จาก MT5 · ดูตัวอย่างได้</small></span></button>
     <button data-do="learn">${ICON.svg('graduation-cap', 22)}<span><b>ศูนย์การเรียนรู้</b><small>บทเรียน แท่งเทียน, Demand & Supply, MM + แบบฝึก</small></span></button>
     <button data-go="log">${ICON.svg('logs', 22)}<span><b>Log</b><small>สถานะการเชื่อมต่อ · ส่งให้ผู้พัฒนาเมื่อมีปัญหา</small></span><i id="m-logb"></i></button>

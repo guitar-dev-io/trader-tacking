@@ -77,7 +77,7 @@ const TOOLS: Tool[] = [
       const t1 = Date.now(); const p = await cmd('perf'); const cmdMs = Date.now() - t1;
       return { app: { version: st.version, arch: st.arch, rosetta: st.rosetta, secondsToFeedReady: st.bootSec, source: st.source, connected: st.connected, net: st.net }, apiRoundTripMs: apiMs, perfCommandMs: cmdMs, chart: p };
     } },
-  { name: 'get_news', description: 'Latest market headlines the app collects (FXStreet, Investing.com forex/commodities, Federal Reserve, ECB, US BLS) with source, time and link, plus upcoming high-impact economic calendar events (Forex Factory). relevant=true keeps headlines about the open symbol (and official releases).',
+  { name: 'get_news', description: 'Latest market headlines the app collects (FXStreet, Investing.com forex/commodities, Federal Reserve, ECB, US BLS) with source, time and link. (No economic calendar: the Forex Factory terms forbid redistributing its feed, the news tab of the app opens forexfactory.com/calendar instead.) relevant=true keeps headlines about the open symbol (and official releases).',
     inputSchema: { type: 'object', properties: { relevant: { type: 'boolean' }, limit: { type: 'number' }, symbol: { type: 'string' } } },
     run: (a) => cmd('news', a) },
   { name: 'get_alerts', description: 'READ-ONLY. The user\'s smart alerts in the app: the rules (zone entry, BOS/CHoCH, liquidity sweep, candle pattern at a zone, RSI cross, session open, spread spike, price, pre-news) with on/off, one-shot/repeat, cooldown and when each last fired, plus the recently fired alerts (UTC time, symbol, timeframe, price, Thai title and reason). activeOnly=true lists only enabled rules; limit = how many fired alerts (default 20). Alerts only notify; nothing is traded.',

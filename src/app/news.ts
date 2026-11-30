@@ -2,7 +2,6 @@ import { def } from '../pt';
 import { ui } from '../ui/registry';
 import { toast } from '../ui/toast';
 import { $, S, store, type El } from './app-core';
-import { NEWS } from './extras';
 import { mount, flushSync } from 'svelte';
 import NewsFeed from '../ui/tabs/NewsFeed.svelte';
 import { newsView } from '../ui/tabs/news-view';
@@ -94,12 +93,11 @@ const HEADLINES = (() => {
     const unseen = items.list.filter((x) => x.t > seenAt).length;
     const badge = $('news-badge'); if (badge) badge.textContent = unseen && !box.offsetParent ? unseen > 99 ? '99+' : String(unseen) : '';
     const chips: [string, string][] = [['rel', `เกี่ยวกับ ${S.symbol}`], ['all', 'ทั้งหมด'], ['official', 'ทางการ (Fed/ECB/BLS)'], ...FEEDS.filter((f) => f.kind === 'market').map((f): [string, string] => [f.id, f.name.split(' ·')[0] === 'Investing.com' ? f.name.replace('Investing.com · ', 'Investing ') : f.name])];
-    const cal = !box.closest('#news-page') && NEWS && NEWS.upcoming ? NEWS.upcoming(4) : [];   // the news page shows the full calendar itself
     if (mountedIn !== box) {
       mountedIn = box; box.replaceChildren();
       mount(NewsFeed, { target: box, props: { onFilter: (k: string) => { filter = k; store.set('headlines.filter', filter); render(); }, onRefresh: () => refresh(true) } });
     }
-    newsView.set({ list: list.slice(0, 80).map((x) => ({ ...x, ago: ago(x.t) })), chips, filter, seenAt, loading, total: items.list.length, cal,
+    newsView.set({ list: list.slice(0, 80).map((x) => ({ ...x, ago: ago(x.t) })), chips, filter, seenAt, loading, total: items.list.length,
       feeds: FEEDS.map((f) => ({ id: f.id, name: f.name, err: !!errors[f.id] })), updated: items.at ? ago(items.at) : '' });
     flushSync();
   }

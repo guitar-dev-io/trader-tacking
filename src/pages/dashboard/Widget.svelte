@@ -4,7 +4,7 @@
   // lazily — only once the widget has been on screen while the dashboard is shown (charts and feeds are costly).
   import { S, store } from '../../state';
   import { renderAlerts } from '../../app/app-data';
-  import { NEWS } from '../../app/extras';
+  import { openCalendarSite } from '../../app/calendar-source';
   import { HEADLINES } from '../../app/news';
   import { POSITIONS } from '../../app/positions';
   import { accountsNow, accById } from '../../app/accounts';
@@ -38,7 +38,7 @@
       // a chosen MT5 account (multi-account) or the panel's current view
       case 'positions': return { pos: S.source !== 'mt5' ? null : w.opts.acc ? accountsNow().positions[w.opts.acc] || null : typeof POSITIONS !== 'undefined' && POSITIONS.data ? POSITIONS.data() : null, src: S.source };
       case 'news': return { list: typeof HEADLINES !== 'undefined' && HEADLINES.list ? HEADLINES.list({ relevant: !!w.opts.relevant, limit: 12 }).map((n: any) => ({ ...n, ago: ago(n.time) })) : [] };
-      case 'calendar': return { ev: typeof NEWS !== 'undefined' && NEWS.upcoming ? NEWS.upcoming(8) : [] };
+      case 'calendar': return {};   // Forex Factory's own website (its terms forbid redistributing the feed)
       case 'sessions': { const now = new Date(); return { clock: now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }), sess: SESS.map(([n, z, o, c]) => {
         const lh = localHour(z, now), weekend = lh.wd === 'Sat' || lh.wd === 'Sun', open = !weekend && lh.h >= o && lh.h < c;
         const left = open ? c - lh.h : (lh.h < o ? o - lh.h : 24 - lh.h + o), hm = `${Math.floor(left)}:${String(Math.round((left % 1) * 60)).padStart(2, '0')}`;
@@ -62,7 +62,7 @@
 
 {#snippet newsBody()}{#if !vm.list.length}<p class="wd-empty">ยังไม่มีข่าว (กำลังโหลด)</p>{:else}<ul class="wd-news">{#each vm.list as n}<li><a href={n.link} target="_blank" rel="noopener">{n.title}</a><small>{n.source} · {n.ago}</small></li>{/each}</ul>{/if}{/snippet}
 
-{#snippet calendarBody()}{#if !vm.ev.length}<p class="wd-empty">ไม่มีข่าวสำคัญที่กำลังจะมา</p>{:else}<ul class="wd-cal">{#each vm.ev as e}<li><span class="imp {String(e.impact || '').toLowerCase()}"></span><b>{e.when || ''}</b><span class="ccy">{e.ccy || ''}</span><span class="t">{e.title}</span></li>{/each}</ul>{/if}{/snippet}
+{#snippet calendarBody()}<div class="wd-empty wd-ffcal"><button data-cal="open" onclick={() => openCalendarSite()}>เปิดปฏิทิน Forex Factory</button><br><small>เปิดหน้าเว็บของ Forex Factory เอง — แอปไม่ดึงข้อมูลปฏิทินมาแสดง</small></div>{/snippet}
 
 {#snippet sessionsBody()}<div class="wd-clock">{vm.clock}<small>เวลาเครื่อง</small></div><ul class="wd-sess">{#each vm.sess as x}<li class={x.open ? 'open' : ''}><b>{x.n}</b><span class="bar"><i style="width:{x.pct.toFixed(0)}%"></i></span><small>{x.txt}</small></li>{/each}</ul>{/snippet}
 

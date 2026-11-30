@@ -58,7 +58,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('mt5-accounts', () => ({ list: [], positions: {} })); ipcMain.handle('mt5-accounts-set', () => []); ipcMain.handle('mt5-account-add', () => ({ ok: false, steps: [] })); ipcMain.handle('notice-ack', () => true);
   ipcMain.handle('set-settings', (_e, v) => { globalThis.__savedSettings = v; return true; });
   ipcMain.handle('mt5-update-ea', () => { globalThis.__eaCalls = (globalThis.__eaCalls || []).concat('update'); return { ok: true, steps: [] }; }); ipcMain.handle('mt5-open-editor', () => { globalThis.__eaCalls = (globalThis.__eaCalls || []).concat('editor'); return true; }); ipcMain.handle('notify', () => 0); ipcMain.handle('sign-out', () => true);
-  ipcMain.handle('fetch-json', (_e, url) => { if (/faireconomy/.test(url || '') && globalThis.__cal) return globalThis.__cal; throw new Error('offline (test)'); });   // __cal: economic-calendar fixture (smart alerts)
+  ipcMain.handle('fetch-json', (_e, url) => { if (/faireconomy/.test(url || '')) globalThis.__calFetches = (globalThis.__calFetches || 0) + 1; if (/faireconomy/.test(url || '') && globalThis.__cal) return globalThis.__cal; throw new Error('offline (test)'); });   // __cal: economic-calendar fixture (smart alerts, opt-in only)
   const iso = (m) => new Date(Date.now() - m * 60000);
   const RSS = {
     'www.fxstreet.com': `<?xml version="1.0"?><rss version="2.0"><channel><title>FXStreet</title>
@@ -382,8 +382,12 @@ app.whenReady().then(async () => {
     // news tab: RSS from several publishers, Investing.com date format, relevance to XAUUSD, links open outside
     {
       await js(`PT.NEWSPAGE.open(); PT.HEADLINES.refresh(true); 1`); await sleep(1200);
-      const np = JSON.parse(await js(`JSON.stringify({ page: PT.PAGES.active() === 'news' && !!document.getElementById('news-page').offsetParent, noTab: !document.querySelector('#tabs [data-tab="news"]'), cal: !!document.querySelector('#news-page .np-cal .np-cal-h'), btn: !!document.getElementById('news-btn') })`));
-      check('news: its own page (headlines + calendar), titlebar button, no side tab', np.page && np.noTab && np.cal && np.btn, np);
+      const np = JSON.parse(await js(`JSON.stringify({ page: PT.PAGES.active() === 'news' && !!document.getElementById('news-page').offsetParent, noTab: !document.querySelector('#tabs [data-tab="news"]'), cal: !!document.querySelector('#news-page .np-cal [data-cal=open]'), rows: document.querySelectorAll('#news-page .np-ev, #newsfeed .nw-cal').length, anNews: !!document.getElementById('an-news'), btn: !!document.getElementById('news-btn') })`));
+      check('news: its own page (headlines + Forex Factory calendar button), titlebar button, no side tab', np.page && np.noTab && np.cal && np.btn, np);
+      // Forex Factory's terms forbid redistributing its feed: the tab, the analysis panel and the old toast don't fetch it
+      check('news: no Forex Factory feed in the app while the opt-in is off (no calendar rows, no analysis panel, no fetch)', np.rows === 0 && !np.anNews && !globalThis.__calFetches, { ...np, fetches: globalThis.__calFetches });
+      globalThis.__siteOpened = null; await js(`document.querySelector('#news-page [data-cal=open]').click(); 1`); await sleep(150);
+      check('news: the calendar button opens forexfactory.com/calendar in its own window (open-site)', globalThis.__siteOpened === 'https://www.forexfactory.com/calendar', globalThis.__siteOpened);
       const nw = JSON.parse(await js(`(() => { const items = [...document.querySelectorAll('#newsfeed .nw-item')];
         const rel = items.map((a) => a.querySelector('.nw-t').textContent);
         document.querySelector('[data-nf=all]').click(); const all = document.querySelectorAll('#newsfeed .nw-item').length;
@@ -421,6 +425,8 @@ app.whenReady().then(async () => {
       await js(`PT.SMART_ALERTS.open(); 1`); await sleep(250);
       const optin = JSON.parse(await js(`(() => { const c = document.getElementById('sa-news-on'); const lbl = c ? c.closest('label').textContent : ''; c && c.click(); return JSON.stringify({ has: !!c, lbl, on: !!PT.S.chartCfg.news }); })()`));
       check('news calendar: opt-in switch names the provider and turns the features on', optin.has && /Forex Factory/.test(optin.lbl) && /แหล่งภายนอก/.test(optin.lbl) && optin.on, optin);
+      for (let i = 0; i < 20 && !(await js(`PT.NEWS.events().length`)); i++) await sleep(100);
+      check('news calendar: the feed is fetched only after the opt-in (calendar-source.ts)', globalThis.__calFetches >= 1, globalThis.__calFetches);
       await js(`PT.SMART_ALERTS.close(); 1`); await sleep(150);
       // preset from the ราคา tab, then a candle that pokes into the nearest bounce zone and closes (= a new bar opens).
       // Demand when the fixture has a Buy zone, otherwise Supply; wait for the bounce finder first.

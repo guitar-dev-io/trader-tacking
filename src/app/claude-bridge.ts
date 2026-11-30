@@ -12,7 +12,7 @@ import { renderTfs } from './app';
 import { redraw, uid } from '../chart/draw';
 import { setDrawings } from '../chart/drawings';
 import { computePlan, isCentAcct, renderPlanner, savePlan } from './planner';
-import { CACHE, NEWS } from './extras';
+import { CACHE } from './extras';
 import { HEADLINES } from './news';
 import type { PatternKey, Pivot, Signal } from '../core/analysis';
 import type { Dir } from '../core/types';
@@ -155,7 +155,7 @@ import type { Drawing } from '../chart/types';
   }
   const CMDS: Record<string, any> = {
     perf,
-    news: (a: any) => (typeof HEADLINES !== 'undefined' ? { symbol: S.symbol, headlines: HEADLINES.list(a || {}), calendar: typeof NEWS !== 'undefined' && NEWS.upcoming ? NEWS.upcoming(10) : [] } : { headlines: [] }),
+    news: (a: any) => (typeof HEADLINES !== 'undefined' ? { symbol: S.symbol, headlines: HEADLINES.list(a || {}) } : { headlines: [] }),
     // read-only: the user's smart-alert rules and the recently fired alerts (smart-alerts.ts)
     alerts: (a: any) => {
       if (!ui.alerts) return { rules: [], history: [] };

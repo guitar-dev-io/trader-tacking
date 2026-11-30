@@ -5,16 +5,16 @@ import { toast } from '../ui/toast';
 import { ICON } from './icons';
 import { $, S, TC, TZ, esc, store, tf, mk } from './app-core';
 import { chart } from '../chart/chart';
-import { beep, desktopNotify, loadChart, onChartMsg, onQuotesMsg, renderConnect, renderWatchlist, setAllData } from './app-data';
+import { loadChart, onChartMsg, onQuotesMsg, renderConnect, renderWatchlist, setAllData } from './app-data';
 import { el, lToX, timeToLogical, txt } from '../ui/overlay';
 import { pages } from '../pages/registry';
-import { calendarFeatures, calendarSource } from './calendar-source';
+import { calendarEvents, calendarFeatures } from './calendar-source';
 import type { CalEvent } from './calendar-source';
 import type { ChartMsg } from '../main/types';
 import { HAS_VCG } from '../platform/flags';
 
 def({ UPDATE: [() => UPDATE], NEWS: [() => NEWS] });   // tests/devtools
-// Extras: Demo data source (Binance public market data), local candle cache, economic calendar, update checker.
+// Extras: Demo data source (Binance public market data), local candle cache, news markers (opt-in), update checker.
 
 // ---------------------------------------------------------------- helpers
 const fetchJSON = (url: string): Promise<any> => (vcg.fetchJSON ? vcg.fetchJSON(url) : fetch(url).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }));
@@ -143,45 +143,19 @@ const CACHE = (() => {
   };
 })();
 
-// ---------------------------------------------------------------- economic calendar
-// events come from the provider in calendar-source.ts (the only place that knows the feed URL); cached in news.cache
+// ---------------------------------------------------------------- economic calendar: chart markers (opt-in)
+// The events come from calendar-source.ts (the only place that knows the feed) and only while the user opted in to
+// the calendar features (chart markers + pre-news smart alerts). Nothing else in the app reads the feed: the news
+// tab opens Forex Factory's own calendar website, and the analysis-tab news panel and the old 15-minute "high-impact
+// news" toast are gone (smart-alerts.ts delivers the opt-in pre-news warnings).
 export type { CalEvent };
 const NEWS = (() => {
-  let events: { at: number; list: CalEvent[] } = store.get('news.cache', { at: 0, list: [] });
-  const warned = new Set<string>(store.get('news.warned', []));
   const ccyOf = (sym: string) => (/^XAU|^XAG/.test(sym) ? ['USD'] : /^[A-Z]{6}$/.test(sym) ? [sym.slice(0, 3), sym.slice(3)] : ['USD']);
-  async function refresh(force?: boolean) {
-    if (!force && Date.now() - events.at < 3600e3 && events.list.length) return render();
-    try {
-      events = { at: Date.now(), list: await calendarSource().fetch(fetchJSON) };
-      store.set('news.cache', events); vcg.log('info', `โหลดปฏิทินข่าว ${events.list.length} รายการ`, null, 'news');
-    } catch (e: any) { vcg.log('warn', 'โหลดปฏิทินข่าวไม่สำเร็จ: ' + e.message, null, 'news'); }
-    render();
-  }
-  const relevant = () => events.list.filter((e) => ccyOf(S.symbol).includes(e.ccy) && (e.impact === 'High' || e.impact === 'Medium'));
+  const refresh = (force?: boolean) => calendarEvents.refresh(force);
+  const relevant = () => calendarEvents.list().filter((e) => ccyOf(S.symbol).includes(e.ccy) && (e.impact === 'High' || e.impact === 'Medium'));
   const hhmm = (t: number) => { const d = new Date((t + TZ) * 1000); return `${['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'][d.getUTCDay()]} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
-  function render() {
-    let box = $('an-news');
-    if (!box) { $('an-trend').insertAdjacentHTML('beforebegin', '<div class="panel" id="an-news"></div>'); box = $('an-news'); }
-    const now = Date.now() / 1000;
-    const list = relevant().filter((e) => e.t > now - 3 * 3600).slice(0, 12);
-    box.innerHTML = `<div class="panel-h">ข่าวสำคัญสัปดาห์นี้ (${ccyOf(S.symbol).join('/')})</div>` + (list.length ? `<table class="stat"><tbody>${list.map((e) => {
-      const soon = e.t - now < 1800 && e.t > now, past = e.t < now;
-      return `<tr style="${past ? 'opacity:.45' : soon ? 'background:#5c4a1233' : ''}"><td><i class="imp ${e.impact === 'High' ? 'hi' : 'md'}"></i>${hhmm(e.t)}</td><td style="text-align:left">${esc(e.ccy)} ${esc(e.title)}</td><td class="muted">${esc(e.forecast || '')}</td></tr>`;
-    }).join('')}</tbody></table>` : '<p class="muted">ไม่มีข่าวแรงที่เกี่ยวข้อง หรือยังโหลดไม่ได้</p>') + `<p class="muted">ข้อมูลจาก ${esc(calendarSource().name)} · <i class="imp hi"></i>= ผลกระทบสูง · เวลาตาม timezone กราฟ</p>`;
-    view.dirty = true;
-  }
-  function check() {
-    if (ui.alerts?.ownsNews?.()) return; // smart alerts (smart-alerts.ts) deliver the pre-news warnings at 15/5 min
-    const now = Date.now() / 1000;
-    for (const e of relevant()) {
-      if (e.impact !== 'High' || e.t - now > 900 || e.t < now) continue;
-      const k = e.t + e.title; if (warned.has(k)) continue;
-      warned.add(k); store.set('news.warned', [...warned].slice(-100));
-      const msg = `ข่าวแรงใน ${Math.round((e.t - now) / 60)} นาที: ${e.ccy} ${e.title}`;
-      toast(msg, 'warn', 15000); desktopNotify('📰 ข่าวเศรษฐกิจ', msg); beep();
-    }
-  }
+  /** symbol switch (app-data.ts): the markers follow the open symbol's currencies */
+  function render() { view.dirty = true; }
   // vertical markers on the chart (toggle in chart settings)
   let marks: { x: number; e: CalEvent }[] = [];
   function draw(W: number, H: any) {
@@ -211,15 +185,7 @@ const NEWS = (() => {
       `<div class="muted">คาดการณ์ ${esc(e.forecast || '—')} · ครั้งก่อน ${esc(e.previous || '—')}</div>`;
     tip.style.left = `${Math.min(hit.x + 8, ($('chart').clientWidth || 400) - 220)}px`; tip.style.top = `${(p.point.y || 0) + 12}px`; tip.hidden = false;
   });
-  refresh(); setInterval(() => refresh(), 3600e3); setInterval(check, 30000);
-  // next relevant events for the news tab
-  function upcoming(n = 4) {
-    const now = Date.now() / 1000;
-    return relevant().filter((e) => e.t > now - 600).slice(0, n).map((e) => ({ ...e, when: hhmm(e.t) }));
-  }
-  // whole week for the news page: all events, or only those for the open symbol's currencies
-  const week = (onlyRelevant?: boolean) => (onlyRelevant ? relevant() : events.list).map((e) => ({ ...e, when: hhmm(e.t) }));
-  return { refresh, render, draw, upcoming, week, ccys: () => ccyOf(S.symbol), loadedAt: () => events.at, events: relevant, marks: () => marks.map((m) => ({ x: m.x, t: m.e.t, title: m.e.title })) };
+  return { refresh, render, draw, ccys: () => ccyOf(S.symbol), loadedAt: calendarEvents.loadedAt, events: relevant, marks: () => marks.map((m) => ({ x: m.x, t: m.e.t, title: m.e.title })) };
 })();
 
 // ---------------------------------------------------------------- update checker (GitHub Releases)

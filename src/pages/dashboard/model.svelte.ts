@@ -25,7 +25,7 @@ export const TYPES: Record<string, { name: string; icon: string; desc: string; w
   quotes: { name: 'ราคา (Watchlist)', icon: IC.quotes, desc: 'Bid / Ask / % เปลี่ยนแปลง พร้อมเส้นราคาย่อ', w: 4, h: 2, opts: () => ({ symbols: '' }) },
   positions: { name: 'ออเดอร์ของฉัน (MT5)', icon: IC.wallet, desc: 'Balance / Equity และโพซิชันที่เปิดอยู่ — อ่านอย่างเดียว', w: 4, h: 2, opts: () => ({}) },
   news: { name: 'ข่าวตลาด', icon: IC.news, desc: 'หัวข้อข่าวล่าสุดจาก FXStreet, Investing, Fed, ECB', w: 4, h: 2, opts: () => ({ relevant: false }) },
-  calendar: { name: 'ปฏิทินเศรษฐกิจ', icon: IC.cal, desc: 'ข่าวสำคัญที่กำลังจะมา (High impact)', w: 4, h: 1, opts: () => ({}) },
+  calendar: { name: 'ปฏิทินเศรษฐกิจ', icon: IC.cal, desc: 'ปุ่มเปิดปฏิทินเศรษฐกิจบนเว็บ Forex Factory', w: 4, h: 1, opts: () => ({}) },
   sessions: { name: 'ช่วงตลาด (Session)', icon: IC.clock, desc: 'Sydney / Tokyo / London / New York เปิด–ปิด และเวลาที่เหลือ', w: 4, h: 1, opts: () => ({}) },
   bounce: { name: 'จุดเด้ง', icon: IC.target, desc: 'โซนซื้อ/ขายเด่นของ symbol ที่เลือก (Order block, FVG, S/R)', w: 4, h: 2, opts: () => ({ symbol: S.symbol, tf: 3 }) },
   alerts: { name: 'แจ้งเตือนราคา', icon: IC.bell, desc: 'การแจ้งเตือนราคาทั้งหมดทุก symbol', w: 4, h: 1, opts: () => ({}) },
