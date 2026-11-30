@@ -382,6 +382,58 @@ test('candlestick patterns + TD Sequential reuse the analysis detectors', () => 
   assert.equal(I.compute('tdseq', b).markers.length, t9);
 });
 
+// ---- extended candlestick patterns ('candles2'): marker-only detector, separate from the analysis one
+const FAMILY_KEYS = ['harami', 'haramicross', 'piercing', 'darkcloud', 'soldiers', 'crows', 'inside3', 'outside3', 'marubozu', 'spinning', 'dragonfly', 'gravestone', 'longleg', 'hanging', 'invhammer', 'tweezer', 'mdstar', 'edstar', 'baby'];
+const mir = (bs) => bs.map(([o, h, l, c]) => [200 - o, 200 - l, 200 - h, 200 - c]);
+const dnPrefix = Array.from({ length: 20 }, (_, k) => { const c = 101 + (19 - k); return [c + 1, c + 1.5, c - 0.5, c]; });   // 20 falling bars, range 2, body 1, last close 101
+const mk = (rows) => rows.map(([o, h, l, c], i) => ({ time: 1.7e9 + i * 3600, open: o, high: h, low: l, close: c }));
+const only = (keys) => Object.fromEntries(FAMILY_KEYS.map((k) => [k, keys.includes(k)]));
+const C2 = (rows, keys) => I.compute('candles2', mk(rows), only(keys)).markers;
+// name = marker title expected on the last bar for the pattern as written, mname for its mirror image (prices flipped around 200, falling prefix becomes rising)
+const P2 = [
+  { keys: ['harami'], name: 'Bullish Harami', mname: 'Bearish Harami', up: false, bars: [[101, 101.5, 94.5, 95], [97, 99.5, 96.5, 99]], neg: { bars: [[101, 101.5, 94.5, 95], [97, 102.5, 96.5, 102]] } },
+  { keys: ['haramicross'], name: 'Bullish Harami Cross', mname: 'Bearish Harami Cross', up: false, bars: [[101, 101.5, 94.5, 95], [97, 99, 95.5, 97.05]], neg: { bars: [[101, 101.5, 94.5, 95], [97, 99.5, 96.5, 99]] } },
+  { keys: ['piercing', 'darkcloud'], name: 'Piercing Line', mname: 'Dark Cloud Cover', up: false, bars: [[101, 101.5, 94.5, 95], [94.5, 99.5, 94, 99]], neg: { bars: [[101, 101.5, 94.5, 95], [94.5, 97.5, 94, 97]] } },
+  { keys: ['soldiers', 'crows'], name: 'Three White Soldiers', mname: 'Three Black Crows', up: false, bars: [[100, 106.2, 99.8, 106], [103, 109.2, 102.8, 109], [106, 112.2, 105.8, 112]], neg: { bars: [[100, 106.2, 99.8, 106], [103, 109.2, 102.8, 109], [106, 108.7, 105.8, 108.5]] } },
+  { keys: ['inside3'], name: 'Three Inside Up', mname: 'Three Inside Down', up: false, bars: [[101, 101.5, 94.5, 95], [96, 99.5, 95.5, 99], [99, 103.5, 98.5, 103]], neg: { bars: [[101, 101.5, 94.5, 95], [96, 99.5, 95.5, 99], [99, 100.5, 98.5, 100]] } },
+  { keys: ['outside3'], name: 'Three Outside Up', mname: 'Three Outside Down', up: false, bars: [[101, 101.2, 96.8, 97], [96, 103.3, 95.8, 103], [103, 106.2, 102.8, 106]], neg: { bars: [[101, 101.2, 96.8, 97], [96, 103.3, 95.8, 103], [103, 103.5, 101.8, 102]] } },
+  { keys: ['marubozu'], name: 'Bullish Marubozu', mname: 'Bearish Marubozu', up: false, bars: [[100, 106, 100, 106]], neg: { bars: [[100, 106, 98, 106]] } },
+  { keys: ['spinning'], name: 'Spinning Top', mname: 'Spinning Top', up: false, bars: [[100, 104, 96, 101]], neg: { bars: [[100, 101.2, 96, 101]] } },
+  { keys: ['dragonfly', 'gravestone'], name: 'Dragonfly Doji', mname: 'Gravestone Doji', up: false, bars: [[100, 100.1, 94, 100.05]], neg: { bars: [[100, 103, 94, 100.05]] } },
+  { keys: ['longleg'], name: 'Long-legged Doji', mname: 'Long-legged Doji', up: false, bars: [[100, 104, 96, 100.1]], neg: { bars: [[100, 101, 96, 100.1]] } },
+  { keys: ['hanging', 'invhammer'], name: 'Inverted Hammer', mname: 'Hanging Man', up: false, bars: [[95, 101, 94.7, 96]], neg: { up: true } },
+  { keys: ['tweezer'], name: 'Tweezer Bottom', mname: 'Tweezer Top', up: false, bars: mir([[99, 104.5, 98.8, 104], [104, 104.5, 99.8, 100]]), neg: { bars: mir([[99, 104.5, 98.8, 104], [104, 106, 99.8, 100]]) } },
+  { keys: ['mdstar', 'edstar'], name: 'Morning Doji Star', mname: 'Evening Doji Star', up: false, bars: [[101, 101.2, 94.8, 95], [94, 94.8, 93.2, 94.05], [95, 100.3, 94.8, 100]], neg: { bars: [[101, 101.2, 94.8, 95], [94, 94.8, 93.2, 94.05], [95, 97.3, 94.8, 97]] } },
+  { keys: ['baby'], name: 'Bullish Abandoned Baby', mname: 'Bearish Abandoned Baby', up: false, bars: [[101, 101.2, 94.8, 95], [92, 92.5, 91.5, 92.05], [94, 100.3, 93.5, 100]], neg: { bars: [[101, 101.2, 94.8, 95], [94, 94.9, 93.2, 94.05], [94, 100.3, 93.5, 100]] } },
+];
+for (const c of P2) for (const mirror of [false, true]) {
+  const nm = mirror ? c.mname : c.name, tag = c.keys.join('+') + (mirror ? ' (mirrored)' : '');
+  test('candles2 ' + tag + ': positive, negative, no look-ahead', () => {
+    // positive: the wanted pattern is marked on its last bar (falling prefix; the mirrored case uses a rising one)
+    const pos = mirror ? mir([...dnPrefix, ...c.bars]) : [...dnPrefix, ...c.bars];
+    const last = pos.length - 1, m = C2(pos, c.keys);
+    assert.ok(m.some((x) => x.index === last && x.title === nm), tag + ' expected ' + nm + ' got ' + JSON.stringify(m.filter((x) => x.index >= last - 2)));
+    assert.equal(m.filter((x) => x.index < dnPrefix.length).length, 0, 'nothing on the prefix');
+    // negative: one condition broken (or the wrong trend) -> no marker of these families
+    const nb = c.neg.bars || c.bars, nup = c.neg.up !== undefined ? c.neg.up : c.up;
+    let negRows = [...dnPrefix, ...nb]; if (nup) negRows = [...mir(dnPrefix), ...nb]; if (mirror) negRows = mir(negRows);
+    assert.deepEqual(C2(negRows, c.keys).filter((x) => x.index >= dnPrefix.length), [], tag + ' negative');
+    // no look-ahead: the marker exists when the data stops at the pattern, and extra later bars change nothing before them
+    const cut = C2(pos, c.keys), ext = C2([...pos, ...(mirror ? mir : (x) => x)([[100, 103, 99, 102], [102, 104, 101, 101], [101, 102, 97, 98]])], c.keys);
+    assert.deepEqual(ext.filter((x) => x.index <= last), cut, tag + ' look-ahead');
+  });
+}
+test('candles2: registry entry, toggles, analysis detector untouched', () => {
+  const d = I.get('candles2'); assert.ok(d && d.category === 'patterns' && d.placement === 'overlay' && !d.repaints);
+  assert.ok(I.count() >= 100 && I.count() === I.ALL.length);
+  assert.deepEqual(FAMILY_KEYS.filter((k) => !d.inputs.some((x) => x.key === k)), [], 'one toggle per family');
+  const b = series(600, { seed: 8 }), all = I.compute('candles2', b).markers;
+  assert.ok(all.length > 20, 'finds patterns on random data: ' + all.length);
+  assert.equal(I.compute('candles2', b, { bull: false, bear: false, neutral: false }).markers.length, 0);
+  assert.ok(I.compute('candles2', b, only([])).markers.length === 0);
+  // the old analysis-backed indicator is unchanged by the new one
+  const AN = require('../../gen/analysis.js'); assert.equal(I.compute('candles', b, { neutral: true }).markers.length, AN._patterns(b, I.U.atr(b, 14)).reduce((s, l) => s + l.length, 0));
+});
 test('speed: 20k bars — all 100+ indicators in ~2 s, a typical set of 10 well under 100 ms', () => {
   const b = withVol(series(20000, { seed: 4 })), ctx = { tfSec: 3600, secondary: b };
   for (const d of I.ALL) I.compute(d, b.slice(0, 500), {}, ctx);   // warm up the JIT
