@@ -15,7 +15,7 @@
   const v = $derived($posView);
   const C = $derived((v.m && v.m.cur) || (v.data && v.data.acct && v.data.acct.currency) || 'USD');
   const money = (x: number | null | undefined, sign = true) => fmtMoney(x, C, { sign });
-  const eq = (x: number | null | undefined) => usdEquivalent(x, C);
+  const eq = (x: number | null | undefined, sign = true) => usdEquivalent(x, C, { sign });
   const row = (t: number) => (v.m ? v.m.rows.find((r: any) => r.ticket === t) : null);
   /** badge for a position/order that crosses one of the user's own risk rules (title = the rule messages) */
   const RK_TXT: Record<string, string> = { violation: 'เกินกฎ', warning: 'ใกล้กฎ' };
@@ -56,10 +56,10 @@
 {:else}
   {@const t = v.m && v.m.t}
   {@const fl = t ? t.floating : (a.equity || 0) - (a.balance || 0)}
-  <div class="pos-acct"><span>Balance<b>{money(a.balance, false)}</b>{#if eq(a.balance)}<small>{eq(a.balance)}</small>{/if}</span><span>Equity<b>{money(a.equity, false)}</b>{#if eq(a.equity)}<small>{eq(a.equity)}</small>{/if}</span><span title={FL_TIP}>ลอยตัว<b class={cls(fl)}>{money(fl)}</b>{#if eq(fl)}<small>{eq(fl)}</small>{/if}</span><small class="pos-cur">{C}{a.leverage ? ' · 1:' + a.leverage : ''}</small></div>
+  <div class="pos-acct"><span>Balance<b>{money(a.balance, false)}</b>{#if eq(a.balance, false)}<small>{eq(a.balance, false)}</small>{/if}</span><span>Equity<b>{money(a.equity, false)}</b>{#if eq(a.equity, false)}<small>{eq(a.equity, false)}</small>{/if}</span><span title={FL_TIP}>ลอยตัว<b class={cls(fl)}>{money(fl)}</b>{#if eq(fl)}<small>{eq(fl)}</small>{/if}</span><small class="pos-cur">{C}{a.leverage ? ' · 1:' + a.leverage : ''}</small></div>
   {#if t}<div class="pos-risk">
     <span class="pos-margin" title="Margin ที่ใช้อยู่ · Margin level = Equity ÷ Margin">Margin<b>{money(t.margin, false)}</b><small>{t.marginLevel != null ? 'level ' + t.marginLevel.toFixed(0) + '%' : 'ไม่มีไม้เปิด'}</small></span>
-    <span class="pos-free" title="Free margin = Equity − Margin">Free margin<b>{money(t.free, false)}</b>{#if eq(t.free)}<small>{eq(t.free)}</small>{/if}</span>
+    <span class="pos-free" title="Free margin = Equity − Margin">Free margin<b>{money(t.free, false)}</b>{#if eq(t.free, false)}<small>{eq(t.free, false)}</small>{/if}</span>
     <span class="pos-today" title="กำไร/ขาดทุนที่ปิดแล้ววันนี้ (รวมค่าคอม + swap ไม่รวมฝาก/ถอน)">ปิดแล้ววันนี้<b class={cls(v.m.todayRealized)}>{v.m.todayRealized != null ? money(v.m.todayRealized) : '—'}</b><small>{v.m.today != null ? 'รวมลอยตัว ' + money(v.m.today) : 'กำลังอ่านประวัติ…'}</small></span>
     {#if v.data.positions.length}<span class="pos-sl" title="ถ้าทุกไม้โดน SL พร้อมกัน (เฉพาะไม้ที่ตั้ง SL)">ถ้าโดน SL ทั้งหมด<b class={cls(t.risk)}>{money(t.risk)}</b><small>{t.riskPct != null ? fmtPct(t.riskPct) + ' ของ Balance' : ''}{t.noSL ? ` · ${t.noSL} ไม้ไม่มี SL` : ''}</small></span>
     <span title="ถ้าทุกไม้ถึง TP (เฉพาะไม้ที่ตั้ง TP)">ถ้าถึง TP ทั้งหมด<b class={cls(t.reward)}>{money(t.reward)}</b><small>{t.noTP ? `${t.noTP} ไม้ไม่มี TP` : ''}</small></span>{/if}

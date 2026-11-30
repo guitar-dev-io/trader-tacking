@@ -34,9 +34,9 @@ module.exports = async function accountsScenario({ ROOT, A, ipcMain, check, slee
   e2.write(JSON.stringify({ t: 'pos', acct: { currency: 'USC', balance: 100000, equity: 95000, margin: 500, free: 94500 }, positions: [P(21, 'XAUUSDc', -5000), P(22, 'XAUUSDc', 0)], orders: [] }) + '\n');
   await sleep(300);
   const v = view();
+  await js(`PT.S.source = 'mt5'; true`);   // before the status push: the chips' visibility is derived from it when conn changes (an earlier check leaves 'vcg')
   send('status', { connected: true, loggedIn: true, stage: 'connected', symbols: ['XAUUSD'], traySymbol: 'XAUUSD', source: 'mt5', mt5: v.list[0], accounts: v.list });
   send('positions', pos.a1);
-  await js(`PT.S.source = 'mt5'; true`);
   await sleep(1300);
 
   // status bar: one chip per account with its state
@@ -47,9 +47,9 @@ module.exports = async function accountsScenario({ ROOT, A, ipcMain, check, slee
   // positions: per account + all accounts
   const pv = JSON.parse(await js(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)), sel = document.querySelector('#positions-panel [data-o=acc]'); if (!sel) return JSON.stringify({ sel: false });
     const r = { sel: true, opts: sel.options.length };
-    sel.value = 'a2'; sel.dispatchEvent(new Event('change')); await w(1200);
+    sel.value = 'a2'; sel.dispatchEvent(new Event('change', { bubbles: true })); await w(1200);
     r.a2rows = document.querySelectorAll('#positions-panel tr[data-ticket]').length; r.a2usc = /USC/.test(document.getElementById('positions-panel').textContent);
-    const s2 = document.querySelector('#positions-panel [data-o=acc]'); s2.value = 'all'; s2.dispatchEvent(new Event('change')); await w(1200);
+    const s2 = document.querySelector('#positions-panel [data-o=acc]'); s2.value = 'all'; s2.dispatchEvent(new Event('change', { bubbles: true })); await w(1200);
     const all = document.querySelector('#positions-panel [data-view=all]');
     r.all = !!all; r.accRows = all ? all.querySelectorAll('tr[data-acc]').length : 0;
     r.tot = all ? [...all.querySelectorAll('.pos-tot [data-cur]')].map((d) => d.dataset.cur + ' ' + d.textContent.replace(/\\s+/g, ' ')) : [];
@@ -57,7 +57,7 @@ module.exports = async function accountsScenario({ ROOT, A, ipcMain, check, slee
   check('accounts: positions per account (cent account in USC)', pv.sel && pv.opts === 4 && pv.a2rows === 2 && pv.a2usc, pv);
   check('accounts: "all accounts" totals — USC converted to USD (1000 + 100000 USC = $2,000.00)', pv.all && pv.accRows >= 4 && pv.tot.length === 1 && /^USD .*Balance \$2,000\.00 .*Equity \$2,000\.00/.test(pv.tot[0]) && /USC 1 บัญชี/.test(pv.tot[0]), pv);
   await shot('accounts-positions-all');
-  await js(`(() => { const s = document.querySelector('#positions-panel [data-o=acc]'); s.value = ''; s.dispatchEvent(new Event('change')); return 1; })()`);
+  await js(`(() => { const s = document.querySelector('#positions-panel [data-o=acc]'); s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
 
   // the main chart reads account a2 → its chart request carries the account
   const n0 = reqs.length;
@@ -78,7 +78,7 @@ module.exports = async function accountsScenario({ ROOT, A, ipcMain, check, slee
   // settings: accounts section lists both
   const st = JSON.parse(await js(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)); PT.openSettings('accounts'); await w(400);
     const rows = document.querySelectorAll('#st-accounts tr[data-acc]').length, add = !!document.getElementById('st-acc-add');
-    const port = document.querySelector('#st-accounts tr[data-acc=a2] .acc-port input'); port.value = '7799'; port.dispatchEvent(new Event('change')); await w(150);
+    const port = document.querySelector('#st-accounts tr[data-acc=a2] .acc-port input'); port.value = '7799'; port.dispatchEvent(new Event('change', { bubbles: true })); await w(150);
     document.getElementById('modal-settings').classList.add('hidden'); return JSON.stringify({ rows, add }); })()`));
   check('accounts: settings list both accounts, port change goes to the main process', st.rows === 2 && st.add && ops.some((o) => o.op === 'update' && o.id === 'a2' && o.patch.port === 7799), { st, ops });
 
@@ -99,8 +99,8 @@ module.exports = async function accountsScenario({ ROOT, A, ipcMain, check, slee
     const sel = document.querySelector('.jr-acc'); if (!sel) { PT.PAGES.close('journal'); return JSON.stringify({ sel: false }); }
     const rows = () => document.querySelectorAll('#jr-trades tbody tr').length;
     const r = { sel: true, opts: sel.options.length, all: rows() };
-    sel.value = 'a2'; sel.dispatchEvent(new Event('change')); await w(300); r.a2 = rows(); r.usc = /USC/.test(document.getElementById('jr-trades').textContent);
-    const s2 = document.querySelector('.jr-acc'); s2.value = ''; s2.dispatchEvent(new Event('change')); await w(200); PT.PAGES.close('journal'); return JSON.stringify(r); })()`));
+    sel.value = 'a2'; sel.dispatchEvent(new Event('change', { bubbles: true })); await w(300); r.a2 = rows(); r.usc = /USC/.test(document.getElementById('jr-trades').textContent);
+    const s2 = document.querySelector('.jr-acc'); s2.value = ''; s2.dispatchEvent(new Event('change', { bubbles: true })); await w(200); PT.PAGES.close('journal'); return JSON.stringify(r); })()`));
   check('accounts: journal account filter (all / each)', jr.sel && jr.opts === 3 && jr.all === 2 && jr.a2 === 1 && jr.usc, jr);
   ipcMain.removeHandler('journal-get'); ipcMain.handle('journal-get', () => ({ account: null, deals: [], snapshots: [], status: { state: 'ready' } }));
 
