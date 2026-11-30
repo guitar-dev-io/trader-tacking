@@ -16,7 +16,7 @@
     <p class="muted">แอปนี้ใช้ฟรี ถ้ามีประโยชน์ช่วยสนับสนุนค่ากาแฟ ค่าเซิร์ฟเวอร์ และเวลาพัฒนาต่อได้ที่นี่</p>
     {#if links.some((l) => l.example)}<p class="ad-ex">ตัวอย่างหน้าตา — ยังไม่ใช่ช่องทางจริง</p>{/if}
     {#if links.length}
-      <div class="ad-links">{#each links as l (l.label)}<a class="ad-btn" class:ex={l.example} href={l.url && !l.example ? l.url : undefined} target={l.url && !l.example ? '_blank' : undefined} rel={l.url && !l.example ? 'noopener' : undefined} aria-disabled={l.url && !l.example ? undefined : 'true'}>{#if l.qr}<img src={l.qr} alt="">{/if}<span><b>{l.label}</b><small>{l.sub || ''}</small></span></a>{/each}</div>
+      <div class="ad-links">{#each links as l (l.label)}<a class="ad-btn" class:ex={l.example} href={l.url && !l.example ? l.url : undefined} target={l.url && !l.example ? '_blank' : undefined} rel={l.url && !l.example ? 'noopener' : undefined} aria-disabled={l.url && !l.example ? undefined : 'true'}>{#if l.qr}<img src={l.qr} alt="PromptPay QR สำหรับสนับสนุนผู้พัฒนา">{/if}<span><b>{l.label}</b><small>{l.sub || ''}</small></span></a>{/each}</div>
     {:else}<p class="muted ad-soon">ช่องทางสนับสนุนจะเปิดเร็ว ๆ นี้</p>{/if}
     <p class="muted">อีกวิธีที่ช่วยได้มาก: บอกต่อเพื่อนเทรดเดอร์ หรือแจ้งปัญหา/ไอเดียให้ผู้พัฒนา</p>
     <a class="ad-link" href="{SUPPORT.repo}/issues" target="_blank" rel="noopener">{@html svg(I.bug)}แจ้งปัญหา / เสนอไอเดีย</a>
