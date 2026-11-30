@@ -136,3 +136,7 @@ body.mobile #pnl-pill { font-size: 11px; padding: 1px 8px; }
 #toasts .toast { max-width: min(360px, 100%); overflow-wrap: anywhere; }
 body.hide-side #toasts { right: 70px; max-width: calc(100vw - 140px); }
 body.mobile #toasts, body.m2 #toasts { max-width: none; } body.mobile #toasts .toast, body.m2 #toasts .toast { max-width: none; }
+/* risk banner: sit left of the side panel so it never covers the panel header */
+#risk-banner { right: calc(var(--side-w, 330px) + 10px); max-width: min(460px, calc(100vw - var(--side-w, 330px) - 30px)); }
+body.hide-side #risk-banner { right: 70px; max-width: min(460px, calc(100vw - 90px)); }
+body.mobile #risk-banner, body.m2 #risk-banner { left: 8px; right: 8px; max-width: none; }
