@@ -1,6 +1,8 @@
 // Snapshot that positions.ts pushes for the Positions.svelte panel.
 import { writable } from 'svelte/store';
-export interface PosView { data: any; deals: any[] | null; opt: { onChart: boolean; hist: boolean; days: number }; mt5: any; same: (s: string) => boolean; m?: any }
+export interface PosView { data: any; deals: any[] | null; opt: { onChart: boolean; hist: boolean; days: number }; mt5: any; same: (s: string) => boolean; m?: any;
+  /** multi-account (2+ accounts): the account list, the choice ('' = primary, 'all', id) and the "all accounts" view */
+  acc?: { list: { id: string; label: string; state: string }[]; sel: string; all: any } | null }
 export const posView = writable<PosView>({ data: null, deals: null, opt: { onChart: true, hist: false, days: 7 }, mt5: {}, same: () => false, m: null });
 
 /** Broker symbol specs the EA (≥ 1.04) sent with a position/order, in the MT5 account currency. Read by the planner. */

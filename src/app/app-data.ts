@@ -16,6 +16,8 @@ import { emitChart, chartHooks } from '../chart/hooks';
 import type { Quote } from '../main/types';
 import type { ChartMsg } from '../main/types';
 import type { Candle } from '../core/types';
+import { HAS_VCG } from '../platform/flags';
+import { chartAccount, chartOnOtherAccount, onChartAccount } from './accounts';
 def({ loadChart: [() => loadChart], onChartMsg: [() => onChartMsg], onQuotesMsg: [() => onQuotesMsg], renderConnect: [() => renderConnect], desktopNotify: [() => desktopNotify], beep: [() => beep] });
 // Price Tracker renderer · data: chart loading, live quotes/watchlist, status, price alerts
 // ---------------------------------------------------------------- data loading
@@ -25,10 +27,10 @@ function loadChart() {
   if (main) main.setData([]);
   updateIndicators(); renderAnalysis();
   $('loading').textContent = 'กำลังโหลดกราฟ…'; $('loading').classList.remove('hidden');
-  (S.source === 'demo' ? ui.demo!.requestChart : vcg.requestChart)({ symbol: S.symbol, candleType: tf().type, to: new Date().toISOString(), inclusive: true, limit: Math.max(200, Math.min(5000, +S.prefs.historyBars || 1500)) });
+  (S.source === 'demo' ? ui.demo!.requestChart : vcg.requestChart)({ symbol: S.symbol, candleType: tf().type, to: new Date().toISOString(), inclusive: true, limit: Math.max(200, Math.min(5000, +S.prefs.historyBars || 1500)), account: chartAccount() });
   if (ui.cache) ui.cache.restore();
   clearTimeout(loadTimeout);
-  loadTimeout = setTimeout(() => { if (S.pendingHistory) { $('loading').textContent = 'ยังไม่ได้ข้อมูลกราฟ — ตรวจสอบว่า login แล้ว (เปิด WebTrader) หรือกด "เชื่อมต่อใหม่" · ดูรายละเอียดในแท็บ Log'; vcg.log('warn', `ยังไม่ได้แท่งเทียน ${S.symbol} ${tf().label} หลัง 12 วินาที`, null, 'chart'); } }, 12000);
+  loadTimeout = setTimeout(() => { if (S.pendingHistory) { $('loading').textContent = HAS_VCG && S.source === 'vcg' ? 'ยังไม่ได้ข้อมูลกราฟ — ตรวจสอบว่า login แล้ว (เปิด WebTrader) หรือกด "เชื่อมต่อใหม่" · ดูรายละเอียดในแท็บ Log' : 'ยังไม่ได้ข้อมูลกราฟ — ตรวจสอบว่า MT5 เปิดอยู่และ EA เชื่อมต่อแล้ว หรือกด "เชื่อมต่อใหม่" · ดูรายละเอียดในแท็บ Log'; vcg.log('warn', `ยังไม่ได้แท่งเทียน ${S.symbol} ${tf().label} หลัง 12 วินาที`, null, 'chart'); } }, 12000);
   emitChart('load');
 }
 function loadMore() {
@@ -36,7 +38,7 @@ function loadMore() {
   if (S.loadingMore || S.noMore || S.pendingHistory || !S.candles.length) return;
   S.loadingMore = true;
   const to = new Date((S.candles[0].time - TZ) * 1000 - 1000).toISOString();
-  (S.source === 'demo' ? ui.demo!.requestChart : vcg.requestChart)({ symbol: S.symbol, candleType: tf().type, to, inclusive: false, limit: 1000 });
+  (S.source === 'demo' ? ui.demo!.requestChart : vcg.requestChart)({ symbol: S.symbol, candleType: tf().type, to, inclusive: false, limit: 1000, account: chartAccount() });
   setTimeout(() => { S.loadingMore = false; }, 8000);
 }
 const num = (v: { value: any; scale: any; }|null) => (v == null ? null : typeof v === 'object' ? ('value' in v ? Number(v.value) / 10 ** (v.scale || 0) : null) : Number(v));
@@ -60,7 +62,7 @@ function pushChartData() {
 }
 
 function onChartMsg(m: ChartMsg) {
-  if (m.type === 'chartAuthRenew') { if (S.pendingHistory) $('loading').textContent = 'token หมดอายุ — กำลังขอ token ใหม่และโหลดซ้ำ…'; else toast('ต่อ token ใหม่ให้กราฟแล้ว (token ของ VCG มีอายุ 15 นาที)', 'info'); return; }
+  if (HAS_VCG && m.type === 'chartAuthRenew') { if (S.pendingHistory) $('loading').textContent = 'token หมดอายุ — กำลังขอ token ใหม่และโหลดซ้ำ…'; else toast('ต่อ token ใหม่ให้กราฟแล้ว (token ของ VCG มีอายุ 15 นาที)', 'info'); return; }
   if (m.type === 'chartError') {
     const msg = (m.data && (m.data as { message?: string }).message) || JSON.stringify(m.data).slice(0, 200);
     if (S.candles.length && !S.pendingHistory) toast('กราฟ: ' + msg, 'warn');
@@ -149,7 +151,7 @@ function onQuotesMsg(list: Quote[]|{ symbol: any; time: string; bid: number; ask
     if (q.symbol === S.symbol) cur = q;
   }
   if (cur) {
-    tickToCandle(cur);
+    if (!chartOnOtherAccount()) tickToCandle(cur);   // the chart reads another MT5 account: its own live bars only
     if (askLine && cur.ask != null) askLine.applyOptions({ price: cur.ask });
     else if (S.showAsk && !askLine) refreshPriceLines();
     updateHeader();
@@ -195,13 +197,13 @@ function switchSymbol(s: unknown) {
 let lastConnected: boolean|null = null;
 // ---------------------------------------------------------------- connect screen (shown until prices flow) → src/ui/connect
 function connectAction(k: string|any[]) {
-  if (k === 'login') { const ok: unknown = vcg.showTrader(); vcg.log('info', 'ผู้ใช้กดเข้าสู่ระบบ VCG จากหน้าเชื่อมต่อ', null, 'auth'); if (ok === false) toast('เปิดหน้า login ไม่ได้ — ดูแท็บ Log', 'error'); }
+  if (k === 'login') { if (!HAS_VCG) return; const ok: unknown = vcg.showTrader(); vcg.log('info', 'ผู้ใช้กดเข้าสู่ระบบ VCG จากหน้าเชื่อมต่อ', null, 'auth'); if (ok === false) toast('เปิดหน้า login ไม่ได้ — ดูแท็บ Log', 'error'); }
   else if (k === 'demo') ui.setSource?.('demo');
   else if (k === 'retry') { vcg.reloadTrader(); toast('กำลังเชื่อมต่อใหม่…', 'info'); setTimeout(loadChart, 8000); }
   else if (k === 'guide') ui.setup?.open();
   else if (k === 'mt5guide') ui.setup?.open('mt5', 0);
   else if (k === 'log') { $('connect').classList.add('hidden'); qs('#tabs [data-tab="log"]').click(); }
-  else if (k === 'src:vcg' || k === 'src:mt5') { const src = k.slice(4); if (S.source !== src) ui.setSource?.(src); if (src === 'mt5') ui.setup?.open('mt5', 0); }
+  else if ((HAS_VCG && k === 'src:vcg') || k === 'src:mt5') { const src = k.slice(4); if (S.source !== src) ui.setSource?.(src); if (src === 'mt5') ui.setup?.open('mt5', 0); }
 }
 function renderConnect(st = connStatus) {
   connectView(st, { source: S.source, replay: !!S.replay, mobile: document.body.classList.contains('mobile'), desktopMt5: !!(vcg.capabilities && vcg.capabilities.mt5), onAction: connectAction });
@@ -216,8 +218,8 @@ vcg.onStatus((st) => {
   const inv = (st.invalid || []).join(',');
   if (inv !== S.invalidKey) {
     S.invalidKey = inv;
-    qsa('#wl tr').forEach((tr) => { const bad = (st.invalid || []).includes(tr.dataset.s); tr.classList.toggle('invalid', bad); tr.title = bad ? 'ไม่พบ symbol นี้ใน VCG — ลองชื่ออื่น เช่น BTCUSD.x / BTCUSDT' : ''; });
-    if (inv) toast(`ไม่พบใน VCG: ${inv} — ตรวจชื่อ symbol`, 'warn', 8000);
+    qsa('#wl tr').forEach((tr) => { const bad = (st.invalid || []).includes(tr.dataset.s); tr.classList.toggle('invalid', bad); tr.title = bad ? `ไม่พบ symbol นี้ใน ${S.source === 'mt5' ? 'MT5' : 'VCG'} — ลองชื่ออื่น เช่น BTCUSD.x / BTCUSDT` : ''; });
+    if (inv) toast(`ไม่พบใน ${S.source === 'mt5' ? 'MT5' : 'VCG'}: ${inv} — ตรวจชื่อ symbol`, 'warn', 8000);
   }
   setTools({ csv: !!st.csv, api: st.api || { enabled: false } });
   if (S.source === 'mt5') {
@@ -233,14 +235,15 @@ vcg.onStatus((st) => {
     }
     S.mt5WasDown = !m.connected;
   }
-  if (S.source === 'vcg') $('conn').classList.toggle('ok', st.connected);
-  if (S.source === 'vcg') $('conn-text').textContent = st.connected ? 'เชื่อมต่อแล้ว' : st.loggedIn ? 'กำลังเชื่อมต่อ…' : 'ยังไม่ได้ login';
+  if (HAS_VCG && S.source === 'vcg') $('conn').classList.toggle('ok', st.connected);
+  if (HAS_VCG && S.source === 'vcg') $('conn-text').textContent = st.connected ? 'เชื่อมต่อแล้ว' : st.loggedIn ? 'กำลังเชื่อมต่อ…' : 'ยังไม่ได้ login';
   // VCG: the main process re-sends the pending chart request itself once chart-history is ready, so no reload here
   // (reloading cleared the cached chart and repeated the analysis). MT5 handles its own reconnect above.
   if (st.connected && lastConnected === false && S.pendingHistory && S.source !== 'vcg') loadChart();
   lastConnected = st.connected;
 });
-mountTools({ toggleCsv: () => vcg.toggleCsv(), openCsv: () => vcg.openCsv(), showTrader: () => vcg.showTrader(), reload: () => { vcg.reloadTrader(); setTimeout(loadChart, 8000); } });
+mountTools({ toggleCsv: () => vcg.toggleCsv(), openCsv: () => vcg.openCsv(), showTrader: HAS_VCG ? () => vcg.showTrader() : null, reload: () => { vcg.reloadTrader(); setTimeout(loadChart, 8000); } });
+onChartAccount(() => { if (S.source === 'mt5') loadChart(); });   // the main chart switched to another MT5 account
 
 // ---------------------------------------------------------------- alerts
 const alertApi = { fmt, rm: (id: any) => { S.alerts = S.alerts.filter((a: { id: any; }) => a.id !== id); store.set('alerts', S.alerts); renderAlerts(); refreshPriceLines(); } };

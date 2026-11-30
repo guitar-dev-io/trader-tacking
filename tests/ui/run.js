@@ -53,7 +53,9 @@ app.whenReady().then(async () => {
     if (img == null) { globalThis.__capPage = await w.webContents.executeJavaScript('PT.PAGES.active()'); return jn.addShot('test', pos, (await w.webContents.capturePage()).toPNG()); }
     const b = JN.fromDataUrl(img); if (!b) throw new Error('not an image'); return jn.addShot('test', pos, b); });
   ipcMain.handle('journal-shot-del', (_e, pos, id) => jn.delShot('test', pos, id));
-  ipcMain.handle('get-settings', () => ({ api: {}, webhook: {}, telegram: {}, net: { slowMs: 800, delayMs: 3000, staleSec: 45, stuckSec: 60, notify: false }, version: 'test', source: 'vcg' }));
+  ipcMain.handle('get-settings', () => ({ api: {}, webhook: {}, telegram: {}, net: { slowMs: 800, delayMs: 3000, staleSec: 45, stuckSec: 60, notify: false }, version: 'test', source: 'mt5', accounts: [], notices: [] }));
+  // multi-account (desktop): one account until the accounts scenario mocks two EAs (tests/ui/accounts-scenario.js)
+  ipcMain.handle('mt5-accounts', () => ({ list: [], positions: {} })); ipcMain.handle('mt5-accounts-set', () => []); ipcMain.handle('mt5-account-add', () => ({ ok: false, steps: [] })); ipcMain.handle('notice-ack', () => true);
   ipcMain.handle('set-settings', (_e, v) => { globalThis.__savedSettings = v; return true; });
   ipcMain.handle('mt5-update-ea', () => { globalThis.__eaCalls = (globalThis.__eaCalls || []).concat('update'); return { ok: true, steps: [] }; }); ipcMain.handle('mt5-open-editor', () => { globalThis.__eaCalls = (globalThis.__eaCalls || []).concat('editor'); return true; }); ipcMain.handle('notify', () => 0); ipcMain.handle('sign-out', () => true);
   ipcMain.handle('fetch-json', (_e, url) => { if (/faireconomy/.test(url || '') && globalThis.__cal) return globalThis.__cal; throw new Error('offline (test)'); });   // __cal: economic-calendar fixture (smart alerts)
@@ -91,13 +93,14 @@ app.whenReady().then(async () => {
       document.querySelector('#setup [data-path=mt5]').click(); const steps = document.querySelectorAll('#setup .su-dots button').length;
       document.querySelector('#setup [data-nav=next]').click(); const h = document.querySelector('#setup h3').textContent;
       document.querySelector('#setup [data-nav=back]').click(); document.querySelector('#setup [data-nav=back]').click();
-      document.querySelector('#setup [data-path=vcg]').click(); const vcgBtn = !!document.querySelector('#setup [data-act=vcg-login]') || document.querySelectorAll('#setup .su-dots button').length === 3;
+      const vcgBtn = !document.querySelector('#setup [data-path=vcg]');   // desktop: no VCG WebTrader source (Android / web only)
       PT.SETUP.close(true); return JSON.stringify({ cards, steps, h, vcgBtn, closed: !PT.SETUP.isOpen() }); })()`));
-    // connect screen (VCG not logged in) + settings → source tab
-    send('status', { connected: false, loggedIn: false, stage: 'login', symbols: ['XAUUSD'], traySymbol: 'XAUUSD', source: 'vcg' });
+    // connect screen (MT5: EA not connected yet — the desktop app has no VCG source) + settings → source tab
+    send('status', { connected: false, loggedIn: false, stage: 'login', symbols: ['XAUUSD'], traySymbol: 'XAUUSD', source: 'mt5', mt5: { connected: false, listening: true, port: 7788, symbols: [] } });
     await new Promise((r) => setTimeout(r, 2800)); await js(`PT.renderConnect(); 1`); await new Promise((r) => setTimeout(r, 200)); await shot('connect-desktop');
     const cn = JSON.parse(await js(`JSON.stringify({ shown: !document.getElementById('connect').classList.contains('hidden'), choices: document.querySelectorAll('#connect [data-src]').length, safe: /รหัสผ่าน/.test(document.getElementById('connect').textContent), guide: !!document.querySelector('#connect [data-cn=guide]') })`));
     check('connect screen: source choices, safety note, guide link', cn.shown && cn.choices >= 2 && cn.safe && cn.guide, cn);
+    check('desktop: no VCG anywhere in the source choices (connect screen, source menu)', await js(`(() => { const c = !document.querySelector('#connect [data-src=vcg]'); PT.$('src-pill').click(); const m = !document.querySelector('#src-menu [data-src=vcg]'); document.getElementById('src-menu')?.remove(); const sel = PT.$('src-sel'); return c && m && !(sel && sel.querySelector('[value=vcg]')); })()`));
     // one icon pack: no emoji left in the UI chrome (connect screen, setup start page, source menu, settings nav)
     const emo = JSON.parse(await js(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)), re = /\\p{Extended_Pictographic}/u, out = {};
       out.connect = re.test(document.getElementById('connect').textContent); out.connectSvg = document.querySelectorAll('#connect svg.ico').length;
@@ -110,16 +113,17 @@ app.whenReady().then(async () => {
     check('icons: no emoji in connect / setup / source menu / settings nav (Lucide only)', !emo.connect && !emo.setup && !emo.menu && !emo.settingsNav && emo.connectSvg >= 3 && emo.setupSvg >= 4 && emo.menuSvg >= 3 && !emo.unknown.length, emo);
     await js(`PT.THEME.set('light'); PT.renderConnect(); 1`); await new Promise((r) => setTimeout(r, 250)); await shot('icons-connect-light'); await js(`PT.THEME.set('dark'); 1`);
     await js(`PT.SETUP.open(); 1`); await new Promise((r) => setTimeout(r, 250)); await shot('icons-setup-dark'); await js(`PT.THEME.set('light'); 1`); await new Promise((r) => setTimeout(r, 250)); await shot('icons-setup-light'); await js(`PT.THEME.set('dark'); PT.SETUP.close(); 1`);
-    send('status', { connected: true, loggedIn: true, stage: 'connected', symbols: ['XAUUSD'], traySymbol: 'XAUUSD', source: 'vcg' });
+    send('status', { connected: true, loggedIn: true, stage: 'connected', symbols: ['XAUUSD'], traySymbol: 'XAUUSD', source: 'mt5', mt5: { connected: true, listening: true, port: 7788, broker: 'Test', symbols: ['XAUUSD'] } });
     await new Promise((r) => setTimeout(r, 200));
     check('connect screen hides once prices flow', await js(`document.getElementById('connect').classList.contains('hidden')`));
     await js(`PT.openSettings(); 1`); await new Promise((r) => setTimeout(r, 300));
     await js(`document.querySelector('.st-nav [data-st=source]') && document.querySelector('.st-nav [data-st=source]').click(); 1`); await new Promise((r) => setTimeout(r, 200)); await shot('settings-source');
-    check('settings: source tab with VCG + MT5 status', await js(`!!document.querySelector('[data-sec=source]:not(.hidden) #st-mt5-info') && !!document.querySelector('[data-sec=source] .src-pill')`));
+    check('settings: source tab with MT5 status, no VCG card on desktop', await js(`!!document.querySelector('[data-sec=source]:not(.hidden) #st-mt5-info') && !!document.querySelector('[data-sec=source] .src-pill') && !document.getElementById('st-src-vcg')`));
+    check('settings / setup: no broker brand names in examples', await js(`(() => { PT.SETUP.open('mt5', 1); const t = document.getElementById('setup').textContent + document.querySelector('[data-sec=source]').textContent; PT.SETUP.close(); return !/Exness|\\bXM\\b|Brex/.test(t) && /เซิร์ฟเวอร์ของโบรกเกอร์คุณ/.test(t); })()`));
     await js(`document.getElementById('modal-settings').classList.add('hidden'); 1`);
     const winTxt = await js(`(() => { document.documentElement.classList.add('os-win32'); PT.SETUP.open('mt5', 2); const t = document.querySelector('#setup .su-body').textContent; PT.SETUP.open('install', 0); document.querySelector('#setup [data-nav=back]').click(); document.querySelector('#setup [data-path=install]').click(); const w = document.querySelector('#setup h3').textContent; PT.SETUP.close(); document.documentElement.classList.remove('os-win32'); return JSON.stringify({ ctrl: /Ctrl/.test(t) && !/⌘/.test(t), w }); })()`);
     check('windows: Ctrl shortcuts in MT5 guide, install opens on Windows step', JSON.parse(winTxt).ctrl && /Windows/.test(JSON.parse(winTxt).w), winTxt);
-    check('watchlist: source pill shown', await js(`!!document.querySelector('#src-pill') && /VCG/.test(document.querySelector('#src-pill').textContent)`));
+    check('watchlist: source pill shown', await js(`!!document.querySelector('#src-pill') && /MT5/.test(document.querySelector('#src-pill').textContent)`));
     // reorganized ราคา tab: pill in the watchlist header, no source <select> on desktop, collapsible sections
     const pnl = JSON.parse(await js(`(() => { const tab = PT.$('tab-market'), sel = PT.$('src-sel');
       const selVisible = !!sel && sel.offsetParent !== null;
@@ -710,6 +714,8 @@ app.whenReady().then(async () => {
       send('quotes', [{ symbol: 'EURUSD', time: new Date().toISOString(), bid: 1.0861, ask: 1.0862, digits: 5, spread: 0.0001, change: 0.002, changePct: 0.18 }, { symbol: 'BTCUSD', time: new Date().toISOString(), bid: 96800, ask: 96820, digits: 2, spread: 20, change: -800, changePct: -0.82 }]);
       await wait(1500);
       const d2 = JSON.parse(await js(`JSON.stringify({ feeds: PT.DASH.feeds(), msgs: [...document.querySelectorAll('#dashboard .wd-msg:not(.hidden)')].length, px: [...document.querySelectorAll('#dashboard .wd-px b')].map((e) => e.textContent) })`));
+    // several MT5 accounts at once: two mocked EAs on two ports (real bridges from gen/main/mt5.js)
+    await require('./accounts-scenario')({ ROOT, A, ipcMain, check, sleep, reqs });
       check('dashboard: chart widgets get their own candles', d2.feeds.length >= 3 && d2.feeds.every((f) => f.n > 300) && d2.msgs === 0, d2);
       await A.shot('dashboard-dark');
       // drag the first widget onto the 4th one

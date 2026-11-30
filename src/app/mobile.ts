@@ -13,6 +13,7 @@ import type { ToolKind } from '../chart/types';
 import { REPLAY } from './learn';
 import { SETUP } from '../ui/setup/index';
 import { pages } from '../pages/registry';
+import { HAS_VCG } from '../platform/flags';
 // Phone layout (Android app / narrow windows). The desktop UI is a TradingView-style workstation; on a phone we
 // re-arrange the same parts into a mobile shell instead of shrinking the desktop:
 //   header: symbol (tap → symbol sheet) · price · change · status dot
@@ -166,8 +167,8 @@ import { pages } from '../pages/registry';
     <div class="m-sec">การเชื่อมต่อ</div>
     <button data-do="guide">${ICON.svg('book-open', 22)}<span><b>คู่มือเริ่มต้น</b><small>ติดตั้งแอป · วิธี login · เลือกแหล่งราคา</small></span></button>
     <div class="m-src"></div>
-    <button data-do="login">${ICON.svg('log-in', 22)}<span><b>เข้าสู่ระบบ VCG</b><small>เปิดหน้า login ของ VCG WebTrader</small></span></button>
-    <button data-do="reconnect">${ICON.svg('refresh-cw', 22)}<span><b>เชื่อมต่อใหม่</b><small>โหลดหน้า VCG ใหม่</small></span></button>
+    ${HAS_VCG ? `<button data-do="login">${ICON.svg('log-in', 22)}<span><b>เข้าสู่ระบบ VCG</b><small>เปิดหน้า login ของ VCG WebTrader</small></span></button>` : ''}
+    <button data-do="reconnect">${ICON.svg('refresh-cw', 22)}<span><b>เชื่อมต่อใหม่</b><small>${HAS_VCG ? 'โหลดหน้า VCG ใหม่' : 'ต่อ EA ใน MT5 ใหม่'}</small></span></button>
     <p class="muted m-ver"></p></div></div>`);
   const PAGES: Record<string, any> = { market: 'ราคา', analysis: 'วิเคราะห์', practice: 'ฝึกเทรด', calc: 'คำนวณ', log: 'Log', more: 'เพิ่มเติม' };
   const SUB: Record<string, any> = { calc: 1, log: 1 };
@@ -193,7 +194,7 @@ import { pages } from '../pages/registry';
   on(side.querySelector('[data-do=news]'), 'click', () => pages.news && pages.news.open());
   // full-screen pages (learning center, news, dashboard) sit above the side panel: close them when the bottom nav is used
   const closeOverlays = () => { if (pages.journal && pages.journal.isOpen()) pages.journal.close(); if (pages.learn) pages.learn.close(); if (pages.news) pages.news.close(); if (pages.dash && document.body.classList.contains('dash-open')) pages.dash.close(); };
-  on(side.querySelector('[data-do=login]'), 'click', () => { vcg.showTrader(); });
+  if (HAS_VCG) on(side.querySelector('[data-do=login]'), 'click', () => { vcg.showTrader(); });
   on(side.querySelector('[data-do=reconnect]'), 'click', () => { vcg.reloadTrader(); toast('กำลังเชื่อมต่อใหม่…', 'info'); });
   side.querySelector('.m-ver').textContent = 'Price Tracker ' + (window.APP_VERSION || '');
   // data source selector lives in the "more" page on phones

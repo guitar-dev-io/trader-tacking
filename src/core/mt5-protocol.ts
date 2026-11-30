@@ -18,6 +18,8 @@ export interface Deal {
   commission: number;
   swap: number;
   time: number;
+  /** multi-account (added by the app, not the EA): id of the MT5 account in the app this deal belongs to */
+  acc?: string;
 }
 
 export interface Account {
@@ -50,6 +52,8 @@ export interface Hello {
   t: 'hello'; v: number; build?: number; caps?: string[]; broker: string; server: string; login?: number | string | null;
   /** broker server time − UTC, seconds */
   offset: number; symbols: string[];
+  /** EA ≥ 1.05 (read-only account info): company, account currency, the EA's port input */
+  company?: string; currency?: string; port?: number;
 }
 
 /** EA → app (exactly what mt5/PriceTrackerBridge.mq5 sends) */

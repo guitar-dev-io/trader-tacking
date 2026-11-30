@@ -3,7 +3,7 @@ import { mount, flushSync } from 'svelte';
 import { writable } from 'svelte/store';
 import Tools from './Tools.svelte';
 
-export interface ToolsApi { showTrader(): void; reload(): void; toggleCsv(): void; openCsv(): void }
+export interface ToolsApi { /** VCG WebTrader login (Android / web builds only; null on desktop) */ showTrader: (() => void) | null; reload(): void; toggleCsv(): void; openCsv(): void }
 export interface ToolsState { csv: boolean; api: { enabled?: boolean; port?: number; lan?: boolean } | null }
 export const tools = writable<ToolsState>({ csv: false, api: null });
 

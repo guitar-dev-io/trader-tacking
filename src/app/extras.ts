@@ -11,15 +11,20 @@ import { pages } from '../pages/registry';
 import { calendarFeatures, calendarSource } from './calendar-source';
 import type { CalEvent } from './calendar-source';
 import type { ChartMsg } from '../main/types';
+import { HAS_VCG } from '../platform/flags';
 
 def({ UPDATE: [() => UPDATE], NEWS: [() => NEWS] });   // tests/devtools
 // Extras: Demo data source (Binance public market data), local candle cache, economic calendar, update checker.
 
 // ---------------------------------------------------------------- helpers
 const fetchJSON = (url: string): Promise<any> => (vcg.fetchJSON ? vcg.fetchJSON(url) : fetch(url).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }));
-if (!vcg.capabilities?.vcg && S.source !== 'demo') { S.source = 'demo'; store.set('source', 'demo'); }
+// a saved source this build can't use: VCG on the desktop app (no WebTrader source there any more → MT5, with a
+// one-time notice from src/app/accounts.ts), MT5 or VCG in a plain browser (→ Demo)
+if (S.source !== 'demo' && !(S.source === 'vcg' && HAS_VCG && vcg.capabilities?.vcg) && !(S.source === 'mt5' && vcg.capabilities?.mt5)) {
+  S.source = S.source === 'vcg' && vcg.capabilities?.mt5 ? 'mt5' : 'demo'; store.set('source', S.source);
+}
 
-// ---------------------------------------------------------------- Demo data source (for practice without a VCG login)
+// ---------------------------------------------------------------- Demo data source (for practice without a broker login)
 const DEMO = (() => {
   const MAP: Record<string, any> = { XAUUSD: 'PAXGUSDT', BTCUSD: 'BTCUSDT', ETHUSD: 'ETHUSDT', EURUSD: 'EURUSDT', GBPUSD: 'GBPUSDT', SOLUSD: 'SOLUSDT', XRPUSD: 'XRPUSDT', BNBUSD: 'BNBUSDT' };
   const IV: Record<string, any> = { 0: '1m', 1: '5m', 2: '15m', 3: '1h', 4: '4h', 5: '1d', 6: '1w' };
@@ -82,7 +87,7 @@ const DEMO = (() => {
 })();
 
 function setSource(src: string) {
-  if (src === S.source) return;
+  if (src === S.source || (src === 'vcg' && !HAS_VCG)) return;
   S.source = src; store.set('source', src); S.quotes = {};
   if (src !== 'demo' && vcg.setSource) vcg.setSource(src);
   if (src === 'mt5') toast('ใช้ราคาจาก MT5 — ต้องเปิด MT5 และลาก EA PriceTrackerBridge ลงกราฟ (ดูวิธีที่ การตั้งค่า → แหล่งราคา)', 'info', 10000);
@@ -95,19 +100,19 @@ function renderSourceSel() {
   // the plain <select> is kept for the phone "more" page; on desktop the source pill menu (SRC_UI) switches sources
   if (!$('src-sel')) {
     ($('src-sel-home') || $('add-form')).insertAdjacentHTML('beforeend', `<div class="row src-row"><span class="muted">แหล่งข้อมูล</span>
-      <select id="src-sel" style="flex:1"><option value="vcg">VCG (ราคาจริง)</option><option value="mt5">MT5 — โบรกเกอร์ใดก็ได้ (EA)</option><option value="demo">Demo — Binance (ฝึก)</option></select></div>`);
+      <select id="src-sel" style="flex:1">${HAS_VCG ? '<option value="vcg">VCG (ราคาจริง)</option>' : ''}<option value="mt5">MT5 — โบรกเกอร์ใดก็ได้ (EA)</option><option value="demo">Demo — Binance (ฝึก)</option></select></div>`);
     $('src-sel').onchange = () => setSource($('src-sel').value);
   }
   $('src-sel').value = S.source;
-  $('src-sel').querySelector('[value=vcg]').disabled = !vcg.capabilities?.vcg;
+  if (HAS_VCG) $('src-sel').querySelector('[value=vcg]').disabled = !vcg.capabilities?.vcg;
   const o5 = $('src-sel').querySelector('[value=mt5]'); o5.disabled = !vcg.capabilities?.mt5; o5.hidden = !vcg.capabilities?.mt5;
   ui.srcPill?.render();
 }
 renderSourceSel();
-if (S.source === 'mt5' && !vcg.capabilities?.mt5) { S.source = vcg.capabilities?.vcg ? 'vcg' : 'demo'; store.set('source', S.source); }
-// desktop: the main process remembers vcg/mt5 — adopt it on start (Demo is a window-only choice)
+if (S.source === 'mt5' && !vcg.capabilities?.mt5) { S.source = HAS_VCG && vcg.capabilities?.vcg ? 'vcg' : 'demo'; store.set('source', S.source); }
+// desktop: the main process remembers the source (MT5) — adopt it on start (Demo is a window-only choice)
 if (vcg.capabilities?.mt5 && S.source !== 'demo') vcg.getSettings().then((c) => {
-  if (c.source && c.source !== S.source) { S.source = c.source; store.set('source', c.source); renderSourceSel(); loadChart(); }
+  if (c.source && c.source !== S.source && (HAS_VCG || c.source !== 'vcg')) { S.source = c.source; store.set('source', c.source); renderSourceSel(); loadChart(); }
 });
 if (S.source === 'demo') setTimeout(() => DEMO.connect(), 500);
 vcg.onStatus(() => { if (S.source === 'demo') DEMO.connect(); });

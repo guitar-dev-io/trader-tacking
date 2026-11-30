@@ -2,9 +2,10 @@
 // One map per direction; main.ts registers handlers through handle()/listen(), preload.ts calls through invoke()/send()
 // and subscribes through on(). A channel name or payload that doesn't match is a compile error on both sides.
 import type {
-  AppStatus, ApiCmd, ApiCmdResult, ChartMsg, ChartRequest, ClaudeSetupResult, ClaudeStatus, EaUpdateEvent, LogEntry,
+  AccountStatus, AppStatus, ApiCmd, ApiCmdResult, ChartMsg, ChartRequest, ClaudeSetupResult, ClaudeStatus, EaUpdateEvent, LogEntry,
   LogLevel, NetReport, Quote, SettingsPatch, SettingsView, StepsResult,
 } from './types';
+import type { Mt5Account } from './mt5-accounts';
 import type { Account, Deal, PendingOrder, Position } from '../core/mt5-protocol';
 import type { Annotation } from '../core/journal-insights';
 import type { NotesView } from './journal-notes';
@@ -18,11 +19,21 @@ export interface JournalAccount {
 export interface Snapshot { time: number; balance: number; equity: number }
 export interface JournalView {
   account: JournalAccount | null; deals: Deal[]; snapshots: Snapshot[]; from: number | null; syncedAt: number | null; status: JournalStatus; syncing: boolean;
+  /** multi-account: the accounts whose deals are in `deals` (each deal carries `acc`) */
+  accounts?: { id: string; nickname: string; currency?: string }[];
 }
+/** every MT5 account's link state and its last positions snapshot (null = no data) */
+export interface AccountsView { list: AccountStatus[]; positions: Record<string, PositionsSnapshot | null> }
+export type AccountOp =
+  | { op: 'add'; account?: Partial<Mt5Account> }
+  | { op: 'update'; id: string; patch: Partial<Omit<Mt5Account, 'id'>> }
+  | { op: 'remove'; id: string }
+  /** start this account's terminal now (in front, so the user can log in) */
+  | { op: 'launch'; id: string };
 export interface Mt5EaInfo { bundled: number | null; running: number | null; auto: boolean }
 export interface SaveFileOptions { title: string; defaultName: string; content: string; ext: string; filterName: string }
 export interface OpenFileOptions { title: string; ext: string; filterName: string }
-export interface Mt5LaunchOptions { symbol?: string; period?: string; force?: boolean }
+export interface Mt5LaunchOptions { symbol?: string; period?: string; force?: boolean; /** account id (default: the primary account) */ account?: string }
 
 /** window → main, request/response (ipcRenderer.invoke ↔ ipcMain.handle): [args, result] */
 export interface InvokeMap {
@@ -38,9 +49,15 @@ export interface InvokeMap {
   'mt5-launch': [[opt?: Mt5LaunchOptions], StepsResult];
   'open-site': [[url: string], boolean | 'external'];
   'mt5-auto-now': [[], boolean];
-  'mt5-update-ea': [[], StepsResult];
+  'mt5-update-ea': [[account?: string], StepsResult];
   'mt5-ea-info': [[], Mt5EaInfo];
-  'mt5-open-editor': [[], boolean | 'folder'];
+  'mt5-open-editor': [[account?: string], boolean | 'folder'];
+  'mt5-accounts': [[], AccountsView];
+  'mt5-accounts-set': [[op: AccountOp], Mt5Account[]];
+  /** "add account": copy the MT5 install into a new portable folder, install + compile the EA, next free port, start it */
+  'mt5-account-add': [[o?: { nickname?: string }], StepsResult & { account?: Mt5Account }];
+  /** a one-time notice was shown (e.g. 'vcg-removed') */
+  'notice-ack': [[id: string], boolean];
   'journal-get': [[], JournalView];
   'journal-sync': [[], { added: number } & JournalStatus];
   /** "ดึงประวัติทั้งหมดตั้งแต่เปิดบัญชี": page back month by month until a stop rule (journal-import.ts) */
@@ -63,7 +80,7 @@ export interface InvokeMap {
   'journal-shot-del': [[pos: number, id: string], boolean];
   /** save a text file through the OS save dialog → the chosen path, or null when cancelled */
   'mt5-positions': [[on: boolean], PositionsSnapshot | null];
-  'mt5-deals': [[from: number, to?: number], Deal[]];
+  'mt5-deals': [[from: number, to?: number, account?: string], Deal[]];
   'notify': [[msg: { event: string; payload: unknown; text: string }], number];
   'get-settings': [[], SettingsView];
   'set-settings': [[patch: SettingsPatch], boolean];
@@ -84,10 +101,8 @@ export interface SendMap {
   'set-tray': [s: string];
   'toggle-csv': [];
   'open-csv': [];
-  'show-trader': [];
+  /** reconnect: restart the MT5 links (the channel keeps its old name) */
   'reload-trader': [];
-  /** from the hidden WebTrader window (trader-preload.ts) */
-  'chart-msg': [m: TraderMsg];
 }
 
 /** main → window pushes (webContents.send ↔ ipcRenderer.on) */
@@ -106,10 +121,9 @@ export interface PushMap {
   /** progress of the full-history import */
   'journal-import': ImportProgress;
   'positions': PositionsSnapshot | null;
+  /** every MT5 account: link state + positions (per-account and "all accounts" views, status bar) */
+  'accounts': AccountsView;
 }
-
-/** The hidden WebTrader window's preload → main */
-export interface TraderMsg { type: string; data: unknown; slot: string }
 
 export type InvokeChannel = keyof InvokeMap;
 export type InvokeArgs<K extends InvokeChannel> = InvokeMap[K][0];

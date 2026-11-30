@@ -1,4 +1,5 @@
 // Shapes shared by the Electron main process, the preload bridge and (as types only) the renderer.
+import type { ConnState, Mt5Account } from './mt5-accounts';
 
 /** A live quote (bid/ask) for one symbol, as the window and the API see it. */
 export interface Quote {
@@ -12,6 +13,7 @@ export interface Quote {
   changePct: number | null;
 }
 
+/** 'vcg' exists only in the Android / web builds (src/platform/bridge.ts); the desktop main process uses MT5 only. */
 export type Source = 'vcg' | 'mt5';
 
 export interface ApiSettings { enabled: boolean; port: number; token: string; lan: boolean }
@@ -43,6 +45,10 @@ export interface Settings {
   openAtLogin: boolean;
   source: Source;
   mt5: Mt5Settings;
+  /** MT5 accounts (one terminal + EA port each); account #1 is migrated from `mt5.port` */
+  accounts: Mt5Account[];
+  /** one-time notices for the window (e.g. 'vcg-removed': the saved VCG source was switched to MT5) */
+  notices?: string[];
   siteBounds?: WindowBounds;
 }
 
@@ -50,6 +56,7 @@ export interface Settings {
 export interface SettingsView {
   mt5: Mt5Settings; source: Source; api: ApiSettings; webhook: WebhookSettings; telegram: TelegramSettings; net: NetSettings;
   openAtLogin: boolean; version: string; logFile: string | null; userData: string;
+  accounts?: Mt5Account[]; notices?: string[];
 }
 /** What the settings dialog writes (`set-settings`). */
 export interface SettingsPatch {
@@ -67,6 +74,16 @@ export interface LogEntry { t: string; level: LogLevel; source: string; msg: str
 export interface Mt5Status {
   listening: boolean; connected: boolean; broker: string | null; server: string | null; symbols: string[];
   eaVersion: number | null; eaBuild: number | null; unknown: string[]; port: number; lastTick: number;
+  /** read-only account info from the EA hello (login number, currency, company) */
+  login?: number | string | null; currency?: string | null; company?: string | null;
+}
+/** One MT5 account's link, for the status bar and the account pickers (`status.accounts`). */
+export interface AccountStatus extends Mt5Status {
+  id: string; nickname: string; enabled: boolean; autoLaunch: boolean; mt5Folder: string;
+  /** connected / EA old / MT5 closed / reconnecting / waiting for the EA / disabled */
+  state: ConnState;
+  /** this account feeds the watchlist and the charts that did not choose an account */
+  primary: boolean;
 }
 export interface NetStatusLine { level: NetLevel; detail: string; pingMs: number | null }
 export type NetLevel = 'ok' | 'slow' | 'stale' | 'down' | 'offline';
@@ -76,6 +93,8 @@ export interface AppStatus {
   version: string; stage: 'connected' | 'connecting' | 'login'; connected: boolean; loggedIn: boolean; csv: boolean;
   symbols: string[]; traySymbol: string; lastTick: number; ticks: number; api: ApiSettings; invalid: string[];
   net: NetStatusLine; arch: string; rosetta: boolean; bootSec: number | null; source: Source; mt5: Mt5Status;
+  /** every MT5 account (desktop); `mt5` above is the primary one */
+  accounts?: AccountStatus[];
 }
 
 /** `net` push (every 2 s) */
@@ -87,9 +106,9 @@ export interface NetReport {
 /** One candle as both sources hand it to the window (VCG and MT5 use the same shape). */
 export interface WireCandle { timeSeconds: number; open: number; high: number; low: number; close: number }
 /** `chart` push: candles / updates / errors for a chart slot ('main', 'mtf', 'w1'…) */
-export interface ChartMsg { type: string; slot?: string; data?: unknown }
+export interface ChartMsg { type: string; slot?: string; data?: unknown; /** MT5 account that sent it */ acc?: string }
 /** `chart-request` from the window */
-export interface ChartRequest { symbol: string; candleType: number; limit?: number; to: string; inclusive?: boolean; slot?: string }
+export interface ChartRequest { symbol: string; candleType: number; limit?: number; to: string; inclusive?: boolean; slot?: string; /** MT5 account to read from (default: the primary account) */ account?: string }
 
 /** `api-cmd` (main → window) and its result */
 export interface ApiCmd { id: number; name: string; args: Record<string, unknown> }

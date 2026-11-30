@@ -32,17 +32,30 @@ type Launchable = Pick<LaunchPlan, 'env'> & { launch: { cmd: string; args: strin
 
 /** Turn planLaunch()'s command into a minimized start.
  *  win: cmd /c start "" /min terminal64.exe …   ·   macOS (wine): wine start /min C:\…\terminal64.exe … */
-export function minimized(plan: Launchable, platform: string, withEA: boolean): Cmd {
+export function minimized(plan: Launchable, platform: string, withEA: boolean): Cmd { return startCmd(plan, platform, { withEA, min: true }); }
+/** Start MT5 through `start` (detached, no console window): minimized for auto-launch, normal when the user has to log in
+ *  (a new account). Windows: ONE verbatim command line — cmd's `start` needs the empty title "" and quoted paths with spaces. */
+export function startCmd(plan: Launchable, platform: string, { withEA, min }: { withEA: boolean; min: boolean }): Cmd {
   const args = plan.launch.args.filter((a) => withEA || !/^\/config:/i.test(a));
+  const mn = min ? ['/min'] : [];
   if (platform === 'win32') {
-    // one verbatim command line: cmd's `start` needs the empty title "" and quoted paths with spaces
     const q = (x: string): string => (/\s/.test(x) ? (x.includes(':') && x.startsWith('/') ? x.replace(/^(\/\w+:)(.*)$/, '$1"$2"') : `"${x}"`) : x);
-    return { cmd: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', `"start "" /min ${[plan.launch.cmd, ...args].map(q).join(' ')}"`], env: plan.env || {}, verbatim: true };
+    return { cmd: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', `"start ""${mn.length ? ' /min' : ''} ${[plan.launch.cmd, ...args].map(q).join(' ')}"`], env: plan.env || {}, verbatim: true };
   }
-  return { cmd: plan.launch.cmd, args: ['start', '/min', ...args], env: plan.env || {} };
+  return { cmd: plan.launch.cmd, args: ['start', ...mn, ...args], env: plan.env || {} };
 }
 /** Graceful close of the terminal the app started (WM_CLOSE, no force). */
 export function closeCmd(plan: Launchable, platform: string): Cmd {
   if (platform === 'win32') return { cmd: 'taskkill', args: ['/IM', 'terminal64.exe'], env: {} };
   return { cmd: plan.launch.cmd, args: ['taskkill', '/IM', 'terminal64.exe'], env: plan.env || {} };
+}
+/** Close ONE account's terminal (multi-account).
+ *  Windows: taskkill /PID <pid> (WM_CLOSE, no /F) — only that terminal.
+ *  macOS: all accounts share the bottle's wine, whose taskkill only knows image names: when every terminal in the
+ *  bottle was started by the app (`all`), close them together with wine's taskkill (graceful); otherwise send SIGTERM
+ *  to that terminal's process only, so the user's own MT5 stays open. */
+export function closeOne(plan: Launchable, platform: string, { pid, all }: { pid: number | null; all: boolean }): Cmd | null {
+  if (platform === 'win32') return pid ? { cmd: 'taskkill', args: ['/PID', String(pid)], env: {} } : null;
+  if (all) return closeCmd(plan, platform);
+  return pid ? { cmd: 'kill', args: ['-TERM', String(pid)], env: {} } : null;
 }

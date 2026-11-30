@@ -8,6 +8,7 @@
 // Svelte components subscribe through the small stores at the bottom (theme, conn, tick, persisted()).
 import { writable, type Writable, type Readable } from 'svelte/store';
 import { def } from './pt';
+import { HAS_VCG } from './platform/flags';
 
 // ------------------------------------------------------------ storage
 export const store = {
@@ -84,7 +85,7 @@ export const S: Record<string, any> = {
   tool: 'cursor', pending: null, mouse: null, selected: null, measure: null,
   pendingHistory: false, loadingMore: false, noMore: false,
   A: null, notified: store.get('notified', {}),
-  source: store.get('source', 'vcg'),   // 'vcg' | 'mt5' | 'demo'
+  source: store.get('source', HAS_VCG ? 'vcg' : 'mt5'),   // 'vcg' (Android / web only) | 'mt5' | 'demo'
 };
 S.prefs = { ...PREF_DEFAULT, ...store.get('prefs', {}) };
 

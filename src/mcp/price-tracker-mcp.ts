@@ -95,7 +95,7 @@ const TOOLS: Tool[] = [
     run: (a) => call('GET', `/api/logs?limit=${Number(a.limit) || 100}${a.level ? '&level=' + String(a.level) : ''}`) },
 ];
 
-const INSTRUCTIONS = 'Tools for the Price Tracker app (a price-action learning/charting app for VCG Markets / MT5). ' +
+const INSTRUCTIONS = 'Tools for the Price Tracker app (a price-action learning/charting app that reads prices from your own MetaTrader 5 terminals, read-only). ' +
   'Typical flow: get_status → open_chart(symbol,timeframe) → get_chart_screenshot / get_analysis / get_bounce_zones → explain, and draw_on_chart to mark zones, levels or Fibonacci for the user. ' +
   'The app has no live trading: calculate_position is a calculator only. Explain in the user\'s language (often Thai). Analysis is educational, not investment advice.';
 

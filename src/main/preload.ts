@@ -24,7 +24,8 @@ window.addEventListener('DOMContentLoaded', () => {
 const api = {
   platform: 'desktop' as const,
   os: process.platform,
-  capabilities: { vcg: true, api: true, csv: true, files: true, mt5: true },
+  // no VCG WebTrader source in the desktop app (Android / web only); several MT5 accounts at once
+  capabilities: { vcg: false, api: true, csv: true, files: true, mt5: true, accounts: true },
   setSource: (src: string) => send('set-source', src),
   saveEA: () => invoke('save-ea'),
   fetchJSON: (url: string) => invoke('fetch-json', url),
@@ -33,7 +34,6 @@ const api = {
   onStatus: (cb: (d: PushMap['status']) => void) => on('status', cb),
   onChart: (cb: (d: PushMap['chart']) => void) => on('chart', cb),
   onNet: (cb: (d: PushMap['net']) => void) => on('net', cb),
-  signOut: () => invoke('sign-out'),
   onLogs: (cb: (d: PushMap['logs']) => void) => on('logs', cb),
   requestChart: (o: ChartRequest) => send('chart-request', o),
   pushChart: (d: unknown) => send('chart-data', d),
@@ -48,9 +48,14 @@ const api = {
   openSite: (url: string) => invoke('open-site', url),
   onMt5Auto: (cb: (d: PushMap['mt5-auto']) => void) => on('mt5-auto', cb),
   mt5AutoNow: () => invoke('mt5-auto-now'),
-  mt5UpdateEA: () => invoke('mt5-update-ea'),
+  mt5UpdateEA: (account?: string) => invoke('mt5-update-ea', account),
   mt5EAInfo: () => invoke('mt5-ea-info'),
-  mt5OpenEditor: () => invoke('mt5-open-editor'),
+  mt5OpenEditor: (account?: string) => invoke('mt5-open-editor', account),
+  mt5Accounts: () => invoke('mt5-accounts'),
+  mt5AccountsSet: (op: InvokeArgs<'mt5-accounts-set'>[0]) => invoke('mt5-accounts-set', op),
+  mt5AccountAdd: (o?: InvokeArgs<'mt5-account-add'>[0]) => invoke('mt5-account-add', o),
+  onAccounts: (cb: (d: PushMap['accounts']) => void) => on('accounts', cb),
+  ackNotice: (id: string) => invoke('notice-ack', id),
   onEAUpdate: (cb: (d: PushMap['ea-update']) => void) => on('ea-update', cb),
   journalGet: () => invoke('journal-get'),
   journalSync: () => invoke('journal-sync'),
@@ -70,7 +75,7 @@ const api = {
   onJournalTradeClosed: (cb: (t: { pos: number; s: string }) => void) => on('journal-trade-closed', cb),
   onJournal: (cb: () => void) => on('journal-changed', () => cb()),
   mt5Positions: (on_: boolean) => invoke('mt5-positions', on_),
-  mt5Deals: (from: number, to?: number) => invoke('mt5-deals', from, to),
+  mt5Deals: (from: number, to?: number, account?: string) => invoke('mt5-deals', from, to, account),
   onPositions: (cb: (d: PushMap['positions']) => void) => on('positions', cb),
   claudeDisable: () => invoke('claude-disable'),
   log: (level: LogLevel, msg: string, data?: unknown, source = 'ui') => send('log', { level, msg, data, source }),
@@ -84,7 +89,7 @@ const api = {
   setTray: (s: string) => send('set-tray', s),
   toggleCsv: () => send('toggle-csv'),
   openCsv: () => send('open-csv'),
-  showTrader: () => send('show-trader'),
+  /** reconnect the MT5 links */
   reloadTrader: () => send('reload-trader'),
 };
 

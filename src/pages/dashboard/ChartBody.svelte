@@ -38,7 +38,7 @@
       else ser.update(feed.candles[feed.candles.length - 1] as CandlestickData<UTCTimestamp>);
       head(feed);
     }
-    const f = acquire(o.symbol, o.tf, w.id, { update });
+    const f = acquire(o.symbol, o.tf, w.id, { update }, o.acc || '');
     if (!f) msg = `กราฟสดได้สูงสุด ${MAX} กราฟพร้อมกัน — ลบกราฟอื่นก่อน`;
     if (f && f.candles.length) update(f, true);
     let first = true;

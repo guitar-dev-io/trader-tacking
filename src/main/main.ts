@@ -1,20 +1,24 @@
 // Price Tracker — desktop app (macOS + Windows)
-// Opens VCG WebTrader in a hidden browser window (it handles login + 15-min token refresh),
-// reads the Socket.IO price stream (wss://prod-ws-server.anttix.app, namespace /symbol)
-// through the Chrome DevTools protocol, and shows live prices, charts and analysis.
+// Live prices, charts and analysis from the user's own MetaTrader 5 terminals: the read-only EA
+// (mt5/PriceTrackerBridge.mq5) in each terminal connects to this app over TCP on 127.0.0.1 — one port per MT5
+// account (src/main/mt5-accounts.ts). The app never places orders and never stores passwords (the user logs in inside
+// MT5). The desktop build has no web-page price source: the VCG WebTrader source lives only in the Android / web
+// builds (src/platform/bridge.ts) and none of its code is bundled here.
 
-import { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, shell, Notification, net as enet, session, dialog } from 'electron';
+import { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, shell, Notification, net as enet, dialog } from 'electron';
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItem } from 'electron';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import * as crypto from 'node:crypto';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, execFile, execFileSync } from 'node:child_process';
 import log from './logger';
 import api from './api';
 import type { ApiHooks } from './api';
 import notify from './notify';
-import * as mt5 from './mt5';
-import type { LaunchPlan, Mt5Info } from './mt5';
+import * as mt5mod from './mt5';
+import type { Bridge, LaunchPlan, Mt5Hooks, Mt5Info } from './mt5';
+import * as ACC from './mt5-accounts';
+import type { Mt5Account } from './mt5-accounts';
 import * as mt5Auto from './mt5-auto';
 import * as eaUpd from './ea-update';
 import { createJournal } from './journal-store';
@@ -23,11 +27,9 @@ import { createJournalNotes, fromDataUrl, positionsHook, sameSymbol } from './jo
 import type { JournalNotes } from './journal-notes';
 import * as JI from '../core/journal-insights';
 import * as J from '../core/journal';
-import VCGI from '../vcg-inject';
-import type { InvokeArgs, InvokeChannel, InvokeResult, PositionsSnapshot, PushMap, SendMap, TraderMsg } from './ipc';
+import type { AccountsView, InvokeArgs, InvokeChannel, InvokeResult, JournalView, PositionsSnapshot, PushMap, SendMap } from './ipc';
 import type { LogEntry } from './types';
-import type { AppStatus, ApiCmdResult, ChartMsg, ChartRequest, ClaudeSetupResult, LogLevel, McpEntry, NetLevel, NetReport, Quote, Settings, SettingsPatch, Source, Step, StepsResult } from './types';
-import type { RawQuote } from '../vcg-inject';
+import type { AccountStatus, AppStatus, ApiCmdResult, ChartMsg, ChartRequest, ClaudeSetupResult, LogLevel, McpEntry, NetLevel, NetReport, Quote, Settings, SettingsPatch, Step, StepsResult } from './types';
 
 // compiled to <app>/gen/main/main.js: app files (renderer build, EA source, icons) live two folders up
 const ROOT = path.join(__dirname, '..', '..');
@@ -55,8 +57,6 @@ const IS_WIN = process.platform === 'win32', IS_MAC = process.platform === 'darw
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => showMain());
 
-const { WEBTRADER_URL, SUB_JS, CONNECTED_JS, FEED_JS, CHART_JS, CHART_REQ_JS, parseQuote } = VCGI;
-
 // Look like normal Chrome so sign-in pages (incl. Google) accept the browser.
 app.userAgentFallback = app.userAgentFallback
   .replace(/\sElectron\/\S+/, '')
@@ -66,15 +66,13 @@ app.userAgentFallback = app.userAgentFallback
   .replace(/\sprice-tracker\/\S+/i, '');
 
 let mainWin: BrowserWindow | null = null;
-let traderWin: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
 
 const state = {
-  connected: false,
+  connected: false,             // the primary MT5 account's EA is connected
   loggedIn: false,
-  serverSubs: new Set<string>(),
-  invalid: new Set<string>(),   // symbols the server never accepted
+  invalid: new Set<string>(),   // symbols the source never accepted
   quotes: {} as Record<string, Quote>,          // symbol -> latest quote
   lastTick: 0,
   ticks: 0,
@@ -92,14 +90,27 @@ let settings: Settings = {
   telegram: { botToken: '', chatId: '', onSignal: true, onAlert: true },
   net: { slowMs: 800, delayMs: 3000, staleSec: 45, stuckSec: 60, notify: true },
   openAtLogin: false,
-  source: 'vcg',            // 'vcg' | 'mt5' (Demo is handled in the window)
+  source: 'mt5',            // desktop: always MT5 (Demo is handled in the window)
   mt5: { port: 7788, autoUpdateEA: true, eaAttempted: {}, autoLaunch: true, closeOnQuit: true, eaSeen: false },
+  accounts: [],
 };
 function loadSettings() {
-  try {
-    const s = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) as Partial<Settings>;
-    settings = { ...settings, ...s, api: { ...settings.api, ...s.api }, webhook: { ...settings.webhook, ...s.webhook }, telegram: { ...settings.telegram, ...s.telegram }, claude: { ...settings.claude, ...s.claude }, net: { ...settings.net, ...s.net }, mt5: { ...settings.mt5, ...s.mt5 } };
-  } catch (_) {}
+  let s: Partial<Settings> | null = null;
+  try { s = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) as Partial<Settings>; } catch (_) { /* first run */ }
+  if (s) settings = { ...settings, ...s, api: { ...settings.api, ...s.api }, webhook: { ...settings.webhook, ...s.webhook }, telegram: { ...settings.telegram, ...s.telegram }, claude: { ...settings.claude, ...s.claude }, net: { ...settings.net, ...s.net }, mt5: { ...settings.mt5, ...s.mt5 } };
+  let changed = false;
+  // the desktop app no longer has the VCG WebTrader source (legal review): a saved VCG choice (or the old default) → MT5,
+  // with a one-time notice in the window explaining why
+  if (s && (s.source as string | undefined) !== 'mt5') {
+    settings.source = 'mt5'; settings.notices = [...new Set([...(settings.notices || []), 'vcg-removed'])]; changed = true;
+    log.info('source', 'เปลี่ยนแหล่งราคาจาก VCG เป็น MT5 (แอปบนคอมไม่มีการเชื่อมต่อ VCG WebTrader แล้ว)');
+  }
+  settings.source = 'mt5';
+  // multi-account: the single `mt5.port` of older versions becomes account #1
+  const m = ACC.migrateAccounts(settings, { taken: [settings.api.port] });
+  settings.accounts = m.accounts;
+  if (m.changed) changed = true;
+  if (changed && s) saveSettings();
 }
 function saveSettings() {
   try { fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); } catch (e) { log.error('settings', (e as Error).message); }
@@ -113,11 +124,7 @@ setInterval(() => {
   send('quotes', list);
 }, 100);
 
-// Quotes arrive from a small listener injected into the WebTrader page (FEED_JS), already batched.
-function onQuotes(rawList: RawQuote[]): void {
-  if (settings.source === 'mt5') return;
-  for (const raw of rawList) { const q = parseQuote(raw); if (q.bid != null && q.ask != null) acceptQuote(q as Quote); }
-}
+// Quotes come from the primary MT5 account's EA (see startMt5).
 function acceptQuote(q: Quote): void {
   {
     // MT5 also reports the broker's exact name (XAUUSDbrex.) next to the watchlist name (XAUUSDBREX.): keep both,
@@ -125,7 +132,7 @@ function acceptQuote(q: Quote): void {
     if (!settings.symbols.includes(q.symbol) && !settings.symbols.some((x) => x.toUpperCase() === String(q.symbol).toUpperCase())) return;
     state.quotes[q.symbol] = q;
     if (state.invalid.has(q.symbol)) state.invalid.delete(q.symbol);
-    subTries.delete(q.symbol);
+    if (!feedReadyAt) feedReadyAt = Date.now();
     state.lastTick = Date.now(); state.ticks++;
     const dl = Date.now() - Date.parse(q.time); if (isFinite(dl)) { netState.delays.push(dl); if (netState.delays.length > 40) netState.delays.shift(); netState.base.push(dl); if (netState.base.length > 600) netState.base.shift(); }
     pendingQuotes[q.symbol] = q;
@@ -133,10 +140,6 @@ function acceptQuote(q: Quote): void {
     writeCsv(q);
     if (q.symbol === settings.traySymbol) updateTray();
   }
-}
-function onSubs(list: string[] | null | undefined): void {
-  state.serverSubs = new Set(list || []);
-  for (const s of state.serverSubs) { subTries.delete(s); state.invalid.delete(s); }
 }
 
 // ---------------- CSV ----------------
@@ -157,7 +160,7 @@ function send<K extends keyof PushMap>(ch: K, data: PushMap[K]): void {
 }
 function statusObj(): AppStatus {
   return { version: app.getVersion(), stage: state.connected ? 'connected' : state.loggedIn ? 'connecting' : 'login', connected: state.connected, loggedIn: state.loggedIn, csv: settings.csv, symbols: settings.symbols,
-    traySymbol: settings.traySymbol, lastTick: state.lastTick, ticks: state.ticks, api: { ...settings.api, token: settings.api.token ? '***' : '' }, invalid: [...state.invalid], net: { level: netState.level, detail: netState.detail, pingMs: netState.rtt }, arch: process.arch, rosetta: !!app.runningUnderARM64Translation, bootSec: feedReadyAt ? +((feedReadyAt - BOOT) / 1000).toFixed(1) : null, source: settings.source, mt5: mt5.status() };
+    traySymbol: settings.traySymbol, lastTick: state.lastTick, ticks: state.ticks, api: { ...settings.api, token: settings.api.token ? '***' : '' }, invalid: [...state.invalid], net: { level: netState.level, detail: netState.detail, pingMs: netState.rtt }, arch: process.arch, rosetta: !!app.runningUnderARM64Translation, bootSec: feedReadyAt ? +((feedReadyAt - BOOT) / 1000).toFixed(1) : null, source: settings.source, mt5: mt5.status(), accounts: accountStatuses() };
 }
 function sendStatus(): void { send('status', statusObj()); }
 function updateTray(): void {
@@ -170,7 +173,6 @@ function updateTray(): void {
 function buildTrayMenu(): Menu {
   return Menu.buildFromTemplate([
     { label: 'Show Prices', click: showMain },
-    { label: 'Open WebTrader / Log in', click: showTrader },
     { type: 'separator' },
     { label: 'Menu bar symbol', submenu: settings.symbols.map((s) => ({
       label: s, type: 'radio', checked: s === settings.traySymbol,
@@ -186,7 +188,6 @@ function buildTrayMenu(): Menu {
 function refreshTrayMenu(): void { if (tray) tray.setContextMenu(buildTrayMenu()); }
 
 function showMain(): void { if (mainWin) { mainWin.show(); mainWin.focus(); } }
-function showTrader(): void { if (traderWin) { traderWin.show(); traderWin.focus(); } }
 
 // ---------------- windows ----------------
 function createMain(): void {
@@ -210,121 +211,15 @@ function createMain(): void {
   win.webContents.on('render-process-gone', (_e, d) => log.error('ui', 'หน้าต่างหลักล่ม', d));
 }
 
-function createTrader(): void {
-  const win = new BrowserWindow({
-    width: 1280, height: 820, show: false, title: 'VCG WebTrader',
-    // backgroundThrottling ON: the hidden WebTrader stops drawing its own charts (big CPU saver);
-    // the WebSocket keeps streaming normally.
-    // throttling stays OFF while the page boots (timers in a hidden throttled page run at most 1×/s, which made
-    // VCG's own start-up take 10–20 s); switched on once our feed is installed and prices flow (see tick()).
-    webPreferences: { partition: 'persist:vcg', backgroundThrottling: false,
-      preload: path.join(__dirname, 'trader-preload.js'), contextIsolation: true },
-  });
-  traderWin = win;
-  win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
-  win.webContents.on('did-navigate', (_e, url) => log.info('webtrader', 'เปิดหน้า ' + url));
-  win.webContents.on('did-fail-load', (_e, code, desc, url) => log.error('webtrader', `โหลดหน้าไม่สำเร็จ ${code} ${desc}`, url));
-  win.webContents.on('render-process-gone', (_e, d) => { log.error('webtrader', 'WebTrader ล่ม — กำลังโหลดใหม่', d); setTimeout(() => win.reload(), 2000); });
-  win.webContents.on('console-message', (e) => {
-    const m = e.message || '';
-    if (/useWebSocket|Socket\.IO|PERMISSION_DENIED|auth:error/.test(m)) log.write(e.level === 'error' ? 'error' : e.level === 'warning' ? 'warn' : 'debug', 'webtrader', m.slice(0, 500));
-  });
-
-  void win.loadURL(WEBTRADER_URL);
-}
-/** The hidden WebTrader page (created at start-up, never destroyed while the app runs). */
-const trader = (): BrowserWindow | null => (traderWin && !traderWin.isDestroyed() ? traderWin : null);
-
-// Price feed: listen on the page's own /symbol socket and post quotes in batches.
-// Flushing is driven by incoming data (not timers), so it keeps up even in a hidden, throttled window.
-
-let feedReadyAt = 0, throttled = false;
-/** Run a script in the hidden WebTrader page. */
-const runInTrader = (js: string): Promise<unknown> => { const w = trader(); return w ? w.webContents.executeJavaScript(js, true) as Promise<unknown> : Promise.reject(new Error('no WebTrader window')); };
-const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-async function ensureFeed(): Promise<void> {
-  try {
-    const r = await runInTrader(FEED_JS);
-    if (r === 'ok') { feedReadyAt = Date.now(); log.info('feed', `ติดตั้งตัวรับราคาในหน้า WebTrader แล้ว (${((Date.now() - BOOT) / 1000).toFixed(1)} วิหลังเปิดแอป)`); }
-    else if (r && !feedReadyAt) feedReadyAt = Date.now();
-  } catch (e) { log.error('feed', 'ensureFeed: ' + errMsg(e)); }
-}
-
-// Chart history: a second Socket.IO connection (namespace /chart-history), created inside the
-// WebTrader page with the same auth the app uses, like the page's own chart does.
-
-const lastChartReq: Record<string, ChartRequest> = {};   // slot → last request
-async function ensureChart(): Promise<void> {
-  try {
-    const r = await runInTrader(CHART_JS);
-    if (r === 'ok') { log.info('chart', 'สร้างการเชื่อมต่อ chart-history'); Object.values(lastChartReq).forEach((o) => { void sendChartReq(o); }); }
-  } catch (e) { log.error('chart', 'ensureChart: ' + errMsg(e)); }
-}
-async function sendChartReq(o: ChartRequest): Promise<void> {
-  lastChartReq[o.slot || 'main'] = o;
-  log.info('chart', `ขอแท่งเทียน ${o.symbol} type=${o.candleType} limit=${o.limit}${o.slot ? ' [' + o.slot + ']' : ''}`, { to: o.to });
-  if (!state.connected) return;
-  try { await runInTrader(CHART_REQ_JS(o)); } catch (e) { log.error('chart', errMsg(e)); }
-}
-
-const subTries = new Map<string, number>();
 const BOOT = Date.now();
-let notConnectedSince = Date.now();
-let shownForLogin = false;
-let staleWarned = false;
-async function tick(): Promise<void> {
-  const tw = trader(); if (!tw) return;
-  const url = tw.webContents.getURL();
-  const onTrader = url.includes('/webtrader');
-  let connected = false;
-  if (onTrader) {
-    try { connected = await runInTrader(CONNECTED_JS) === true; } catch (_) { /* page busy */ }
-  }
-  state.loggedIn = onTrader;
-  if (connected !== state.connected) {
-    if (!connected && state.connected) netState.reconnects++;
-    state.connected = connected;
-    log[connected ? 'info' : 'warn']('feed', connected ? 'เชื่อมต่อราคาแล้ว' : 'การเชื่อมต่อราคาหลุด');
-    api.broadcast('status', statusObj());
-  }
-  if (connected) {
-    notConnectedSince = Date.now();
-    if (shownForLogin) { shownForLogin = false; tw.hide(); showMain(); log.info('auth', 'login สำเร็จ ซ่อนหน้าต่าง WebTrader'); }
-    await ensureFeed();
-    await ensureChart();
-    if (!throttled && feedReadyAt && state.lastTick > feedReadyAt) {   // prices flow → let Chromium save CPU on the hidden page again
-      throttled = true; try { tw.webContents.setBackgroundThrottling(true); } catch (_) { /* window closing */ }
-      log.info('feed', `ราคาแรกมาถึง ${((state.lastTick - BOOT) / 1000).toFixed(1)} วิหลังเปิดแอป`);
-    }
-    const want = settings.symbols.filter((s) => !state.invalid.has(s));
-    const missing = want.filter((s) => !state.serverSubs.has(s) && !(state.quotes[s] && Date.now() - state.lastTick < 60000));
-    if (missing.length) {
-      const settled = feedReadyAt && Date.now() - feedReadyAt > 15000;   // the server's subscription list arrives a few seconds after start-up
-      for (const s of missing) {
-        const t = settled ? (subTries.get(s) || 0) + 1 : 0; subTries.set(s, t);
-        if (t > 5) { state.invalid.add(s); log.warn('feed', `ไม่พบ ${s} ใน VCG (server ไม่รับ subscribe) — หยุดขอแล้ว ตรวจชื่อ symbol อีกครั้ง`); }
-      }
-      const merged = [...new Set([...state.serverSubs, ...want.filter((s) => !state.invalid.has(s))])];
-      try { await runInTrader(SUB_JS(merged)); log.debug('feed', 'subscribe', merged); } catch (_) { /* retried next tick */ }
-    }
-    // no ticks for 2 minutes while "connected" → warn once (market may be closed)
-    if (state.lastTick && Date.now() - state.lastTick > 120000 && !staleWarned) { staleWarned = true; log.warn('feed', 'ไม่มีราคาเข้ามา 2 นาที (ตลาดปิด หรือการเชื่อมต่อค้าง)'); }
-    if (Date.now() - state.lastTick < 120000) staleWarned = false;
-  } else if (!onTrader && url && !shownForLogin) {
-    shownForLogin = true; showTrader(); log.info('auth', 'ต้อง login — เปิดหน้าต่าง WebTrader');
-  } else if (onTrader && Date.now() - notConnectedSince > settings.net.stuckSec * 1000) {
-    notConnectedSince = Date.now();
-    log.warn('feed', `เชื่อมต่อไม่ได้นาน ${settings.net.stuckSec} วินาที — โหลด WebTrader ใหม่`);
-    tw.webContents.reload();
-  }
-  sendStatus();
-}
+let feedReadyAt = 0;
+const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 // ---------------- symbols ----------------
 function addSymbol(sym: unknown): void {
   const s = String(sym || '').trim().toUpperCase();
-  state.invalid.delete(s); subTries.delete(s);
-  if (s && !settings.symbols.includes(s)) { settings.symbols.push(s); saveSettings(); refreshTrayMenu(); void tick(); log.info('watchlist', 'เพิ่ม ' + s); if (settings.source === 'mt5') mt5.watch(settings.symbols); }
+  state.invalid.delete(s);
+  if (s && !settings.symbols.includes(s)) { settings.symbols.push(s); saveSettings(); refreshTrayMenu(); log.info('watchlist', 'เพิ่ม ' + s); watchAll(); }
   sendStatus();
 }
 function removeSymbol(sym: unknown): void {
@@ -333,7 +228,7 @@ function removeSymbol(sym: unknown): void {
   delete state.quotes[s];
   if (settings.traySymbol === s) settings.traySymbol = settings.symbols[0] || '';
   saveSettings(); refreshTrayMenu(); updateTray(); sendStatus(); log.info('watchlist', 'ลบ ' + s);
-  if (settings.source === 'mt5') mt5.watch(settings.symbols);
+  watchAll();
 }
 
 // ---------------- API ----------------
@@ -454,26 +349,15 @@ listen('remove-symbol', (_e, s) => removeSymbol(s));
 listen('set-tray', (_e, s) => { settings.traySymbol = s; saveSettings(); refreshTrayMenu(); updateTray(); sendStatus(); });
 listen('toggle-csv', () => { settings.csv = !settings.csv; saveSettings(); refreshTrayMenu(); sendStatus(); log.info('csv', settings.csv ? 'เปิดบันทึก CSV' : 'ปิดบันทึก CSV'); });
 listen('open-csv', () => { fs.mkdirSync(csvDir(), { recursive: true }); void shell.openPath(csvDir()); });
-listen('show-trader', () => showTrader());
-listen('reload-trader', () => { log.info('feed', 'ผู้ใช้สั่งเชื่อมต่อใหม่'); trader()?.webContents.reload(); });
-listen('chart-msg', (_e, m) => {
-  if (m.type === 'quotes') return onQuotes((m.data || []) as RawQuote[]);
-  if (m.type === 'subs') return onSubs(m.data as string[]);
-  if (m.type === 'feedError') { log.error('feed', 'symbol:error', m.data); return; }
-  if (settings.source === 'mt5') return;   // VCG charts are not used while MT5 is the source
-  if (m.type === 'chartError') log.error('chart', 'chart:error', m.data);
-  else if (m.type === 'chartAuthRenew') log.warn('chart', 'token หมดอายุ (PERMISSION_DENIED) — กำลังขอ token ใหม่และโหลดซ้ำ');
-  else if (m.type === 'chartLog') log.info('chart', String(m.data));
-  else if (m.type === 'chartConnected') log.info('chart', 'chart-history เชื่อมต่อแล้ว');
-  else if (m.type === 'chartDisconnected' || m.type === 'chartConnectError') log.warn('chart', m.type, m.data);
-  send('chart', m as ChartMsg);
-});
-listen('chart-request', (_e, o) => (settings.source === 'mt5' ? mt5.request(o) : sendChartReq(o)));
+// "reconnect" (connect screen / settings): restart every MT5 link — the EAs reconnect within 3 s
+listen('reload-trader', () => { log.info('mt5', 'ผู้ใช้สั่งเชื่อมต่อใหม่'); startMt5(); });
+// a chart / widget may choose which MT5 account feeds it (default: the primary account)
+listen('chart-request', (_e, o) => requestChart(o));
 listen('set-source', (_e, src) => {
-  if ((src !== 'vcg' && src !== 'mt5') || src === settings.source) return;
-  settings.source = src as Source; saveSettings(); state.quotes = {};
-  log.info('source', 'แหล่งข้อมูล: ' + (src === 'mt5' ? 'MT5 (EA)' : 'VCG'));
-  if (src === 'mt5') startMt5(); else mt5.stop();
+  if (src !== 'mt5' || src === settings.source) return;   // desktop: MT5 only (Demo is handled in the window)
+  settings.source = 'mt5'; saveSettings(); state.quotes = {};
+  log.info('source', 'แหล่งข้อมูล: MT5 (EA)');
+  startMt5();
   sendStatus();
 });
 /** Save dialog attached to the main window when it exists. */
@@ -502,47 +386,129 @@ handle('save-ea', async () => {
   shell.showItemInFolder(r.filePath);
   return r.filePath;
 });
+// ---------------- MT5 accounts: one TCP link (bridge) + one terminal per account ----------------
 // Find MT5 "Experts" folders on this computer:
 //  macOS: MetaTrader runs in a Wine bottle under ~/Library/Application Support/<bottle>/drive_c/…
 //  Windows: %APPDATA%\MetaQuotes\Terminal\<id>\MQL5\Experts and Program Files installs
 const mt5Bundles = (): string[] => ['/Applications/MetaTrader 5.app', path.join(app.getPath('home'), 'Applications', 'MetaTrader 5.app')].filter((b) => fs.existsSync(b));
-const findMt5ExpertDirs = (): string[] => mt5.findExpertDirs({ home: app.getPath('home'), appData: app.getPath('appData'), platform: process.platform, env: process.env });
+const findMt5ExpertDirs = (): string[] => mt5mod.findExpertDirs({ home: app.getPath('home'), appData: app.getPath('appData'), platform: process.platform, env: process.env });
+const bridges = new Map<string, Bridge>(), bridgePort = new Map<string, number>();
+const accPositions: Record<string, PositionsSnapshot | null> = {};
+const slotOwner: Record<string, string> = {};       // chart slot → account that feeds it (its live bars are the only ones shown)
+const idle = mt5mod.createBridge('none');           // never started: "not connected" answers when no account is enabled
+const acct = (id?: string | null): Mt5Account | undefined => settings.accounts.find((a) => a.id === id);
+const enabledAccounts = (): Mt5Account[] => settings.accounts.filter((a) => a.enabled);
+const isConn = (id: string): boolean => !!bridges.get(id)?.status().connected;
+/** the account that feeds the watchlist and the charts that did not choose one: first enabled + connected, else first enabled */
+const primary = (): Mt5Account | null => ACC.pickAccount(settings.accounts, isConn);
+const bridgeOf = (id?: string | null): Bridge => { const a = ACC.pickAccount(settings.accounts, isConn, id); return (a && bridges.get(a.id)) || idle; };
+const prim = (): Bridge => bridgeOf();
+/** The primary account through the single-link API the rest of this file (journal, API, Claude) uses. */
+const mt5 = {
+  status: () => prim().status(),
+  /** positions push on/off for EVERY account (per-account and "all accounts" views); returns the primary snapshot */
+  positions: (on: boolean): PositionsSnapshot | null => { for (const b of bridges.values()) b.positions(on); return prim().getPositions(); },
+  getPositions: () => prim().getPositions(),
+  deals: (from: number, to = 0) => prim().deals(from, to),
+  stop: (): void => { for (const b of bridges.values()) b.stop(); },
+};
+function watchAll(): void { for (const b of bridges.values()) b.watch(settings.symbols); }
+function requestChart(o: ChartRequest): void {
+  const a = ACC.pickAccount(settings.accounts, isConn, o.account);
+  if (!a) return;
+  slotOwner[o.slot || 'main'] = a.id;
+  (bridges.get(a.id) || idle).request(o);
+}
+
+// which terminals are running (per account: matched by its portable folder) — checked only while an account is not connected
+const RUN = { procs: [] as ACC.Proc[], at: 0 };
+function listProcs(): Promise<ACC.Proc[]> {
+  const [cmd, args] = IS_WIN
+    ? ['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "Get-Process terminal64 -ErrorAction SilentlyContinue | ForEach-Object { '' + $_.Id + '|' + $_.Path }"]] as const
+    : ['pgrep', ['-fl', 'terminal64']] as const;
+  return new Promise((res) => {
+    execFile(cmd, [...args], { encoding: 'utf8', timeout: 8000, windowsHide: true }, (_err, out) => res(ACC.parseProcs(String(out || ''))));   // pgrep exits 1 when nothing runs
+  });
+}
+function listProcsSync(): ACC.Proc[] {
+  try {
+    return ACC.parseProcs(IS_WIN ? String(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "Get-Process terminal64 -ErrorAction SilentlyContinue | ForEach-Object { '' + $_.Id + '|' + $_.Path }"], { encoding: 'utf8', timeout: 6000, windowsHide: true }))
+      : String(execFileSync('pgrep', ['-fl', 'terminal64'], { encoding: 'utf8', timeout: 4000 })));
+  } catch (_) { return []; }
+}
+function accountStatuses(): AccountStatus[] {
+  const run = ACC.runningFor(settings.accounts, RUN.procs, process.platform), p = primary()?.id;
+  return settings.accounts.map((a) => {
+    const b = bridges.get(a.id), s = (b || idle).status(), l = b ? b.link() : { backoffUntil: 0, lostAt: 0 };
+    const state = ACC.connState({ enabled: a.enabled, connected: s.connected, eaBuild: s.eaBuild, bundled: EA_BUNDLED, backoffUntil: l.backoffUntil, lostAt: l.lostAt,
+      running: RUN.at ? run[a.id] != null : null, now: Date.now() });
+    return { ...s, port: a.port, id: a.id, nickname: a.nickname, enabled: a.enabled, autoLaunch: a.autoLaunch, mt5Folder: a.mt5Folder, state, primary: a.id === p };
+  });
+}
+let accountsT: ReturnType<typeof setTimeout> | undefined;
+function sendAccounts(): void {
+  if (accountsT) return;
+  accountsT = setTimeout(() => { accountsT = undefined; const v = { list: accountStatuses(), positions: { ...accPositions } }; send('accounts', v); api.broadcast('accounts', v); }, 100);
+}
+
+/** MQL5/Experts of an account: its portable folder, or (account without a folder) the MT5 found on this computer
+ *  that no other account uses. */
+function expertsDirsOf(a: Mt5Account): string[] {
+  if (a.mt5Folder) { const d = path.join(a.mt5Folder, 'MQL5', 'Experts'); try { fs.mkdirSync(d, { recursive: true }); } catch (_) { /* reported by the caller */ } return [d]; }
+  const others = settings.accounts.filter((x) => x.mt5Folder).map((x) => path.resolve(x.mt5Folder).toLowerCase() + path.sep);
+  return findMt5ExpertDirs().filter((d) => !others.some((o) => (path.resolve(d).toLowerCase() + path.sep).startsWith(o)));
+}
+/** planLaunch for one account: its folder + a per-account ini whose EA preset sets the EA port input. */
+function planFor(a: Mt5Account, o: { symbol?: string; period?: string } = {}): LaunchPlan | null {
+  const dir = expertsDirsOf(a)[0]; if (!dir) return null;
+  return mt5mod.planLaunch({ expertsDir: dir, platform: process.platform, appBundles: mt5Bundles(), symbol: o.symbol, period: o.period || 'M5', account: a });
+}
+function writeStartFiles(plan: LaunchPlan): void {
+  fs.mkdirSync(path.dirname(plan.iniPath), { recursive: true }); fs.writeFileSync(plan.iniPath, plan.ini);
+  if (plan.preset) { fs.mkdirSync(path.dirname(plan.preset.path), { recursive: true }); fs.writeFileSync(plan.preset.path, plan.preset.bytes); }
+}
+const chartSymbol = (id?: string): string | undefined => (bridgeOf(id).status().symbols.find((x) => /^XAUUSD/i.test(x)));
+
 handle('mt5-install-ea', async () => {
   const src = fs.readFileSync(path.join(ROOT, 'mt5', 'PriceTrackerBridge.mq5'));
-  const dirs = findMt5ExpertDirs(), done: string[] = [], failed: string[] = [];
+  const dirs = [...new Set([...findMt5ExpertDirs(), ...settings.accounts.flatMap((a) => (a.mt5Folder ? expertsDirsOf(a) : []))])], done: string[] = [], failed: string[] = [];
   for (const d of dirs) { try { fs.writeFileSync(path.join(d, 'PriceTrackerBridge.mq5'), src); done.push(d); } catch (e) { failed.push(d + ': ' + errMsg(e)); } }
   log.info('mt5', done.length ? 'ติดตั้ง EA ลง MT5: ' + done.join(' | ') : 'ไม่พบโฟลเดอร์ MT5 ในเครื่อง', failed.length ? failed : undefined);
   if (done[0]) shell.showItemInFolder(path.join(done[0], 'PriceTrackerBridge.mq5'));
   return { installed: done, failed };
 });
-// One-click: copy the EA, compile it with MetaEditor, then start MT5 with the EA already on a chart.
+/** Run MetaEditor's command-line compile; the result is read from its log by the caller. */
+function compileEA(plan: LaunchPlan, env: NodeJS.ProcessEnv): Promise<number | null> {
+  const c = plan.compile; if (!c) return Promise.resolve(null);
+  return new Promise<number | null>((res) => { const p = spawn(c.cmd, c.args, { env }); const t = setTimeout(() => { try { p.kill(); } catch (_) { /* gone */ } res(-1); }, 90000); p.on('error', () => { clearTimeout(t); res(-2); }); p.on('exit', (code) => { clearTimeout(t); res(code); }); });
+}
+// One-click: copy the EA, compile it with MetaEditor, then start MT5 (of one account) with the EA already on a chart.
 handle('mt5-launch', async (_e, opt = {}) => {
   const steps: Step[] = [], ok = (t: string): void => { steps.push({ ok: true, t }); }, bad = (t: string): void => { steps.push({ ok: false, t }); };
-  const dirs = findMt5ExpertDirs();
-  const dir = dirs[0];
+  const a = acct(opt.account) || primary();
+  if (!a) { bad('ยังไม่มีบัญชี MT5 ในแอป'); return { ok: false, steps }; }
+  const dir = expertsDirsOf(a)[0];
   if (!dir) { bad('ไม่พบ MT5 ในเครื่อง — ติดตั้ง MT5 แล้วเปิดโปรแกรม 1 ครั้งก่อน'); return { ok: false, steps }; }
   try { fs.writeFileSync(path.join(dir, 'PriceTrackerBridge.mq5'), fs.readFileSync(path.join(ROOT, 'mt5', 'PriceTrackerBridge.mq5'))); ok('คัดลอก EA ลง MT5 แล้ว'); }
   catch (e) { bad('คัดลอก EA ไม่ได้: ' + errMsg(e)); return { ok: false, steps }; }
-  const sym = mt5.status().symbols.find((x) => /^XAUUSD/i.test(x));
-  const plan = mt5.planLaunch({ expertsDir: dir, platform: process.platform, appBundles: mt5Bundles(), symbol: opt.symbol || sym, period: opt.period || 'M5' });
-  log.info('mt5', 'แผนเปิด MT5', plan && { launch: plan.launch, compile: plan.compile, missing: plan.missing, iniPath: plan.iniPath });
+  const plan = planFor(a, { symbol: opt.symbol || chartSymbol(a.id), period: opt.period || 'M5' });
+  log.info('mt5', 'แผนเปิด MT5 · ' + a.nickname, plan && { launch: plan.launch, compile: plan.compile, missing: plan.missing, iniPath: plan.iniPath, port: a.port });
   const launch = plan && !plan.missing ? plan.launch : undefined;
   if (!plan || !launch) { bad('หาโปรแกรม MT5 (' + ((plan && plan.missing) || 'terminal64.exe') + ') ไม่เจอ — เปิด MT5 เองแล้วลาก EA ลงกราฟ'); return { ok: false, steps, manual: true }; }
-  let running = false;
-  try { running = !!String(execFileSync(process.platform === 'win32' ? 'tasklist' : 'pgrep', process.platform === 'win32' ? ['/FI', 'IMAGENAME eq terminal64.exe'] : ['-fl', 'terminal64'], { encoding: 'utf8' })).match(/terminal64/i); } catch (_) { /* pgrep: no match */ }
-  if (running && !opt.force) { bad('MT5 เปิดอยู่ — ปิด MT5 ก่อน (Cmd+Q) แล้วกดใหม่ ให้ MT5 เปิดพร้อม EA'); return { ok: false, steps, running: true }; }
+  RUN.procs = await listProcs(); RUN.at = Date.now();
+  const running = ACC.runningFor(settings.accounts, RUN.procs, process.platform)[a.id] != null;
+  if (running && !opt.force) { bad(`MT5 ของ "${a.nickname}" เปิดอยู่ — ปิด MT5 นั้นก่อน (${IS_MAC ? 'Cmd+Q' : 'Alt+F4'}) แล้วกดใหม่ ให้ MT5 เปิดพร้อม EA`); return { ok: false, steps, running: true }; }
   const env = { ...process.env, ...plan.env };
-  const compile = plan.compile;
-  if (compile) {
-    const code = await new Promise<number | null>((res) => { const p = spawn(compile.cmd, compile.args, { env }); const t = setTimeout(() => { try { p.kill(); } catch (_) { /* gone */ } res(-1); }, 90000); p.on('error', () => { clearTimeout(t); res(-2); }); p.on('exit', (c) => { clearTimeout(t); res(c); }); });
+  if (plan.compile) {
+    const code = await compileEA(plan, env);
     let logTxt = ''; try { logTxt = fs.readFileSync(path.join(dir, 'PriceTrackerBridge.log'), 'utf16le'); } catch (_) { /* no log */ }
     const m = logTxt.match(/(\d+)\s+errors?,\s*(\d+)\s+warnings?/i), ex5 = fs.existsSync(path.join(dir, 'PriceTrackerBridge.ex5'));
     log.info('mt5', 'compile EA', { code, result: m ? m[0] : null });
     if (m && +(m[1] || 0) > 0) { bad('compile ไม่ผ่าน: ' + m[0] + ' — ดูรายละเอียดใน Log'); log.warn('mt5', 'compile log', logTxt.slice(-3000)); return { ok: false, steps }; }
     if (ex5) ok('compile EA แล้ว' + (m ? ` (${m[0]})` : '')); else bad('ยังไม่เห็นไฟล์ .ex5 — MT5 จะ compile ให้ตอนเปิด หรือเปิด MetaEditor แล้วกด F7');
   }
-  try { fs.mkdirSync(path.dirname(plan.iniPath), { recursive: true }); fs.writeFileSync(plan.iniPath, plan.ini); } catch (e) { bad('เขียนไฟล์ตั้งค่าไม่ได้: ' + errMsg(e)); return { ok: false, steps }; }
-  try { const p = spawn(launch.cmd, launch.args, { env, detached: true, stdio: 'ignore' }); p.unref(); ok('กำลังเปิด MT5 พร้อม EA…'); }
+  try { writeStartFiles(plan); } catch (e) { bad('เขียนไฟล์ตั้งค่าไม่ได้: ' + errMsg(e)); return { ok: false, steps }; }
+  try { const p = spawn(launch.cmd, launch.args, { env, detached: true, stdio: 'ignore' }); p.unref(); ok(`กำลังเปิด MT5 พร้อม EA (พอร์ต ${a.port})…`); }
   catch (e) { bad('เปิด MT5 ไม่ได้: ' + errMsg(e)); return { ok: false, steps }; }
   return { ok: true, steps };
 });
@@ -568,10 +534,61 @@ handle('open-site', (_e, url) => {
   return true;
 });
 handle('mt5-positions', (_e, on) => mt5.positions(on));
-handle('mt5-deals', (_e, from, to) => mt5.deals(from, to));
+handle('mt5-deals', (_e, from, to, account) => (account ? bridgeOf(account) : prim()).deals(from, to));
 handle('mt5-ea-source', () => fs.readFileSync(path.join(ROOT, 'mt5', 'PriceTrackerBridge.mq5'), 'utf8'));
+// the hooks of the primary account (watchlist quotes, positions push, journal); every account gets its own link
+let primaryHooks: Mt5Hooks | null = null, lastPrimary: string | null = null, ctxAcc: string | null = null;
+function markSeen(id: string): void {
+  const a = acct(id);
+  if (a && !a.eaSeen) { settings.accounts = ACC.updateAccount(settings.accounts, id, { eaSeen: true }); saveSettings(); }
+  if (id === settings.accounts[0]?.id && !settings.mt5.eaSeen) { settings.mt5.eaSeen = true; saveSettings(); }
+}
+function primaryChanged(): void {
+  const p = primary()?.id ?? null;
+  if (p === lastPrimary) return;
+  lastPrimary = p; state.quotes = {};
+  if (p) log.info('mt5', 'บัญชีหลัก (ราคาใน watchlist): ' + (acct(p)?.nickname || p));
+  const snap = prim().getPositions(); send('positions', snap); api.broadcast('positions', snap); send('journal-changed', null);
+}
+/** Hooks of one account's link: the primary account goes through `primaryHooks`, the others only feed their own
+ *  journal, positions and status. Chart data of a slot comes only from the account that slot asked. */
+function hooksFor(id: string): Mt5Hooks {
+  const isPrim = (): boolean => (lastPrimary ?? primary()?.id) === id;
+  const as = (f: () => void): void => { const prev = ctxAcc; ctxAcc = id; try { f(); } finally { ctxAcc = prev; } };
+  return {
+    symbols: () => settings.symbols,
+    quote: (q) => { if (isPrim() && primaryHooks) primaryHooks.quote(q); },
+    chart: (m) => { if ((slotOwner[m.slot || 'main'] || lastPrimary) === id) send('chart', { ...m, acc: id }); },
+    status: () => { primaryChanged(); state.connected = mt5.status().connected; state.loggedIn = state.connected; sendStatus(); sendAccounts(); },
+    positions: (p) => { accPositions[id] = p; if (isPrim()) primaryHooks?.positions?.(p); else if (p) journalOf(id).onPositions(p); sendAccounts(); },
+    hello: (info) => {
+      markSeen(id);
+      as(() => {
+        if (isPrim() && primaryHooks?.hello) primaryHooks.hello(info);
+        else { eaHello(info); journalOf(id).onConnect(info); if ((info.caps || []).includes('pos')) bridges.get(id)?.positions(true); send('journal-changed', null); }
+      });
+      sendAccounts();
+    },
+    disconnect: () => { accPositions[id] = null; if (isPrim()) primaryHooks?.disconnect?.(); else journalOf(id).onDisconnect(); primaryChanged(); sendAccounts(); },
+  };
+}
+/** One link per enabled account; restarts a link whose port changed (or all with `force`). */
+function syncBridges(force = false): void {
+  for (const [id, b] of bridges) {
+    const a = acct(id);
+    if (settings.source !== 'mt5' || !a || !a.enabled) { b.stop(); bridges.delete(id); bridgePort.delete(id); accPositions[id] = null; for (const k of Object.keys(slotOwner)) if (slotOwner[k] === id) delete slotOwner[k]; }
+  }
+  if (settings.source === 'mt5') {
+    for (const a of enabledAccounts()) {
+      let b = bridges.get(a.id);
+      if (!b) { b = mt5mod.createBridge(a.id); bridges.set(a.id, b); }
+      if (force || bridgePort.get(a.id) !== a.port) { b.start(a.port, hooksFor(a.id)); bridgePort.set(a.id, a.port); }
+    }
+  }
+  primaryChanged(); sendStatus(); sendAccounts();
+}
 function startMt5(): void {
-  mt5.start(settings.mt5.port, {
+  primaryHooks = {
     symbols: () => settings.symbols,
     quote: (q) => { if (settings.source === 'mt5') acceptQuote(q); },
     chart: (m) => { if (settings.source === 'mt5') send('chart', m); },
@@ -579,103 +596,215 @@ function startMt5(): void {
     positions: (p) => { send('positions', p); api.broadcast('positions', p); journal().onPositions(p); notesOnPositions(p); },
     hello: (info) => { eaHello(info); journal().onConnect(info); if ((info.caps || []).includes('pos')) mt5.positions(true); send('journal-changed', null); },
     disconnect: () => { journal().onDisconnect(); notes().reset(); },
-  });
+  };
+  syncBridges(true);
 }
-// ---------------- MT5 auto-launch: start MT5 minimized when needed, close the copy we started on quit ----------------
-const AUTO = { started: Date.now(), launchedByApp: false, launching: false, tries: [] as number[], timer: null as ReturnType<typeof setInterval> | null, gaveUp: false, noPlan: false };
+// ---------------- MT5 auto-launch (per account): start MT5 minimized when needed, close the copies we started on quit ----------------
+interface AutoAcc { launchedByApp: boolean; launching: boolean; tries: number[]; gaveUp: boolean; noPlan: boolean; t?: ReturnType<typeof setTimeout> }
+const AUTO = { started: Date.now(), timer: null as ReturnType<typeof setInterval> | null, busy: false, acc: new Map<string, AutoAcc>() };
+const autoOf = (id: string): AutoAcc => { let x = AUTO.acc.get(id); if (!x) { x = { launchedByApp: false, launching: false, tries: [], gaveUp: false, noPlan: false }; AUTO.acc.set(id, x); } return x; };
 /** A launch plan that found MT5 (launch command present). */
 type ReadyPlan = LaunchPlan & { launch: NonNullable<LaunchPlan['launch']> };
-function mt5Plan(withEA: boolean): ReadyPlan | null {
-  const dir = findMt5ExpertDirs()[0]; if (!dir) return null;
-  const sym = mt5.status().symbols.find((x) => /^XAUUSD/i.test(x));
-  const plan = mt5.planLaunch({ expertsDir: dir, platform: process.platform, appBundles: mt5Bundles(), symbol: sym, period: 'M5' });
+function readyPlan(a: Mt5Account, withEA: boolean): ReadyPlan | null {
+  const plan = planFor(a, { symbol: chartSymbol(a.id) || chartSymbol(), period: 'M5' });
   if (!plan || plan.missing || !plan.launch) return null;
-  if (withEA) { try { fs.mkdirSync(path.dirname(plan.iniPath), { recursive: true }); fs.writeFileSync(plan.iniPath, plan.ini); } catch (_) { /* MT5 opens without the startup chart */ } }
+  if (withEA) { try { writeStartFiles(plan); } catch (_) { /* MT5 opens without the startup chart */ } }
   return plan as ReadyPlan;
 }
-function mt5IsRunning(): boolean {
-  try { return /terminal64/i.test(String(execFileSync(process.platform === 'win32' ? 'tasklist' : 'pgrep', process.platform === 'win32' ? ['/FI', 'IMAGENAME eq terminal64.exe'] : ['-fl', 'terminal64'], { encoding: 'utf8', timeout: 4000 }))); }
-  catch (_) { return false; }
-}
-function mt5AutoCheck(): void {
-  const st = mt5.status();
-  const d = mt5Auto.decide({ source: settings.source, enabled: settings.mt5.autoLaunch !== false, connected: st.connected, running: st.connected ? true : mt5IsRunning(),
-    launching: AUTO.launching, tries: AUTO.tries, now: Date.now(), sinceStart: Date.now() - AUTO.started, eaSeen: !!settings.mt5.eaSeen });
-  if (d.act !== 'launch') { if (d.why === 'gave-up' && !AUTO.gaveUp) { AUTO.gaveUp = true; log.warn('mt5', 'เปิด MT5 อัตโนมัติไม่สำเร็จ 3 ครั้งใน 1 ชม. — หยุดลองแล้ว เปิด MT5 เองได้'); } return; }
-  const plan = mt5Plan(d.withEA);
-  if (!plan) { if (!AUTO.noPlan) { AUTO.noPlan = true; log.warn('mt5', 'เปิด MT5 อัตโนมัติไม่ได้: หาโปรแกรม MT5 ไม่เจอ'); } return; }
-  const c = mt5Auto.minimized(plan, process.platform, d.withEA);
-  AUTO.tries.push(Date.now()); AUTO.launching = true; AUTO.launchedByApp = true;
-  log.info('mt5', 'เปิด MT5 ให้อัตโนมัติ (ย่อหน้าต่าง)' + (d.withEA ? ' พร้อมติด EA' : ''), { cmd: c.cmd, args: c.args });
+/** Start one account's terminal: minimized (auto-launch) or in front (a new account: the user logs in there). */
+function launchAccount(a: Mt5Account, { withEA, min }: { withEA: boolean; min: boolean }): boolean {
+  const s = autoOf(a.id), plan = readyPlan(a, withEA);
+  if (!plan) { if (!s.noPlan) { s.noPlan = true; log.warn('mt5', `เปิด MT5 ของ "${a.nickname}" ไม่ได้: หาโปรแกรม MT5 ไม่เจอ`); } return false; }
+  const c = mt5Auto.startCmd(plan, process.platform, { withEA, min });
+  s.tries.push(Date.now()); s.launching = true; s.launchedByApp = true;
+  log.info('mt5', `เปิด MT5 "${a.nickname}" (พอร์ต ${a.port})${min ? ' แบบย่อหน้าต่าง' : ''}${withEA ? ' พร้อมติด EA' : ''}`, { cmd: c.cmd, args: c.args });
   try { const p = spawn(c.cmd, c.args, { env: { ...process.env, ...c.env }, detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: !!c.verbatim }); p.on('error', (e) => log.warn('mt5', 'เปิด MT5 ไม่ได้: ' + e.message)); p.unref(); }
   catch (e) { log.warn('mt5', 'เปิด MT5 ไม่ได้: ' + errMsg(e)); }
-  setTimeout(() => { AUTO.launching = false; }, 60000);           // MT5 under wine can take ~30-60 s to come up
+  clearTimeout(s.t); s.t = setTimeout(() => { s.launching = false; }, 60000);           // MT5 under wine can take ~30-60 s to come up
   send('mt5-auto', { state: 'launching' });
+  return true;
+}
+async function mt5AutoCheck(): Promise<void> {
+  if (AUTO.busy) return;
+  AUTO.busy = true;
+  try {
+    const en = enabledAccounts();
+    if (en.some((a) => !isConn(a.id))) { RUN.procs = await listProcs(); RUN.at = Date.now(); }
+    const run = ACC.runningFor(settings.accounts, RUN.procs, process.platform);
+    for (const a of en) {
+      const s = autoOf(a.id), connected = isConn(a.id);
+      const d = mt5Auto.decide({ source: settings.source, enabled: settings.mt5.autoLaunch !== false && a.autoLaunch, connected, running: connected || run[a.id] != null,
+        launching: s.launching, tries: s.tries, now: Date.now(), sinceStart: Date.now() - AUTO.started, eaSeen: !!a.eaSeen });
+      if (d.act !== 'launch') { if (d.why === 'gave-up' && !s.gaveUp) { s.gaveUp = true; log.warn('mt5', `เปิด MT5 "${a.nickname}" อัตโนมัติไม่สำเร็จ 3 ครั้งใน 1 ชม. — หยุดลองแล้ว เปิด MT5 เองได้`); } continue; }
+      launchAccount(a, { withEA: d.withEA, min: true });
+    }
+  } finally { AUTO.busy = false; sendAccounts(); }
 }
 function mt5AutoStart(): void {
   // users from before this version already have the EA on a chart (MT5 restores it): don't add a second one
   if (!settings.mt5.eaSeen && (Object.keys(settings.mt5.eaAttempted || {}).length || fs.existsSync(path.join(app.getPath('userData'), 'journal')))) { settings.mt5.eaSeen = true; saveSettings(); }
+  const first = settings.accounts[0];
+  if (first && settings.mt5.eaSeen && !first.eaSeen && !first.mt5Folder) { settings.accounts = ACC.updateAccount(settings.accounts, first.id, { eaSeen: true }); saveSettings(); }
   if (AUTO.timer) clearInterval(AUTO.timer);
-  AUTO.started = Date.now(); AUTO.timer = setInterval(mt5AutoCheck, 5000);
+  AUTO.started = Date.now(); AUTO.timer = setInterval(() => { void mt5AutoCheck(); }, 5000);
 }
 function mt5AutoQuit(): void {
   if (AUTO.timer) clearInterval(AUTO.timer);
-  if (!AUTO.launchedByApp || settings.mt5.closeOnQuit === false) return;
-  const plan = mt5Plan(false); if (!plan) return;
-  const c = mt5Auto.closeCmd(plan, process.platform);
-  try { spawn(c.cmd, c.args, { env: { ...process.env, ...c.env }, detached: true, stdio: 'ignore', windowsHide: true }).unref(); log.info('mt5', 'ปิด MT5 ที่แอปเปิดไว้'); } catch (_) { /* MT5 already gone */ }
+  if (settings.mt5.closeOnQuit === false) return;
+  const ours = settings.accounts.filter((a) => AUTO.acc.get(a.id)?.launchedByApp);
+  if (!ours.length) return;
+  const procs = listProcsSync(), run = ACC.runningFor(settings.accounts, procs, process.platform);
+  const ourPids = new Set(ours.map((a) => run[a.id]).filter((p): p is number => p != null));
+  const all = procs.every((p) => ourPids.has(p.pid));           // macOS: every terminal in the bottle is ours → one graceful taskkill
+  let closedAll = false;
+  for (const a of ours) {
+    const plan = readyPlan(a, false); if (!plan || closedAll) continue;
+    const c = mt5Auto.closeOne(plan, process.platform, { pid: run[a.id] ?? null, all: IS_MAC && all });
+    if (!c) continue;
+    if (IS_MAC && all) closedAll = true;
+    try { spawn(c.cmd, c.args, { env: { ...process.env, ...c.env }, detached: true, stdio: 'ignore', windowsHide: true }).unref(); log.info('mt5', `ปิด MT5 "${a.nickname}" ที่แอปเปิดไว้`); } catch (_) { /* MT5 already gone */ }
+  }
 }
-handle('mt5-auto-now', () => { AUTO.tries = []; AUTO.gaveUp = false; AUTO.started = 0; mt5AutoCheck(); return true; });
-// ---------------- EA auto-update: copy + compile the bundled EA when MT5 runs an older one ----------------
-let eaUpdating = false, eaWaiter: ((info: Mt5Info | null) => void) | null = null;
+handle('mt5-auto-now', () => { for (const s of AUTO.acc.values()) { s.tries = []; s.gaveUp = false; } AUTO.started = 0; void mt5AutoCheck(); return true; });
+// ---------------- EA auto-update (per account): copy + compile the bundled EA when MT5 runs an older one ----------------
+const eaUpdating = new Set<string>(), eaWaiters = new Map<string, (info: Mt5Info | null) => void>();
 const eaSource = (): Buffer => fs.readFileSync(path.join(ROOT, 'mt5', 'PriceTrackerBridge.mq5'));
 const EA_BUNDLED = eaUpd.bundledBuild(fs.readFileSync(path.join(ROOT, 'mt5', 'PriceTrackerBridge.mq5'), 'utf8'));
 const fmtBuild = (b: number | null): string => (b == null ? '?' : (b / 100).toFixed(2));
-function eaHello(info: Mt5Info): void {
+/** EA hello of an account (`accId`: the account whose hook is running). */
+function eaHello(info: Mt5Info, accId: string = ctxAcc || primary()?.id || 'a1'): void {
   if (!settings.mt5.eaSeen) { settings.mt5.eaSeen = true; saveSettings(); }
-  if (eaWaiter && EA_BUNDLED && eaUpd.helloBuild(info) >= EA_BUNDLED) { eaWaiter(info); eaWaiter = null; }
+  const w = eaWaiters.get(accId);
+  if (w && EA_BUNDLED && eaUpd.helloBuild(info) >= EA_BUNDLED) { eaWaiters.delete(accId); w(info); }
   const account = String(info.server || '') + '|' + (info.login || '');
-  const d = eaUpd.shouldUpdate({ info, bundled: EA_BUNDLED, enabled: settings.mt5.autoUpdateEA !== false, attempted: settings.mt5.eaAttempted || {}, account, running: eaUpdating });
-  if (d.ok) updateEA({ account, from: d.have }).catch((e: unknown) => log.warn('mt5', 'อัปเดต EA ล้มเหลว: ' + errMsg(e)));
+  const d = eaUpd.shouldUpdate({ info, bundled: EA_BUNDLED, enabled: settings.mt5.autoUpdateEA !== false, attempted: settings.mt5.eaAttempted || {}, account, running: eaUpdating.has(accId) });
+  if (d.ok) updateEA({ accId, account, from: d.have }).catch((e: unknown) => log.warn('mt5', 'อัปเดต EA ล้มเหลว: ' + errMsg(e)));
 }
-async function updateEA({ account = '', from = null, force = false }: { account?: string; from?: number | null; force?: boolean } = {}): Promise<StepsResult> {
-  if (eaUpdating) return { ok: false, steps: [{ ok: false, t: 'กำลังอัปเดตอยู่' }] };
-  eaUpdating = true;
+async function updateEA({ accId = primary()?.id || 'a1', account = '', from = null, force = false }: { accId?: string; account?: string; from?: number | null; force?: boolean } = {}): Promise<StepsResult> {
+  const a = acct(accId);
+  if (!a) return { ok: false, steps: [{ ok: false, t: 'ไม่พบบัญชี' }] };
+  if (eaUpdating.has(a.id)) return { ok: false, steps: [{ ok: false, t: 'กำลังอัปเดตอยู่' }] };
+  eaUpdating.add(a.id);
+  const who = settings.accounts.length > 1 ? ` (${a.nickname})` : '';
   try {
-    log.info('mt5', `อัปเดต EA: ${from ? fmtBuild(from) : '?'} → ${fmtBuild(EA_BUNDLED)}${force ? ' (สั่งเอง)' : ''}`);
-    send('ea-update', { state: 'start', msg: `กำลังอัปเดต EA ใน MT5 เป็น ${fmtBuild(EA_BUNDLED)}…` });
+    log.info('mt5', `อัปเดต EA${who}: ${from ? fmtBuild(from) : '?'} → ${fmtBuild(EA_BUNDLED)}${force ? ' (สั่งเอง)' : ''}`);
+    send('ea-update', { state: 'start', msg: `กำลังอัปเดต EA ใน MT5${who} เป็น ${fmtBuild(EA_BUNDLED)}…` });
     if (EA_BUNDLED) { settings.mt5.eaAttempted = { ...(settings.mt5.eaAttempted || {}), [account]: EA_BUNDLED }; saveSettings(); }
-    const dirs = findMt5ExpertDirs(), first = dirs[0];
-    const plan = first ? mt5.planLaunch({ expertsDir: first, platform: process.platform, appBundles: mt5Bundles() }) : null;
+    const dirs = expertsDirsOf(a), first = dirs[0];
+    const plan = first ? mt5mod.planLaunch({ expertsDir: first, platform: process.platform, appBundles: mt5Bundles() }) : null;
     if (plan && plan.wine) log.info('mt5', 'อัปเดต EA: ใช้ wine ' + plan.wine);
     const r = await eaUpd.install({ dirs, source: eaSource(), plan, deps: { spawn, log } });
-    if (!r.ok) { send('ea-update', { state: 'fail', msg: 'อัปเดต EA อัตโนมัติไม่สำเร็จ — ' + r.steps.filter((x) => !x.ok).map((x) => x.t).join(' · '), steps: r.steps, manual: true }); return r; }
+    if (!r.ok) { send('ea-update', { state: 'fail', msg: `อัปเดต EA${who} อัตโนมัติไม่สำเร็จ — ` + r.steps.filter((x) => !x.ok).map((x) => x.t).join(' · '), steps: r.steps, manual: true }); return r; }
     // MT5 reloads the running EA when its .ex5 changes → wait for its hello with the new build
-    const got = await new Promise<Mt5Info | null>((res) => { eaWaiter = res; setTimeout(() => { if (eaWaiter === res) { eaWaiter = null; res(null); } }, 60000); });
-    if (got) { log.info('mt5', 'อัปเดต EA สำเร็จ: ' + fmtBuild(EA_BUNDLED)); send('ea-update', { state: 'ok', msg: `อัปเดต EA เป็น ${fmtBuild(EA_BUNDLED)} แล้ว` }); return { ...r, ok: true }; }
-    send('ea-update', { state: 'fail', msg: 'compile แล้ว แต่ EA บนกราฟยังเป็นรุ่นเดิม — ลาก PriceTrackerBridge ลงกราฟใหม่ใน MT5', steps: r.steps });
+    const got = await new Promise<Mt5Info | null>((res) => { eaWaiters.set(a.id, res); setTimeout(() => { if (eaWaiters.get(a.id) === res) { eaWaiters.delete(a.id); res(null); } }, 60000); });
+    if (got) { log.info('mt5', `อัปเดต EA${who} สำเร็จ: ` + fmtBuild(EA_BUNDLED)); send('ea-update', { state: 'ok', msg: `อัปเดต EA${who} เป็น ${fmtBuild(EA_BUNDLED)} แล้ว` }); return { ...r, ok: true }; }
+    send('ea-update', { state: 'fail', msg: `compile แล้ว แต่ EA บนกราฟ${who}ยังเป็นรุ่นเดิม — ลาก PriceTrackerBridge ลงกราฟใหม่ใน MT5`, steps: r.steps });
     return { ...r, ok: false, reattach: true };
-  } finally { eaUpdating = false; }
+  } finally { eaUpdating.delete(a.id); }
 }
-handle('mt5-update-ea', () => updateEA({ account: String(mt5.status().server || ''), from: mt5.status().eaBuild, force: true }));
+handle('mt5-update-ea', (_e, account) => { const b = bridgeOf(account), a = acct(account) || primary(); return updateEA({ accId: a?.id, account: String(b.status().server || ''), from: b.status().eaBuild, force: true }); });
 handle('mt5-ea-info', () => ({ bundled: EA_BUNDLED, running: mt5.status().connected ? eaUpd.helloBuild({ build: mt5.status().eaBuild, v: mt5.status().eaVersion ?? undefined }) : null, auto: settings.mt5.autoUpdateEA !== false }));
-handle('mt5-open-editor', () => {
-  const dir = findMt5ExpertDirs()[0]; if (!dir) return false;
+handle('mt5-open-editor', (_e, account) => {
+  const a = acct(account) || primary(); const dir = a ? expertsDirsOf(a)[0] : findMt5ExpertDirs()[0]; if (!dir) return false;
   try { fs.writeFileSync(path.join(dir, 'PriceTrackerBridge.mq5'), eaSource()); } catch (_) { /* opens the old copy */ }
-  const plan = mt5.planLaunch({ expertsDir: dir, platform: process.platform, appBundles: mt5Bundles() });
+  const plan = mt5mod.planLaunch({ expertsDir: dir, platform: process.platform, appBundles: mt5Bundles() });
   if (!plan || !plan.editor) { shell.showItemInFolder(path.join(dir, 'PriceTrackerBridge.mq5')); return 'folder'; }
   const p = spawn(plan.editor.cmd, plan.editor.args, { env: { ...process.env, ...(plan.env || {}) }, detached: true, stdio: 'ignore' }); p.unref();
   log.info('mt5', 'เปิด MetaEditor', plan.editor);
   return true;
 });
-
-// ---------------- trading journal (my MT5 history, stored on this computer only) ----------------
-let _journal: Journal | null = null;
-function journal(): Journal {
-  if (!_journal) _journal = createJournal({ dir: path.join(app.getPath('userData'), 'journal'), mt5: { connected: () => mt5.status().connected, deals: (a: number, b: number) => mt5.deals(a, b) }, log });
-  return _journal;
+// ---------------- accounts: list / change / remove, and "add account" (a new portable MT5 terminal) ----------------
+const accountsView = (): AccountsView => ({ list: accountStatuses(), positions: { ...accPositions } });
+handle('mt5-accounts', () => accountsView());
+handle('mt5-accounts-set', (_e, op) => {
+  const taken = [settings.api.port];
+  if (op.op === 'update') settings.accounts = ACC.updateAccount(settings.accounts, op.id, op.patch, { taken });
+  else if (op.op === 'remove') { settings.accounts = ACC.removeAccount(settings.accounts, op.id); journals.delete(op.id); }
+  else if (op.op === 'add') settings.accounts = ACC.addAccount(settings.accounts, op.account || {}, { taken });
+  else if (op.op === 'launch') { const a = acct(op.id); if (a) launchAccount(a, { withEA: !a.eaSeen, min: false }); }
+  saveSettings(); syncBridges();
+  log.info('mt5', 'บัญชี MT5: ' + op.op + (('id' in op && op.id) ? ' ' + op.id : ''));
+  return settings.accounts;
+});
+/** The user's MT5 install folder to copy for a new account (the folder with terminal64.exe). */
+function mt5InstallDir(): string | null {
+  for (const d of findMt5ExpertDirs()) {
+    const data = path.dirname(path.dirname(d));
+    let inst = data;
+    if (IS_WIN) { try { const o = fs.readFileSync(path.join(data, 'origin.txt'), 'utf16le').replace(/^﻿/, '').trim(); if (o && /terminal/i.test(data)) inst = o; } catch (_) { /* portable install */ } }
+    if (fs.existsSync(path.join(inst, 'terminal64.exe'))) return inst;
+  }
+  return null;
 }
-handle('journal-get', () => (mt5.status().connected ? journal().get() : journal().openLast()));
+handle('mt5-account-add', async (_e, o = {}) => {
+  const steps: Step[] = [], ok = (t: string): void => { steps.push({ ok: true, t }); log.info('mt5', 'เพิ่มบัญชี: ' + t); }, bad = (t: string): void => { steps.push({ ok: false, t }); log.warn('mt5', 'เพิ่มบัญชี: ' + t); };
+  if (settings.accounts.length >= ACC.MAX_ACCOUNTS) { bad(`เพิ่มได้สูงสุด ${ACC.MAX_ACCOUNTS} บัญชี`); return { ok: false, steps }; }
+  // 1. the MT5 folder to copy: Windows → the user picks it (we suggest the one we found); macOS → the MT5 inside the Wine bottle
+  let src = mt5InstallDir();
+  if (IS_WIN || !src) {
+    const r = await showOpen({ title: 'เลือกโฟลเดอร์ MT5 ที่ติดตั้งไว้ (ที่มีไฟล์ terminal64.exe)', defaultPath: src || process.env.ProgramFiles || app.getPath('home'), properties: ['openDirectory'] });
+    if (r.canceled || !r.filePaths[0]) { bad('ยกเลิก — ยังไม่ได้เลือกโฟลเดอร์ MT5'); return { ok: false, steps }; }
+    src = r.filePaths[0];
+  }
+  if (!fs.existsSync(path.join(src, 'terminal64.exe'))) { bad('โฟลเดอร์นี้ไม่มี terminal64.exe — เลือกโฟลเดอร์ที่ติดตั้ง MT5'); return { ok: false, steps }; }
+  ok('ใช้ MT5 จาก ' + src);
+  // 2. a new portable folder (copy without saved logins, chart profiles, history and logs)
+  const taken = [settings.api.port], next = ACC.addAccount(settings.accounts, { nickname: o.nickname }, { taken }), a = next[next.length - 1] as Mt5Account;
+  const dest = ACC.newAccountFolder({ platform: process.platform, home: app.getPath('home'), sourceDir: src, id: a.id });
+  if (!dest) { bad('MT5 นี้ไม่ได้อยู่ใน drive_c ของ Wine — สร้างโฟลเดอร์ใหม่ให้ไม่ได้'); return { ok: false, steps }; }
+  try {
+    if (!fs.existsSync(path.join(dest, 'terminal64.exe'))) {
+      send('ea-update', { state: 'start', msg: 'กำลังคัดลอก MT5 สำหรับบัญชีใหม่… (อาจใช้เวลา 1–2 นาที)' });
+      await fs.promises.cp(src, dest, { recursive: true, filter: (f) => !ACC.skipOnCopy(path.relative(src as string, f)) });
+    }
+    ok('สร้างโฟลเดอร์ MT5 ใหม่: ' + dest);
+  } catch (e) { bad('คัดลอก MT5 ไม่ได้: ' + errMsg(e)); return { ok: false, steps }; }
+  a.mt5Folder = dest; a.autoLaunch = true;
+  // 3. EA into the new folder + compile there
+  const exp = path.join(dest, 'MQL5', 'Experts');
+  try { fs.mkdirSync(exp, { recursive: true }); } catch (_) { /* reported by install */ }
+  const plan0 = mt5mod.planLaunch({ expertsDir: exp, platform: process.platform, appBundles: mt5Bundles() });
+  const r = await eaUpd.install({ dirs: [exp], source: eaSource(), plan: plan0, deps: { spawn, log } });
+  steps.push(...r.steps);
+  // 4. the account (next free port) + its link, then 5. start the terminal so the user logs in there themselves
+  settings.accounts = [...settings.accounts, a]; saveSettings(); syncBridges();
+  ok(`บัญชี "${a.nickname}" ใช้พอร์ต ${a.port}`);
+  if (launchAccount(a, { withEA: true, min: false })) ok('เปิด MT5 ของบัญชีใหม่แล้ว — login บัญชีโบรกเกอร์ในหน้าต่าง MT5 นั้นเอง');
+  else bad('เปิด MT5 ไม่ได้ — เปิด ' + path.join(dest, 'terminal64.exe') + ' /portable เอง');
+  send('ea-update', { state: 'ok', msg: `เพิ่มบัญชี "${a.nickname}" แล้ว (พอร์ต ${a.port})` });
+  return { ok: steps.every((x) => x.ok) || r.ok, steps, account: a };
+});
+handle('notice-ack', (_e, id) => { settings.notices = (settings.notices || []).filter((n) => n !== id); saveSettings(); return true; });
+
+// ---------------- trading journal (my MT5 history, stored on this computer only — one per account) ----------------
+let _journal: Journal | null = null;
+const journals = new Map<string, Journal>();
+function journalOf(id: string): Journal {
+  let j = journals.get(id);
+  if (!j) {
+    const b = (): Bridge => bridges.get(id) || idle;
+    j = createJournal({ dir: path.join(app.getPath('userData'), 'journal'), mt5: { connected: () => b().status().connected, deals: (a: number, c: number) => b().deals(a, c) }, log, accountId: id });
+    journals.set(id, j);
+  }
+  return j;
+}
+/** the primary account's journal */
+function journal(): Journal { return (_journal = journalOf(primary()?.id || settings.accounts[0]?.id || 'a1')); }
+/** every account's deals (each carries `acc`) so the journal page can show all accounts or one */
+function journalView(): JournalView {
+  const p = primary()?.id, base = mt5.status().connected ? journal().get() : journal().openLast();
+  const deals = [...base.deals], accounts: JournalView['accounts'] = [];
+  for (const a of settings.accounts) {
+    const v = a.id === p ? base : journals.get(a.id)?.get();
+    if (!v || !v.account) continue;
+    accounts.push({ id: a.id, nickname: a.nickname, currency: v.account.currency });
+    if (a.id !== p) deals.push(...v.deals);
+  }
+  if (accounts.length > 1) deals.sort((x, y) => x.time - y.time);
+  return { ...base, deals, accounts };
+}
+app.on('before-quit', () => { for (const j of journals.values()) j.flush(); });
+handle('journal-get', () => journalView());
 handle('journal-sync', async () => { const r = await journal().sync(); send('journal-changed', null); return { ...r, ...journal().get().status }; });
 handle('journal-import-all', async () => { const r = await journal().importAll((p) => send('journal-import', p)); send('journal-changed', null); return r; });
 handle('journal-import-cancel', () => journal().cancelImport());
@@ -722,7 +851,8 @@ listen('analysis', (_e, a) => { state.analysis = a; });
 listen('log', (_e, e) => { log.write(e.level || 'info', e.source || 'ui', e.msg, e.data); });
 listen('open-log-file', () => { const f = log.file(); if (f) void shell.openPath(f); });
 listen('open-log-folder', () => { const f = log.file(); if (f) shell.showItemInFolder(f); });
-handle('get-settings', () => ({ mt5: settings.mt5, source: settings.source, api: settings.api, webhook: settings.webhook, telegram: settings.telegram, net: settings.net, openAtLogin: settings.openAtLogin, version: app.getVersion(), logFile: log.file(), userData: app.getPath('userData') }));
+handle('get-settings', () => ({ mt5: settings.mt5, source: settings.source, api: settings.api, webhook: settings.webhook, telegram: settings.telegram, net: settings.net, openAtLogin: settings.openAtLogin, version: app.getVersion(), logFile: log.file(), userData: app.getPath('userData'),
+  accounts: settings.accounts, notices: settings.notices || [] }));
 handle('set-settings', (_e, s) => {
   const apiChanged = JSON.stringify(s.api) !== JSON.stringify(settings.api);
   settings.api = { ...settings.api, ...s.api, port: Math.max(1024, Math.min(65535, parseInt(String(s.api.port), 10) || 8787)) };
@@ -732,8 +862,12 @@ handle('set-settings', (_e, s) => {
   if (s.mt5 && typeof s.mt5.autoUpdateEA === 'boolean') settings.mt5.autoUpdateEA = s.mt5.autoUpdateEA;
   if (s.mt5 && typeof s.mt5.autoLaunch === 'boolean') settings.mt5.autoLaunch = s.mt5.autoLaunch;
   if (s.mt5 && typeof s.mt5.closeOnQuit === 'boolean') settings.mt5.closeOnQuit = s.mt5.closeOnQuit;
-  const mt5Port = s.mt5 && s.mt5.port != null ? +s.mt5.port : 0;
-  if (mt5Port && mt5Port !== settings.mt5.port) { settings.mt5.port = Math.max(1024, Math.min(65535, mt5Port)); if (settings.source === 'mt5') startMt5(); }
+  // the port field of the settings form = account #1's port (other accounts: Settings → MT5 accounts)
+  const mt5Port = s.mt5 && s.mt5.port != null ? +s.mt5.port : 0, first = settings.accounts[0];
+  if (mt5Port && first && mt5Port !== first.port) {
+    try { settings.accounts = ACC.updateAccount(settings.accounts, first.id, { port: mt5Port }, { taken: [settings.api.port] }); settings.mt5.port = mt5Port; syncBridges(); }
+    catch (e) { log.warn('settings', errMsg(e)); }
+  }
   if (typeof s.openAtLogin === 'boolean' && s.openAtLogin !== settings.openAtLogin) {
     settings.openAtLogin = s.openAtLogin;
     try { app.setLoginItemSettings({ openAtLogin: s.openAtLogin }); } catch (e) { log.warn('settings', 'ตั้งเปิดพร้อมเครื่องไม่สำเร็จ: ' + errMsg(e)); }
@@ -761,40 +895,14 @@ handle('fetch-text', async (_e, url) => {
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return (await r.text()).slice(0, 2e6);
 });
-handle('sign-out', async () => {
-  log.warn('auth', 'ผู้ใช้สั่งออกจากระบบ — ล้าง session ของ WebTrader');
-  await session.fromPartition('persist:vcg').clearStorageData();
-  state.connected = false; void trader()?.loadURL(WEBTRADER_URL);
-  return true;
-});
 handle('notify', async (_e, { event, payload, text }) => {
   api.broadcast(event, payload);
   return notify.send(settings, event, payload, text);
 });
 
-// ---------------- network monitor ----------------
-const netState = { rtt: null as number | null, fails: 0, delays: [] as number[], base: [] as number[], reconnects: 0, level: 'ok' as NetLevel, detail: '', probeIx: 0 };
+// ---------------- connection monitor (MT5 links) ----------------
+const netState = { rtt: null as number | null, delays: [] as number[], base: [] as number[], reconnects: 0, level: 'ok' as NetLevel, detail: '', wasConnected: false };
 const median = (a: number[]): number | null => { if (!a.length) return null; const b = [...a].sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
-const PROBE_URLS = ['https://prod-ws-server.anttix.app/', 'https://vcgmarkets.com/favicon.ico'];
-async function probe(): Promise<void> {
-  const t0 = Date.now(), ac = new AbortController(), to = setTimeout(() => ac.abort(), 8000);
-  try {
-    // ping the PRICE server itself (not the website), twice: the 2nd request reuses the open connection,
-    // so it measures the real round-trip instead of DNS + TLS handshake (which made "ping" look like 500–3000 ms)
-    // if the price server refuses plain HTTP, fall back to the website so the pill still means something
-    // through the WebTrader session (same connection pool and cookies as the price feed)
-    const url = PROBE_URLS[netState.probeIx || 0] || PROBE_URLS[0] || '', ses = session.fromPartition('persist:vcg');
-    const hit = (): Promise<Response> => ses.fetch(url + (url.includes('?') ? '&' : '?') + '_=' + Date.now(), { method: 'HEAD', cache: 'no-store', signal: ac.signal });
-    await hit(); const t1 = Date.now(); await hit();
-    netState.rtt = Date.now() - t1; netState.fails = 0; void t0;
-  } catch (_) {
-    netState.fails++; netState.rtt = null;
-    // prices still arriving → the probe target is the problem, not the network: try the next target
-    if (state.lastTick && Date.now() - state.lastTick < 15000) { netState.probeIx = ((netState.probeIx || 0) + 1) % PROBE_URLS.length; netState.fails = 0; }
-  }
-  clearTimeout(to);
-}
-function hasCrypto(): boolean { return settings.symbols.some((s) => /^(BTC|ETH|SOL|LTC|XRP|BNB|ADA|DOGE)/.test(s)); }
 function fxWeekend(): boolean { const d = new Date(), wd = d.getUTCDay(), h = d.getUTCHours(); return wd === 6 || (wd === 0 && h < 21) || (wd === 5 && h >= 22); }
 function evalNet(): void {
   // "delay" = how much later than usual prices arrive now. Raw (now − quote time) also contains the clock
@@ -802,14 +910,13 @@ function evalNet(): void {
   const b = [...netState.base].sort((x, y) => x - y), floor = b.length >= 20 ? b[Math.floor(b.length * 0.1)] : null, med = median(netState.delays);
   const n = settings.net, delay = med == null ? null : floor == null ? null : Math.max(0, Math.round(med - floor)), since = state.lastTick ? (Date.now() - state.lastTick) / 1000 : null;
   let level: NetLevel = 'ok', detail = '';
-  if (settings.source === 'mt5') {
-    const m = mt5.status(), ago = m.lastTick ? (Date.now() - m.lastTick) / 1000 : null;
-    if (!m.connected) { level = 'down'; detail = 'ยังไม่ได้เชื่อมต่อกับ EA ใน MT5'; }
-    else if (ago != null && ago > n.staleSec && !fxWeekend()) { level = 'stale'; detail = `MT5 ไม่ส่งราคาใหม่ ${Math.round(ago)} วินาที`; }
-  } else if (netState.fails >= 2 && !(since != null && since < 15)) { level = 'offline'; detail = 'ติดต่อเซิร์ฟเวอร์ VCG ไม่ได้ (อินเทอร์เน็ตหลุด?)'; }
-  else if (state.loggedIn && !state.connected) { level = 'down'; detail = 'การเชื่อมต่อราคาหลุด กำลังต่อใหม่'; }
-  else if (state.connected && since != null && since > n.staleSec && (hasCrypto() || !fxWeekend())) { level = 'stale'; detail = `ไม่มีราคาใหม่ ${Math.round(since)} วินาที`; }
-  else if ((netState.rtt != null && netState.rtt > n.slowMs) || (delay != null && delay > n.delayMs)) { level = 'slow'; detail = `เน็ตช้า: ping ${netState.rtt ?? '—'} ms, ราคามาช้ากว่าปกติ ~${delay ?? '—'} ms`; }
+  const m = mt5.status(), ago = m.lastTick ? (Date.now() - m.lastTick) / 1000 : null;
+  if (m.connected !== netState.wasConnected) { if (!m.connected && netState.wasConnected) netState.reconnects++; netState.wasConnected = m.connected; }
+  if (!m.connected) { level = 'down'; detail = 'ยังไม่ได้เชื่อมต่อกับ EA ใน MT5'; }
+  else if (ago != null && ago > n.staleSec && !fxWeekend()) { level = 'stale'; detail = `MT5 ไม่ส่งราคาใหม่ ${Math.round(ago)} วินาที`; }
+  else if (delay != null && delay > n.delayMs) { level = 'slow'; detail = `ราคามาช้ากว่าปกติ ~${delay} ms`; }
+  const down = accountStatuses().filter((x) => x.enabled && !x.connected && !x.primary);
+  if (level === 'ok' && down.length) detail = 'บัญชีที่ยังไม่เชื่อมต่อ: ' + down.map((x) => x.nickname).join(', ');
   if (Date.now() - BOOT < 30000 && level !== 'ok' && !state.connected) { level = netState.level; detail = 'กำลังเริ่มต้น…'; }   // start-up: not an outage
   if (level !== netState.level) {
     const worse = ['ok', 'slow', 'stale', 'down', 'offline'].indexOf(level) > ['ok', 'slow', 'stale', 'down', 'offline'].indexOf(netState.level);
@@ -821,14 +928,13 @@ function evalNet(): void {
   let cpu: NetReport['cpu'] = null;
   try {
     const ms = app.getAppMetrics(), pid = (w: BrowserWindow | null): number => (w && !w.isDestroyed() ? w.webContents.getOSProcessId() : -1);
-    const by = (p: number): number | null => { const m = ms.find((x) => x.pid === p); return m ? Math.round(m.cpu.percentCPUUsage) : null; };
+    const by = (p: number): number | null => { const x = ms.find((y) => y.pid === p); return x ? Math.round(x.cpu.percentCPUUsage) : null; };
     const browser = ms.find((x) => x.type === 'Browser'), gpu = ms.find((x) => x.type === 'GPU');
-    cpu = { app: browser ? Math.round(browser.cpu.percentCPUUsage) : null, ui: by(pid(mainWin)), webtrader: by(pid(traderWin)), gpu: gpu ? Math.round(gpu.cpu.percentCPUUsage) : null };
+    cpu = { app: browser ? Math.round(browser.cpu.percentCPUUsage) : null, ui: by(pid(mainWin)), webtrader: null, gpu: gpu ? Math.round(gpu.cpu.percentCPUUsage) : null };
   } catch (_) { /* metrics unavailable */ }
-  const st: NetReport = { cpu, level, detail, rtt: netState.rtt, feedDelay: delay, lastTickAgo: since, reconnects: netState.reconnects, connected: state.connected };
+  const st: NetReport = { cpu, level, detail, rtt: null, feedDelay: delay, lastTickAgo: since, reconnects: netState.reconnects, connected: m.connected };
   send('net', st); api.broadcast('network', st);
 }
-setInterval(probe, 10000);
 setInterval(evalNet, 2000);
 
 // forward logs to the window in batches
@@ -852,14 +958,10 @@ app.whenReady().then(() => {
   refreshTrayMenu();
   updateTray();
   createMain();
-  createTrader();
   adoptClaudeConfig();
   restartApi();
-  if (settings.source === 'mt5') startMt5();
+  startMt5();
   mt5AutoStart();
-  probe();
-  // start-up: check every 0.7 s until the feed is installed and the first price arrives, then every 3 s
-  (function loop() { tick().finally(() => setTimeout(loop, throttled || Date.now() - BOOT > 60000 ? 3000 : 700)); })();
 });
 process.on('uncaughtException', (e) => log.error('app', 'uncaughtException: ' + e.stack));
 process.on('unhandledRejection', (e) => log.error('app', 'unhandledRejection: ' + ((e instanceof Error && e.stack) || String(e))));

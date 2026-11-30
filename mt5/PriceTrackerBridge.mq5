@@ -10,15 +10,20 @@
 //|  2. In Price Tracker choose data source "MT5"                     |
 //|  3. Drag this EA onto any chart (keep that chart open)            |
 //|                                                                   |
+//| Several accounts at once: run one MT5 terminal per account, each  |
+//| in its own portable folder, and give each EA its own InpPort      |
+//| (7788, 7789, ...). Price Tracker sets it for you when it starts   |
+//| the terminal (MQL5/Presets/PriceTrackerBridge-<account>.set).     |
+//|                                                                   |
 //| The EA never places or changes orders. It only READS prices and   |
 //| (when asked) your own positions, pending orders and deal history. |
 //+------------------------------------------------------------------+
 #property copyright "Price Tracker"
-#property version   "1.04"   // keep in sync with "build" in the hello message (1.04 -> 104)
+#property version   "1.05"   // keep in sync with "build" in the hello message (1.05 -> 105)
 #property description "Sends ticks and candles to Price Tracker (127.0.0.1). Read-only: it never trades."
 
 input string InpHost    = "127.0.0.1"; // Price Tracker address
-input int    InpPort    = 7788;        // Price Tracker MT5 port
+input int    InpPort    = 7788;        // Price Tracker MT5 port (one port per MT5 account / terminal)
 input int    InpTimerMs = 100;         // How often to send prices (ms)
 
 struct SubInfo
@@ -169,8 +174,13 @@ bool EnsureConnected()
    g_offset = ServerOffset();
    ArrayResize(g_subs, 0);
    Print("PriceTrackerBridge: connected to Price Tracker");
-   string hello = StringFormat("{\"t\":\"hello\",\"v\":3,\"build\":104,\"caps\":[\"pos\",\"deals\",\"balance\"],\"broker\":\"%s\",\"server\":\"%s\",\"login\":%I64d,\"offset\":%I64d,\"symbols\":[%s]}",
-                               Esc(AccountInfoString(ACCOUNT_COMPANY)), Esc(AccountInfoString(ACCOUNT_SERVER)), (long)AccountInfoInteger(ACCOUNT_LOGIN), g_offset, MarketWatchJson());
+   // read-only account info: login number, server, currency and company (no password, nothing that can trade)
+   string company  = AccountInfoString(ACCOUNT_COMPANY);
+   string server   = AccountInfoString(ACCOUNT_SERVER);
+   string currency = AccountInfoString(ACCOUNT_CURRENCY);
+   long   login    = (long)AccountInfoInteger(ACCOUNT_LOGIN);
+   string hello = StringFormat("{\"t\":\"hello\",\"v\":3,\"build\":105,\"caps\":[\"pos\",\"deals\",\"balance\",\"acct\"],\"broker\":\"%s\",\"company\":\"%s\",\"server\":\"%s\",\"login\":%I64d,\"currency\":\"%s\",\"port\":%d,\"offset\":%I64d,\"symbols\":[%s]}",
+                               Esc(company), Esc(company), Esc(server), login, Esc(currency), (int)InpPort, g_offset, MarketWatchJson());
    return SendLine(hello);
   }
 //+------------------------------------------------------------------+

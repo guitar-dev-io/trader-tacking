@@ -24,10 +24,15 @@ export const jr = $state({
   sort: { k: 'close', dir: -1 },
   page: 0,
   filt: { s: '', side: '', res: '' } as Record<string, string>,
+  /** multi-account: '' = all accounts, else one account id (deals carry `acc`) */
+  acc: store.get<string>('jr.acc', ''),
 });
+export function setAcc(id: string) { jr.acc = id; store.set('jr.acc', id); jr.page = 0; jr.dayFilter = null; }
+/** the accounts in the journal data (2+ → the account filter shows) */
+export const jrAccounts = (): { id: string; nickname: string; currency?: string }[] => ((jr.raw as { accounts?: { id: string; nickname: string; currency?: string }[] } | null)?.accounts) || [];
 
 // ------------------------------------------------------------ formatting
-export const cur = () => (jr.raw && jr.raw.account && jr.raw.account.currency) || 'USD';
+export const cur = () => (jr.acc && jrAccounts().find((a) => a.id === jr.acc)?.currency) || (jr.raw && jr.raw.account && jr.raw.account.currency) || 'USD';
 export function money(v: number | null | undefined, sign = true): string {
   if (v == null || !isFinite(v)) return '—';
   const c = cur(), a = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -56,7 +61,7 @@ function rangeBounds(): [number | null, number | null] {
   }
 }
 export function compute(): Computed {
-  const deals = (jr.raw && jr.raw.deals) || [];
+  const deals = ((jr.raw && jr.raw.deals) || []).filter((d: { acc?: string }) => !jr.acc || !jrAccounts().length || d.acc === jr.acc);
   const all = JOURNAL.trades(deals), ops = JOURNAL.balanceOps(deals);
   const [from, to] = rangeBounds();
   const inR = (t: Trade) => t.closed && (from == null || t.close! >= from) && (to == null || t.close! < to);

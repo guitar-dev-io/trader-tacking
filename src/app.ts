@@ -12,6 +12,7 @@ import './app/app-core';
 import './chart/chart';
 import './app/app-analysis';
 import './app/app-bounce';
+import './app/accounts';
 import './app/app-data';
 import './app/mm-learn';
 import './app/app';

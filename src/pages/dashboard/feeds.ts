@@ -5,9 +5,11 @@ import { TZ } from '../../app/app-core';
 import { dedupe, toCandle, valid } from '../../app/app-data';
 import { DEMO } from '../../app/extras';
 import { MAX, base, quote, tfOf } from './model.svelte';
+import { primaryId } from '../../app/accounts';
 
 export interface Candle { time: number; open: number; high: number; low: number; close: number }
-export interface Feed { key: string; sym: string; tf: number; slot: string; candles: Candle[]; subs: Set<string>; pending: boolean; err: string; at: number; src: string }
+export interface Feed { key: string; sym: string; tf: number; slot: string; candles: Candle[]; subs: Set<string>; pending: boolean; err: string; at: number; src: string;
+  /** MT5 account that feeds it ('' = the primary account) */ acc: string }
 type View = { update?: (f: Feed, full?: boolean) => void };
 
 export const feeds = new Map<string, Feed>();
@@ -17,15 +19,15 @@ const views = new Map<string, View>();             // widget id → its feed cal
 const freeSlot = () => { const used = new Set([...feeds.values()].map((f) => f.slot)); for (let i = 1; i <= MAX; i++) if (!used.has('w' + i)) return 'w' + i; return null; };
 function request(f: Feed) {
   f.pending = true; f.err = ''; f.src = S.source; f.at = Date.now();
-  const req = { symbol: f.sym, candleType: f.tf, to: new Date().toISOString(), inclusive: true, limit: 400, slot: f.slot };
+  const req = { symbol: f.sym, candleType: f.tf, to: new Date().toISOString(), inclusive: true, limit: 400, slot: f.slot, account: (S.source === 'mt5' && f.acc) || undefined };
   try { if (S.source === 'demo') DEMO.requestChart(req); else (window as any).vcg.requestChart(req); } catch (e) { f.err = (e as Error).message; }
 }
-export function acquire(sym: string, tf: number, wid: string, view: View): Feed | null {
-  const key = sym + '|' + tf;
+export function acquire(sym: string, tf: number, wid: string, view: View, acc = ''): Feed | null {
+  const key = sym + '|' + tf + (acc ? '|' + acc : '');
   let f = feeds.get(key);
   if (!f) {
     const slot = freeSlot(); if (!slot) return null;
-    f = { key, sym, tf: +tf, slot, candles: cache.get(key) || [], subs: new Set(), pending: true, err: '', at: 0, src: S.source };
+    f = { key, sym, tf: +tf, slot, candles: cache.get(key) || [], subs: new Set(), pending: true, err: '', at: 0, src: S.source, acc };
     feeds.set(key, f); request(f);
   }
   f.subs.add(wid); views.set(wid, view); return f;
@@ -60,7 +62,8 @@ function upsert(f: Feed, c: Candle) {
 export function tickFeeds() {
   for (const f of feeds.values()) {
     if (f.src !== S.source) { request(f); continue; }
-    const q = quote(f.sym), a = f.candles;
+    // live quotes come from the primary MT5 account: a widget fed by another account keeps its own bars only
+    const q = f.acc && S.source === 'mt5' && f.acc !== primaryId() ? null : quote(f.sym), a = f.candles;
     if (q && a.length && !f.pending) {
       const sec = tfOf(f.tf).sec, t = Math.floor(Date.parse(q.time) / 1000) + TZ, start = Math.floor((t - TZ) / sec) * sec + TZ, last = a[a.length - 1];
       if (start > last.time) upsert(f, { time: start, open: q.bid, high: q.bid, low: q.bid, close: q.bid });

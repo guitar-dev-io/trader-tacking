@@ -17,11 +17,14 @@ import * as RR from '../core/risk-rules';
 import type { RiskReport, RiskDeal, RiskItem } from '../core/risk-rules';
 import { riskRules, getRiskRules, liveAccount } from '../ui/risk/risk-store';
 import { riskUpdate } from './risk-guard';
+import { accounts, accountsNow, accLabel } from './accounts';
 
 // "My orders" (MT5, READ-ONLY): the EA reports the user's own open positions, pending orders and deal history.
 // Shown in the ราคา tab and as lines/markers on the chart. Nothing here can place, change or close an order.
 const POSITIONS = (() => {
   if (!vcg.mt5Positions) return { data: () => null };
+  // multi-account: '' = the primary account (pushed as 'positions'), 'all' = every account, or one account id
+  let primaryData: PositionsSnapshot | null = null, sel: string = store.get('posAcc', '');
   let data: PositionsSnapshot | null = null, subscribed = false, lines: { s: any; l: any; }[] = [], linesFor: any = null, markersApi: any = null, deals: any[]|null = null, dealsSym: any = null, lastKey = '';
   const opt: { onChart: boolean; hist: boolean; days: number } = { onChart: store.get('posOnChart', true), hist: store.get('posHist', false), days: store.get('posDays', 7) };
   const base = (s: any) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
@@ -78,11 +81,27 @@ const POSITIONS = (() => {
     const today = todayRealized == null ? null : todayRealized + t.floating;
     return { cur: c, cent: M.isCentCurrency(c), t, rows, groups, today, todayRealized, risk: { on: RR.anyOn(rules), reports, rules, loaded: todayDeals != null }, orderRk };
   }
+  const selId = (): string | undefined => (sel && sel !== 'all' && accountsNow().list.some((a) => a.id === sel) ? sel : undefined);
+  /** the snapshot shown: the chosen account's, else the primary one */
+  function pickData(): PositionsSnapshot | null { const id = selId(); return id ? accountsNow().positions[id] || null : primaryData; }
+  /** "all accounts": one line per account + totals per currency (USC → USD, other currencies apart) + every position */
+  function allView() {
+    if (sel !== 'all') return null;
+    const v = accountsNow(), rows = v.list.filter((a) => a.enabled).map((a) => {
+      const p = v.positions[a.id], ac = (p && p.acct) || null, fl = p ? (p.positions || []).reduce((x, y) => x + M.floating(y), 0) : null;
+      return { id: a.id, label: accLabel({ ...a, currency: (ac && ac.currency) || a.currency }), state: a.state, currency: (ac && ac.currency) || a.currency || null,
+        balance: ac ? ac.balance : null, equity: ac ? ac.equity : null, floating: fl, margin: ac ? ac.margin ?? null : null, free: ac ? ac.free ?? null : null, positions: p ? (p.positions || []).length : 0, has: !!p };
+    });
+    const totals = M.combineAccounts(rows.filter((r) => r.has));
+    const positions = v.list.flatMap((a) => ((v.positions[a.id] && v.positions[a.id]!.positions) || []).map((p) => ({ ...p, acc: a.id, accName: a.nickname, cur: (v.positions[a.id]!.acct || {}).currency || 'USD' })));
+    return { rows, totals, positions };
+  }
+  function setAcc(id: string) { sel = id; store.set('posAcc', id); todayAt = 0; todayRealized = null; todayDeals = null; deals = null; lastKey = ''; data = pickData(); specs(); render(); drawChart(); loadToday(); if (opt.hist) loadDeals(); }
   async function loadToday() {
     if (!data || Date.now() - todayAt < 60000) return;
     todayAt = Date.now();
     const d0 = new Date(); d0.setHours(0, 0, 0, 0);
-    try { const ds = await vcg.mt5Deals(d0.getTime() / 1000, 0); todayDeals = ds as RiskDeal[]; todayRealized = M.realized(ds as any, d0.getTime() / 1000); render(); } catch (_: any) { /* old EA or offline: no today figure */ }
+    try { const ds = await vcg.mt5Deals(d0.getTime() / 1000, 0, selId()); todayDeals = ds as RiskDeal[]; todayRealized = M.realized(ds as any, d0.getTime() / 1000); render(); } catch (_: any) { /* old EA or offline: no today figure */ }
   }
   const ORD: Record<string, any> = { buy_limit: 'Buy Limit', sell_limit: 'Sell Limit', buy_stop: 'Buy Stop', sell_stop: 'Sell Stop', buy_stop_limit: 'Buy Stop Limit', sell_stop_limit: 'Sell Stop Limit' };
 
@@ -109,9 +128,11 @@ const POSITIONS = (() => {
     const show = S.source === 'mt5';
     el.classList.toggle('hidden', !show);
     if (!show) { riskUpdate([], getRiskRules()); return; }
-    if (!mounted) { mounted = true; el.replaceChildren(); mount(Positions, { target: el, props: { onRow: (sym: string) => { if (!same(sym, S.symbol)) switchSymbol(sym); }, onOpt: setOpt } }); }
-    const m = moneyView();
-    posView.set({ data, deals, opt: { ...opt }, mt5: (connStatus || {}).mt5 || {}, same: (x: string) => !!same(x, S.symbol), m }); flushSync();
+    if (!mounted) { mounted = true; el.replaceChildren(); mount(Positions, { target: el, props: { onRow: (sym: string) => { if (!same(sym, S.symbol)) switchSymbol(sym); }, onOpt: setOpt, onAcc: setAcc } }); }
+    const m = moneyView(), L = accountsNow().list;
+    const accView = L.length > 1 ? { list: L.map((a) => ({ id: a.id, label: accLabel(a), state: a.state })), sel: sel === 'all' ? 'all' : selId() || '', all: allView() } : null;
+    const st = selId() ? accountsNow().list.find((a) => a.id === selId()) : null;
+    posView.set({ data, deals, opt: { ...opt }, mt5: st || (connStatus || {}).mt5 || {}, same: (x: string) => !!same(x, S.symbol), m, acc: accView }); flushSync();
     pill();
     riskUpdate(m && m.risk.loaded ? m.risk.reports : [], getRiskRules());
   }
@@ -166,11 +187,14 @@ const POSITIONS = (() => {
   }
 
   async function loadDeals() {
-    try { deals = await vcg.mt5Deals(Date.now() / 1000 - opt.days * 86400, 0); dealsSym = S.symbol; }
+    try { deals = await vcg.mt5Deals(Date.now() / 1000 - opt.days * 86400, 0, selId()); dealsSym = S.symbol; }
     catch (e: any) { deals = []; toast('อ่านประวัติจาก MT5 ไม่ได้: ' + e.message, 'warn', 6000); }
     lastKey = ''; render(); drawChart();
   }
-  function update(p: PositionsSnapshot | null) {
+  function update(push: PositionsSnapshot | null) {
+    primaryData = push;
+    const p = pickData();
+    if (selId() && p === data && push !== p) { render(); return; }   // another account is shown: the primary push changes nothing here
     data = p; if (!p) { todayRealized = null; todayDeals = null; todayAt = 0; }
     // a position opened or closed → re-read today's deals now (trades today, daily loss, loss streak) instead of within a minute
     const k = p ? (p.positions || []).map((x) => x.ticket).sort().join(',') : '';
@@ -215,6 +239,8 @@ const POSITIONS = (() => {
   }
 
   vcg.onPositions(update);
+  // multi-account: positions of every account (per-account view and "all accounts")
+  accounts.subscribe(() => { if (selId() || sel === 'all') { const p = pickData(); if (p !== data) update(primaryData); else render(); } });
   riskRules.subscribe(() => { if (data) render(); if (ui.planner) ui.planner.render(); });
   setInterval(() => {
     const want = S.source === 'mt5';

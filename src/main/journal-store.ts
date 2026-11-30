@@ -29,6 +29,8 @@ export interface JournalDeps {
   log?: Logger;
   now?: () => number;
   timers?: boolean;
+  /** multi-account: the app's account id ('a1', 'a2', …) — stored on every deal as `acc` so the journal can filter */
+  accountId?: string;
 }
 export type HelloLike = Partial<Pick<Mt5Info, 'server' | 'broker' | 'login'>> & { caps?: string[] };
 export interface Journal {
@@ -47,7 +49,10 @@ export interface Journal {
 }
 const noLog: Logger = { info() { /* no log */ }, warn() { /* no log */ } };
 
-export function createJournal({ dir, mt5, log = noLog, now = () => Math.floor(Date.now() / 1000), timers = true }: JournalDeps): Journal {
+export function createJournal({ dir, mt5, log = noLog, now = () => Math.floor(Date.now() / 1000), timers = true, accountId }: JournalDeps): Journal {
+  // every deal carries the account it came from (files from before multi-account get it when they are opened)
+  const stamp = (ds: Deal[]): Deal[] => (accountId ? ds.map((x) => (x.acc === accountId ? x : { ...x, acc: accountId })) : ds);
+  const fetchDeals = async (a: number, b: number): Promise<Deal[]> => stamp(await mt5.deals(a, b));
   let key: string | null = null, data: Stored | null = null, syncing: Promise<{ added: number }> | null = null;
   let timer: ReturnType<typeof setInterval> | null = null, saveT: ReturnType<typeof setTimeout> | undefined, lastPosCount: number | null = null;
   let status: JournalStatus = { state: 'idle', msg: '' };
@@ -59,7 +64,7 @@ export function createJournal({ dir, mt5, log = noLog, now = () => Math.floor(Da
     return server + '-' + crypto.createHash('sha256').update(`${info.server}|${info.login || ''}`).digest('hex').slice(0, 10);
   };
   function load(k: string): Stored | null {
-    try { return JSON.parse(fs.readFileSync(fileOf(k), 'utf8')) as Stored; } catch (_) { return null; }
+    try { const d = JSON.parse(fs.readFileSync(fileOf(k), 'utf8')) as Stored; d.deals = stamp(d.deals || []); return d; } catch (_) { return null; }
   }
   function save(immediate?: boolean): void {
     if (!key || !data) return;
@@ -122,7 +127,7 @@ export function createJournal({ dir, mt5, log = noLog, now = () => Math.floor(Da
           const until = d.from || t + 3600, stop = t - BACKFILL_DAYS * DAY;
           for (let end = until; end > stop; end -= 31 * DAY) {
             const start = Math.max(stop, end - 31 * DAY);
-            const ds = await mt5.deals(start, end);
+            const ds = await fetchDeals(start, end);
             const m = J.merge(d.deals, ds); d.deals = m.deals; added += m.added;
             d.from = start;
             status = { state: 'backfill', msg: `กำลังดึงประวัติย้อนหลัง… ${new Date(start * 1000).toISOString().slice(0, 7)}` };
@@ -130,7 +135,7 @@ export function createJournal({ dir, mt5, log = noLog, now = () => Math.floor(Da
           d.from = stop;
         } else {
           const from = (d.syncedAt || t - 7 * DAY) - 3 * DAY;     // overlap: late fills / server time
-          const ds = await mt5.deals(from, 0);
+          const ds = await fetchDeals(from, 0);
           const m = J.merge(d.deals, ds); d.deals = m.deals; added += m.added;
         }
         d.syncedAt = t;
@@ -172,7 +177,7 @@ export function createJournal({ dir, mt5, log = noLog, now = () => Math.floor(Da
       const t = now(), snap = d.snapshots[d.snapshots.length - 1];
       log.info('journal', 'เริ่มดึงประวัติทั้งหมดตั้งแต่เปิดบัญชี');
       const r = await importHistory({
-        fetch: (a, b) => mt5.deals(a, b),
+        fetch: (a, b) => fetchDeals(a, b),
         merge: (ds) => { const m = J.merge(d.deals, ds); d.deals = m.deals; return m.added; },
         all: () => d.deals,
         balance: () => lastBalance ?? (snap ? snap.balance : null),

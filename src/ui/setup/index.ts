@@ -10,6 +10,7 @@ import { setSource } from '../../app/extras';
 import { pages } from '../../pages/registry';
 import Setup from './Setup.svelte';
 import './source-pill';
+import { HAS_VCG } from '../../platform/flags';
 
 type View = { go: (p: string, s?: number) => void; setRun: (busy: boolean, lastRun?: any) => void; refresh: () => void };
 let box: HTMLDivElement | null = null, view: View | null = null, timer: ReturnType<typeof setInterval> | undefined;
@@ -18,8 +19,17 @@ async function act(a: string) {
   const st = connStatus || {};
   if (a === 'demo') { setSource('demo'); close(true); toast('ใช้ข้อมูล Demo แล้ว', 'ok'); }
   else if (a === 'learn') { if (S.source !== 'demo' && !st.connected) setSource('demo'); close(true); if (pages.learn) pages.learn.open(); }
-  else if (a === 'vcg-login') { if (S.source !== 'vcg') setSource('vcg'); const ok: unknown = vcg.showTrader(); vcg.log('info', 'คู่มือ: เปิดหน้า login VCG', null, 'auth'); if (ok === false) toast('เปิดหน้า login ไม่ได้ — ดูแท็บ Log', 'error'); }
-  else if (a === 'vcg-retry') { vcg.reloadTrader(); toast('กำลังเชื่อมต่อใหม่…', 'info'); }
+  else if (a === 'acc-add') {
+    if (!vcg.mt5AccountAdd) { toast('ใช้ได้เฉพาะแอปบนคอม', 'warn'); return; }
+    if (S.source !== 'mt5') setSource('mt5');
+    view!.setRun(true);
+    let lastRun: any;
+    try { lastRun = await vcg.mt5AccountAdd({}); } catch (e: any) { lastRun = { ok: false, steps: [{ ok: false, t: String(e.message || e) }] }; }
+    view!.setRun(false, lastRun);
+    toast(lastRun.ok ? `เพิ่มบัญชีแล้ว (พอร์ต ${lastRun.account?.port}) — login ใน MT5 ตัวใหม่` : 'ยังไม่สำเร็จ — ดูรายการในคู่มือ', lastRun.ok ? 'ok' : 'warn', 8000);
+  }
+  else if (HAS_VCG && a === 'vcg-login') { if (S.source !== 'vcg') setSource('vcg'); const ok: unknown = vcg.showTrader(); vcg.log('info', 'คู่มือ: เปิดหน้า login VCG', null, 'auth'); if (ok === false) toast('เปิดหน้า login ไม่ได้ — ดูแท็บ Log', 'error'); }
+  else if (HAS_VCG && a === 'vcg-retry') { vcg.reloadTrader(); toast('กำลังเชื่อมต่อใหม่…', 'info'); }
   else if (a === 'mt5-install') {
     if (!vcg.mt5InstallEA) { toast('ใช้ได้เฉพาะแอปบนคอม', 'warn'); return; }
     const r = await vcg.mt5InstallEA();

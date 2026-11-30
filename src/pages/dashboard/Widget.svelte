@@ -7,6 +7,7 @@
   import { NEWS } from '../../app/extras';
   import { HEADLINES } from '../../app/news';
   import { POSITIONS } from '../../app/positions';
+  import { accountsNow, accById } from '../../app/accounts';
   import ChartBody from './ChartBody.svelte';
   import BounceBody from './BounceBody.svelte';
   import { IC, svg } from './icons';
@@ -18,7 +19,7 @@
   let seen = $state(false);
   const mounted = $derived(seen);
   // the body is rebuilt when the widget's data source changes (symbol / timeframe / symbol list)
-  const bodyKey = $derived(`${w.opts.symbol}|${w.opts.tf}|${w.opts.symbols}|${w.opts.relevant}`);
+  const bodyKey = $derived(`${w.opts.symbol}|${w.opts.tf}|${w.opts.symbols}|${w.opts.relevant}|${w.opts.acc || ''}`);
 
   function lazy(node: HTMLElement) {
     const on = () => { if (dash.active && !seen) seen = true; };
@@ -34,7 +35,8 @@
     void dash.tick;
     switch (w.type) {
       case 'quotes': return { rows: quoteSyms(w.opts).map((s) => { const q = quote(s); return { s, q, d: q ? q.digits : guessDigits(s), p: q && q.changePct, sp: sparkPoints(sparks.get(s)) }; }) };
-      case 'positions': return { pos: S.source === 'mt5' && typeof POSITIONS !== 'undefined' && POSITIONS.data ? POSITIONS.data() : null, src: S.source };
+      // a chosen MT5 account (multi-account) or the panel's current view
+      case 'positions': return { pos: S.source !== 'mt5' ? null : w.opts.acc ? accountsNow().positions[w.opts.acc] || null : typeof POSITIONS !== 'undefined' && POSITIONS.data ? POSITIONS.data() : null, src: S.source };
       case 'news': return { list: typeof HEADLINES !== 'undefined' && HEADLINES.list ? HEADLINES.list({ relevant: !!w.opts.relevant, limit: 12 }).map((n: any) => ({ ...n, ago: ago(n.time) })) : [] };
       case 'calendar': return { ev: typeof NEWS !== 'undefined' && NEWS.upcoming ? NEWS.upcoming(8) : [] };
       case 'sessions': { const now = new Date(); return { clock: now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }), sess: SESS.map(([n, z, o, c]) => {
@@ -68,7 +70,7 @@
 
 <section class="wd wd-{w.type}" class:dragging={dash.dragId === w.id} data-id={w.id} style:grid-column="span {mobile ? 12 : w.w}" style:grid-row="span {w.h}" use:lazy><header class="wd-h">
         <span class="wd-drag" title="ลากเพื่อย้าย">{@html svg(IC.grip, 14)}</span>
-        <span class="wd-ic">{@html svg(T.icon, 14)}</span>{#if w.opts.symbol}<button class="wd-sym" title="เปิดในกราฟหลัก" onclick={() => onsym(w.opts.symbol, w.opts.tf)}>{w.opts.symbol}</button><span class="wd-tf">{tfOf(w.opts.tf).label}</span><span class="wd-px">{#if head}<b>{fx(head.px, guessDigits(w.opts.symbol))}</b><span class={pctCls(head.ch)}>{head.ch == null ? '' : (head.ch >= 0 ? '+' : '') + head.ch.toFixed(2) + '%'}</span>{/if}</span>{:else}<b class="wd-name">{w.opts.title || T.name}</b>{/if}
+        <span class="wd-ic">{@html svg(T.icon, 14)}</span>{#if w.opts.symbol}<button class="wd-sym" title="เปิดในกราฟหลัก" onclick={() => onsym(w.opts.symbol, w.opts.tf)}>{w.opts.symbol}</button><span class="wd-tf">{tfOf(w.opts.tf).label}</span>{#if w.opts.acc}<span class="wd-tf" title="ข้อมูลจากบัญชี MT5 นี้">{accById(w.opts.acc)?.nickname || w.opts.acc}</span>{/if}<span class="wd-px">{#if head}<b>{fx(head.px, guessDigits(w.opts.symbol))}</b><span class={pctCls(head.ch)}>{head.ch == null ? '' : (head.ch >= 0 ? '+' : '') + head.ch.toFixed(2) + '%'}</span>{/if}</span>{:else}<b class="wd-name">{w.opts.title || T.name}</b>{/if}
         <span class="grow"></span>
         {#if mobile}<button class="wd-ib wd-mv" data-mv="-1" title="เลื่อนขึ้น">{@html svg(IC.up, 14)}</button><button class="wd-ib wd-mv" data-mv="1" title="เลื่อนลง">{@html svg(IC.down, 14)}</button>{/if}
         <button class="wd-ib wd-set" title="ตั้งค่า widget">{@html svg(IC.gear, 14)}</button>

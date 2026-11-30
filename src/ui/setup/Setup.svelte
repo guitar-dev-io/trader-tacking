@@ -1,11 +1,13 @@
 <script lang="ts">
-  // Setup guide: install the app, pick a price source, log in (VCG or MT5) — with live checks (Phase 4).
+  // Setup guide: install the app, pick a price source, log in (MT5, + VCG on Android / web), add more MT5 accounts
+  // (desktop) — with live checks (Phase 4).
   import { flushSync } from 'svelte';
   import Icon from '../Icon.svelte';
   import { S } from '../../state';
   import { connStatus } from '../../app/app-data';
   import { makePaths, type PathKey, type SetupCtx } from './content';
   import { isWin } from '../os';
+  import { HAS_VCG } from '../../platform/flags';
 
   let { onact, onclose }: { onact: (a: string) => void; onclose: (done: boolean) => void } = $props();
 
@@ -13,10 +15,11 @@
   let path = $state<'start' | PathKey>('start');
   let step = $state(0);
   let tick = $state(0);
-  const ctx: SetupCtx = $state({ mobile: isMobile(), win: isWin(), busy: false, lastRun: null });
+  const hasAcc = () => !!((window as any).vcg?.capabilities?.accounts);
+  const ctx: SetupCtx = $state({ mobile: isMobile(), win: isWin(), busy: false, lastRun: null, accounts: hasAcc() });
   const P = $derived.by(() => { void ctx.busy; void ctx.lastRun; return makePaths(ctx); });
 
-  export function go(p: string, s = 0) { path = (p in P ? p : 'start') as typeof path; step = s; ctx.mobile = isMobile(); ctx.win = isWin(); tick++; flushSync(); }
+  export function go(p: string, s = 0) { ctx.lastRun = null; path = (p in P ? p : 'start') as typeof path; step = s; ctx.mobile = isMobile(); ctx.win = isWin(); tick++; flushSync(); }
   export function setRun(busy: boolean, lastRun?: SetupCtx['lastRun']) { ctx.busy = busy; if (lastRun !== undefined) ctx.lastRun = lastRun; flushSync(); }
   export function refresh() { tick++; }
 
@@ -25,13 +28,15 @@
     vcg: () => { const s = st(); return s.connected && S.source === 'vcg' ? { ok: true, t: 'ราคาจาก VCG เข้าแล้ว' } : s.loggedIn ? { ok: false, t: 'login แล้ว กำลังรอราคา…' } : { ok: false, t: 'ยังไม่ได้ login' }; },
     mt5: () => {
       const m = st().mt5 || {};
-      if (!m.connected) return { ok: false, t: S.source === 'mt5' ? 'รอ EA ใน MT5 เชื่อมต่อ (พอร์ต ' + (m.port || 7788) + ')' : 'ยังไม่ได้เลือก MT5 เป็นแหล่งราคา' };
-      return { ok: true, t: 'เชื่อมต่อแล้ว: ' + (m.broker || 'MT5') + (m.server ? ' (' + m.server + ')' : '') + ' · ' + (m.symbols || []).length + ' symbol' };
+      const L: any[] = st().accounts || [], on = L.filter((a) => a.connected).length;
+      const many = L.length > 1 ? ` · ${on}/${L.length} บัญชีเชื่อมต่อ` : '';
+      if (!m.connected) return { ok: false, t: S.source === 'mt5' ? 'รอ EA ใน MT5 เชื่อมต่อ (พอร์ต ' + (m.port || 7788) + ')' + many : 'ยังไม่ได้เลือก MT5 เป็นแหล่งราคา' };
+      return { ok: true, t: 'เชื่อมต่อแล้ว: ' + (m.broker || 'MT5') + (m.server ? ' (' + m.server + ')' : '') + ' · ' + (m.symbols || []).length + ' symbol' + many };
     },
   };
-  const cur = $derived.by(() => { void tick; return S.source === 'mt5' ? live.mt5() : S.source === 'vcg' ? live.vcg() : { ok: false, t: 'ใช้ข้อมูล Demo' }; });
+  const cur = $derived.by(() => { void tick; return S.source === 'mt5' ? live.mt5() : HAS_VCG && S.source === 'vcg' ? live.vcg() : { ok: false, t: 'ใช้ข้อมูล Demo' }; });
   const version = $derived.by(() => { void tick; return st().version as string | undefined; });
-  const sp = $derived(path === 'start' ? null : P[path]);
+  const sp = $derived(path === 'start' ? null : P[path] || null);
   const cs = $derived(sp ? sp.steps[step] : null);
   const chk = $derived.by(() => { void tick; return cs && cs.check ? live[cs.check]() : null; });
 
@@ -42,7 +47,7 @@
   function bodyClick(e: MouseEvent) { const b = (e.target as HTMLElement).closest('[data-act]') as HTMLButtonElement | null; if (b && !b.disabled) onact(b.dataset.act!); }
   const CARDS: [PathKey, string, string, string][] = [
     ['demo', 'graduation-cap', 'ฝึก / เรียน (Demo)', 'ไม่ต้องสมัคร ไม่ต้อง login · เริ่มได้ทันที'],
-    ['vcg', 'globe', 'VCG Markets', 'login ด้วยอีเมล + รหัสผ่านของ VCG · ใช้ได้ทั้ง Mac และ Android'],
+    ...(HAS_VCG ? [['vcg', 'globe', 'VCG Markets', 'login ด้วยอีเมล + รหัสผ่านของ VCG · ใช้ได้ในแอป Android'] as [PathKey, string, string, string]] : []),
   ];
 </script>
 
@@ -55,7 +60,8 @@
     {#each CARDS as [p, icon, t, sub] (p)}
       <button class="su-card" data-path={p} onclick={() => pick(p)}><i><Icon name={icon} size={24} bare /></i><span><b>{t}</b><small>{sub}</small></span></button>
     {/each}
-    <button class="su-card" data-path="mt5" disabled={ctx.mobile} onclick={() => pick('mt5')}><i><Icon name="monitor" size={24} bare /></i><span><b>MT5 โบรกเกอร์ของฉัน</b><small>{ctx.mobile ? 'ใช้ได้เฉพาะแอปบนคอม (Mac/Windows)' : 'Exness, XM, Brex ฯลฯ · EA อ่านอย่างเดียว ส่งออเดอร์ไม่ได้ — ดูออเดอร์/โพซิชันของตัวเองได้'}</small></span></button>
+    <button class="su-card" data-path="mt5" disabled={ctx.mobile} onclick={() => pick('mt5')}><i><Icon name="monitor" size={24} bare /></i><span><b>MT5 โบรกเกอร์ของฉัน</b><small>{ctx.mobile ? 'ใช้ได้เฉพาะแอปบนคอม (Mac/Windows)' : 'โบรกเกอร์ไหนก็ได้ที่มี MT5 — login เซิร์ฟเวอร์ของโบรกเกอร์คุณใน MT5 · EA อ่านอย่างเดียว ส่งออเดอร์ไม่ได้'}</small></span></button>
+    {#if ctx.accounts && !ctx.mobile}<button class="su-card" data-path="accounts" onclick={() => pick('accounts')}><i><Icon name="plus" size={24} bare /></i><span><b>เพิ่มบัญชี MT5</b><small>ดูหลายบัญชีพร้อมกัน — แอปสร้าง MT5 ตัวใหม่ให้ แล้วคุณ login เอง</small></span></button>{/if}
     <div class="su-sec">ยังไม่ได้ติดตั้ง หรืออยากอัปเดต?</div>
     <button class="su-card" data-path="install" onclick={() => pick('install')}><i><Icon name="download" size={24} bare /></i><span><b>วิธีติดตั้งแอป</b><small>Mac (zip) และ Android (apk) · แก้ปัญหาเปิดครั้งแรกไม่ได้</small></span></button>
     <p class="su-ro"><Icon name="shield-check" size={15} />แอปนี้<b>อ่านและแสดงราคาเท่านั้น</b> ไม่ส่งคำสั่งซื้อขาย · ผลวิเคราะห์มีไว้เพื่อการเรียนรู้ ไม่ใช่คำแนะนำการลงทุน · ไม่เก็บข้อมูลของคุณ — <a href="https://guitar-dev-io.github.io/trader-tacking/privacy.html" target="_blank" rel="noopener">ความเป็นส่วนตัว</a> · <a href="https://guitar-dev-io.github.io/trader-tacking/terms.html" target="_blank" rel="noopener">ข้อกำหนด</a></p>

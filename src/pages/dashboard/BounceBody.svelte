@@ -30,7 +30,7 @@
       if (r.err) { res = null; note = `คำนวณไม่สำเร็จ: ${r.err}`; return; }
       res = r; note = (r.buy || []).length || (r.sell || []).length ? '' : 'ยังไม่พบโซนเด่น';
     }
-    const f = acquire(o.symbol, o.tf, w.id, { update });
+    const f = acquire(o.symbol, o.tf, w.id, { update }, o.acc || '');
     if (!f) note = `ใช้ข้อมูลสดได้สูงสุด ${MAX} ชุด — ลบกราฟอื่นก่อน`;
     if (f && f.candles.length) update(f);
     return () => { alive = false; release(w.id); };

@@ -4,7 +4,7 @@ const SRC = fs.readFileSync(path.join(__dirname, '../../mt5/PriceTrackerBridge.m
 
 test('bundled build parsed from #property version and matches the hello build', () => {
   const b = U.bundledBuild(SRC);
-  assert.equal(b, 104);
+  assert.equal(b, 105);
   assert.match(SRC, new RegExp('\\\\"build\\\\":' + b + ','), 'hello must report the same build');
   assert.equal(U.bundledBuild('#property version   "2.15"'), 215);
   assert.equal(U.helloBuild({ v: 1 }), 101); assert.equal(U.helloBuild({ v: 2 }), 102); assert.equal(U.helloBuild({ v: 3, build: 103 }), 103);

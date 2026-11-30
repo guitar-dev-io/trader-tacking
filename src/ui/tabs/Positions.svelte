@@ -7,7 +7,7 @@
   import { fmtMoney, usdEquivalent, fmtPct, signCls } from '../../core/money';
   import RiskBar from '../risk/RiskBar.svelte';
 
-  let { onRow, onOpt }: { onRow: (sym: string) => void; onOpt: (k: 'onChart' | 'hist' | 'days', v: boolean | number) => void } = $props();
+  let { onRow, onOpt, onAcc }: { onRow: (sym: string) => void; onOpt: (k: 'onChart' | 'hist' | 'days', v: boolean | number) => void; onAcc?: (id: string) => void } = $props();
   const ORD: Record<string, string> = { buy_limit: 'Buy Limit', sell_limit: 'Sell Limit', buy_stop: 'Buy Stop', sell_stop: 'Sell Stop', buy_stop_limit: 'Buy Stop Limit', sell_stop_limit: 'Sell Stop Limit' };
   const cls = signCls;
   const when = (t: number) => new Date(t * 1000).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -31,6 +31,20 @@
 </script>
 
 <div class="pos-h"><b>ออเดอร์ของฉัน (MT5)</b><span class="pos-ro" title="แอปนี้อ่านอย่างเดียว ส่ง/แก้/ปิดออเดอร์ไม่ได้"><Icon name="lock" size={11} />อ่านอย่างเดียว</span>{#if v.data}<span class="pos-acc {a.demo ? 'demo' : 'real'}">{a.demo ? 'DEMO' : 'REAL'}</span>{/if}</div>
+{#if v.acc}<div class="pos-accsel"><label>บัญชี <select data-o="acc" value={v.acc.sel} onchange={(e) => onAcc && onAcc((e.currentTarget as HTMLSelectElement).value)}>
+  <option value="">อัตโนมัติ (บัญชีหลัก)</option><option value="all">ทุกบัญชีรวมกัน</option>{#each v.acc.list as x (x.id)}<option value={x.id}>{x.label}</option>{/each}</select></label></div>{/if}
+{#if v.acc && v.acc.all}{@const A = v.acc.all}
+  <div class="pos-all" data-view="all">
+    <table class="pos-t pos-accs"><thead><tr><th>บัญชี</th><th>Balance</th><th>Equity</th><th>ลอยตัว</th><th>ไม้</th></tr></thead><tbody>
+      {#each A.rows as r (r.id)}<tr data-acc={r.id}><td>{r.label}</td>{#if r.has}<td>{fmtMoney(r.balance, r.currency, { sign: false })}</td><td>{fmtMoney(r.equity, r.currency, { sign: false })}</td><td class={cls(r.floating)}>{fmtMoney(r.floating, r.currency)}</td><td>{r.positions}</td>{:else}<td colspan="4" class="muted">ยังไม่มีข้อมูลจาก EA</td>{/if}</tr>{/each}
+    </tbody></table>
+    <div class="pos-tot" title="บัญชีเซ็นต์ (USC) แปลงเป็น USD (100 USC = 1 USD) · สกุลอื่นแยกบรรทัด ไม่แปลงอัตราแลกเปลี่ยน">
+      {#each A.totals as t (t.currency)}<div data-cur={t.currency}><b>รวม {t.currency}</b> · Balance {fmtMoney(t.balance, t.currency, { sign: false })} · Equity {fmtMoney(t.equity, t.currency, { sign: false })} · ลอยตัว <span class={cls(t.floating)}>{fmtMoney(t.floating, t.currency)}</span><small> · {t.accounts} บัญชี{t.fromCent ? ` (รวม USC ${t.fromCent} บัญชี แปลงเป็น USD)` : ''}</small></div>{/each}
+      {#if A.totals.length > 1}<small class="muted">สกุลเงินต่างกันแสดงแยกกัน — แอปไม่เดาอัตราแลกเปลี่ยน</small>{/if}
+    </div>
+    {#if A.positions.length}<table class="pos-t"><tbody>{#each A.positions as p (p.acc + ':' + p.ticket)}<tr data-s={p.s} data-acc={p.acc} class={v.same(p.s) ? 'cur' : ''} onclick={() => onRow(p.s)}><td>{p.s}<small>{p.accName}</small></td><td class={p.side === 'buy' ? 'up' : 'down'}>{p.side === 'buy' ? 'Buy' : 'Sell'} {p.vol}</td><td>{p.open}<small>→ {p.price}</small></td><td class={cls(p.profit + p.swap)}>{fmtMoney(p.profit + p.swap, p.cur)}</td></tr>{/each}</tbody></table>{:else}<p class="muted pos-empty">ไม่มีออเดอร์เปิดอยู่ในทุกบัญชี</p>{/if}
+  </div>
+{:else}
 {#if !v.data}
   {@const why = !v.mt5.connected ? 'off' : v.mt5.eaVersion && v.mt5.eaVersion < 2 ? 'old' : 'wait'}
   <div class="pos-nodata" data-why={why} role="status">
@@ -61,6 +75,7 @@
     </tbody></table>
   {:else}<p class="muted pos-empty">ไม่มีออเดอร์เปิดอยู่</p>{/if}
 {/if}
+{/if}
 <div class="pos-opts"><label class="chk"><input type="checkbox" data-o="onChart" checked={v.opt.onChart} onchange={(e) => onOpt('onChart', (e.currentTarget as HTMLInputElement).checked)}> เส้นบนกราฟ</label>
   <label class="chk"><input type="checkbox" data-o="hist" checked={v.opt.hist} onchange={(e) => onOpt('hist', (e.currentTarget as HTMLInputElement).checked)}> ประวัติ</label>
   {#if v.opt.hist}<select data-o="days" value={v.opt.days} onchange={(e) => onOpt('days', +(e.currentTarget as HTMLSelectElement).value)}>{#each [1, 7, 30, 90] as n}<option value={n}>{n} วัน</option>{/each}</select>{/if}</div>
@@ -69,3 +84,11 @@
     {#if hist.rows.length}<table class="pos-t"><tbody>{#each hist.rows as x}<tr data-s={x.s} onclick={() => onRow(x.s)}><td>{when(x.time)}</td><td>{x.s}</td><td>{x.side === 'sell' ? 'ปิด Buy' : 'ปิด Sell'} {x.vol}</td><td class={cls(x.profit + x.commission + x.swap)} title="กำไรสุทธิ = profit + ค่าคอม + swap">{money(x.profit + x.commission + x.swap)}</td></tr>{/each}</tbody></table>
     {:else}<p class="muted pos-empty">ไม่มีการซื้อขายในช่วงนี้</p>{/if}</div>
 {/if}
+
+<style>
+  .pos-accsel { margin: 4px 0; font-size: 12px; }
+  .pos-accsel select { margin-left: 4px; max-width: 70%; }
+  .pos-tot { margin: 6px 0; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
+  .pos-accs th { text-align: left; font-weight: 500; color: var(--muted); font-size: 11px; }
+  .pos-all td small { display: block; color: var(--muted); font-size: 10.5px; }
+</style>

@@ -144,3 +144,30 @@ export function realized(deals: { side: string; entry: string; profit: number; c
   }
   return s;
 }
+
+// ------------------------------------------------------------ several accounts ("all accounts" view)
+export interface AccountMoney { id?: string; currency?: string | null; balance?: number | null; equity?: number | null; floating?: number | null; margin?: number | null; free?: number | null; positions?: number }
+export interface CurrencyTotal {
+  /** USD also holds the cent (USC) accounts converted ÷ 100; every other currency stays on its own */
+  currency: string; balance: number; equity: number; floating: number; margin: number; free: number;
+  accounts: number; positions: number;
+  /** how many of `accounts` were USC accounts converted to USD */
+  fromCent: number;
+}
+/** Totals over several MT5 accounts, one line per currency. Cent accounts (USC) are converted to USD (1 USD = 100 USC,
+ *  exact); other currencies are NOT converted (no invented FX rates) — they get their own line. USD first. */
+export function combineAccounts(list: AccountMoney[]): CurrencyTotal[] {
+  const by = new Map<string, CurrencyTotal>();
+  for (const a of list || []) {
+    const raw = String(a.currency || '').trim().toUpperCase(); if (!raw) continue;
+    const cent = isCentCurrency(raw), cur = cent ? 'USD' : raw, k = cent ? 1 / CENT : 1;
+    let t = by.get(cur);
+    if (!t) { t = { currency: cur, balance: 0, equity: 0, floating: 0, margin: 0, free: 0, accounts: 0, positions: 0, fromCent: 0 }; by.set(cur, t); }
+    t.balance += (num(a.balance) || 0) * k; t.equity += (num(a.equity) ?? num(a.balance) ?? 0) * k; t.floating += (num(a.floating) || 0) * k;
+    t.margin += (num(a.margin) || 0) * k; t.free += (num(a.free) || 0) * k;
+    t.accounts++; t.positions += a.positions || 0; if (cent) t.fromCent++;
+  }
+  const r2 = (x: number): number => Math.round(x * 100) / 100;
+  return [...by.values()].map((t) => ({ ...t, balance: r2(t.balance), equity: r2(t.equity), floating: r2(t.floating), margin: r2(t.margin), free: r2(t.free) }))
+    .sort((a, b) => (a.currency === 'USD' ? -1 : b.currency === 'USD' ? 1 : a.currency.localeCompare(b.currency)));
+}

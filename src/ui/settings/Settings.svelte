@@ -5,6 +5,8 @@
   import Icon from '../Icon.svelte';
   import About from '../about/About.svelte';
   import RiskRules from '../risk/RiskRules.svelte';
+  import AccountsPanel from '../accounts/AccountsPanel.svelte';
+  import { HAS_VCG } from '../../platform/flags';
   import { S, store, THEME, setMainCfg } from '../../state';
   import { toast } from '../toast';
   import { ui } from '../registry';
@@ -38,13 +40,13 @@
     csv: false,
   });
   const ver = $state({ app: '', data: '', apiPort: 8787 });
-  const caps = { vcg: !!vcg.capabilities?.vcg, mt5: !!vcg.capabilities?.mt5 };
+  const caps = { vcg: HAS_VCG && !!vcg.capabilities?.vcg, mt5: !!vcg.capabilities?.mt5, accounts: !!vcg.capabilities?.accounts };
   const hasEA = !!vcg.mt5UpdateEA, hasInstall = !!vcg.mt5InstallEA, hasClaude = !!vcg.claudeStatus;
 
   THEME.onChange(() => { themePref = THEME.pref(); });
   vcg.onStatus((st: any) => { status = st; });
 
-  const NAV: [string, string][] = [['general', 'ทั่วไป'], ['source', 'แหล่งราคา / บัญชี'], ['conn', 'เน็ต / ความเสถียร'], ['notif', 'แจ้งเตือน'], ['risk', 'กฎความเสี่ยง'], ['sess', 'ช่วงเวลาตลาด'], ['an', 'การวิเคราะห์'], ['claude', 'Claude'], ['api', 'API / Webhook'], ['data', 'ข้อมูล'], ['about', 'เกี่ยวกับ']];
+  const NAV: [string, string][] = [['general', 'ทั่วไป'], ['source', 'แหล่งราคา / บัญชี'], ...(caps.accounts ? [['accounts', 'บัญชี MT5 หลายบัญชี'] as [string, string]] : []), ['conn', 'เน็ต / ความเสถียร'], ['notif', 'แจ้งเตือน'], ['risk', 'กฎความเสี่ยง'], ['sess', 'ช่วงเวลาตลาด'], ['an', 'การวิเคราะห์'], ['claude', 'Claude'], ['api', 'API / Webhook'], ['data', 'ข้อมูล'], ['about', 'เกี่ยวกับ']];
   const UI_TOGGLES: [string, string][] = [['side', 'แถบด้านขวา (ราคา/วิเคราะห์/ฝึก…)'], ['tools', 'แถบเครื่องมือวาด'], ['toolbar', 'แถบเครื่องมือด้านบนกราฟ'], ['bottom', 'แถบล่าง (ช่วงเวลา/session/นาฬิกา)'], ['zoom', 'ปุ่มซูมใต้กราฟ'], ['legend', 'ข้อความ OHLC และอินดิเคเตอร์มุมซ้ายบน'], ['netbanner', 'แถบเตือนเน็ตช้าด้านบน']];
 
   // ------------------------------------------------------------ open / save
@@ -144,6 +146,7 @@
   const reconnect = () => { vcg.reloadTrader(); toast('กำลังเชื่อมต่อใหม่…'); setTimeout(loadChart, 8000); };
   async function signOut() {
     if (!signOutArmed) { signOutArmed = true; setTimeout(() => { signOutArmed = false; }, 4000); return; }
+    if (!HAS_VCG) return;
     await vcg.signOut(); close(); toast('ออกจากระบบแล้ว — login ใหม่ในหน้าต่าง WebTrader', 'warn');
   }
   async function installEA() {
@@ -259,7 +262,7 @@
 
       <section data-sec="source" class:hidden={section !== 'source'}>
         <div class="src-cards">
-          <div class="src-card" id="st-src-vcg" class:on={src === 'vcg'}>
+          {#if HAS_VCG}<div class="src-card" id="st-src-vcg" class:on={src === 'vcg'}>
             <div class="src-card-h"><b><Icon name="globe" />VCG Markets</b><span id="st-vcg-pill" class="src-pill {vcgPill[0]}">{vcgPill[1]}</span></div>
             <p>login ด้วยอีเมล + รหัสผ่านของ VCG ในหน้าเว็บของ VCG เอง · แอปไม่เห็นและไม่เก็บรหัสผ่าน · ใช้ได้ทั้ง Mac / Windows / Android</p>
             <div class="btns">
@@ -268,19 +271,20 @@
               <button id="st-reconnect" onclick={reconnect}><Icon name="refresh-cw" />เชื่อมต่อใหม่</button>
               <button id="st-signout" class="danger" onclick={signOut}>{signOutArmed ? 'กดอีกครั้งเพื่อยืนยันออกจากระบบ' : 'ออกจากระบบ VCG'}</button>
             </div>
-          </div>
+          </div>{/if}
           <div class="src-card" id="st-src-mt5" class:on={src === 'mt5'}>
             <div class="src-card-h"><b><Icon name="monitor" />MT5 — โบรกเกอร์ของฉัน</b><span id="st-mt5-pill" class="src-pill {mt5Pill[0]}">{mt5Pill[1]}</span></div>
             <div id="st-mt5-info" class="net-now">
               {#if !caps.mt5}ใช้ได้เฉพาะแอปบนคอม (Mac / Windows)
-              {:else if m.connected}{@html ICON.html('circle-check', 15, 'up')}<b>{m.broker || ''}</b> ({m.server || ''}) · {(m.symbols || []).length} symbol ใน Market Watch{#if (m.unknown || []).length}<br>{@html ICON.html('triangle-alert', 15, 'warn')}ไม่พบใน MT5: {m.unknown.join(', ')}{/if}
+              {:else if m.connected}{@html ICON.html('circle-check', 15, 'up')}<b>{m.broker || ''}</b> ({m.server || ''}){m.login ? ' · #' + m.login : ''}{m.currency ? ' · ' + m.currency : ''} · {(m.symbols || []).length} symbol ใน Market Watch{#if (status.accounts || []).length > 1} · บัญชีหลักจาก {(status.accounts || []).length} บัญชี{/if}{#if (m.unknown || []).length}<br>{@html ICON.html('triangle-alert', 15, 'warn')}ไม่พบใน MT5: {m.unknown.join(', ')}{/if}
               {:else if src === 'mt5'}{@html ICON.html('hourglass', 15)}รอ EA เชื่อมต่อที่ 127.0.0.1:{m.port || 7788} — เปิด MT5 แล้วติด EA บนกราฟ
               {:else}ยังไม่ได้เลือก MT5 เป็นแหล่งราคา{/if}
             </div>
-            <p>ใช้ได้ทุกโบรกเกอร์ที่มี MetaTrader 5 (Exness, XM, Brex ฯลฯ) · <b>EA อ่านอย่างเดียว ส่งออเดอร์ไม่ได้ — ดูออเดอร์/โพซิชันของตัวเองได้</b> · รหัสผ่านกรอกใน MT5 เท่านั้น</p>
+            <p>ใช้ได้ทุกโบรกเกอร์ที่มี MetaTrader 5 — login เซิร์ฟเวอร์ของโบรกเกอร์คุณใน MT5 · <b>EA อ่านอย่างเดียว ส่งออเดอร์ไม่ได้ — ดูออเดอร์/โพซิชันของตัวเองได้</b> · รหัสผ่านกรอกใน MT5 เท่านั้น{#if caps.accounts} · ดูหลายบัญชีพร้อมกันได้ที่ "บัญชี MT5 หลายบัญชี"{/if}</p>
             <div class="btns">
               <button id="st-use-mt5" class:primary={src !== 'mt5'} disabled={src === 'mt5' || !caps.mt5} onclick={() => useSrc('mt5')}>{src === 'mt5' ? '✓ ใช้อยู่' : 'ใช้ MT5'}</button>
               <button id="st-mt5-guide" onclick={() => guide('mt5', 0)}><Icon name="book-open" />ตัวช่วยเชื่อมต่อ MT5</button>
+              {#if caps.accounts}<button id="st-mt5-accounts" onclick={() => show('accounts')}><Icon name="plus" />หลายบัญชี</button>{/if}
             </div>
             <div class="ea-auto">
               <label class="chk" title="เปิด MT5 แบบย่อหน้าต่างให้เองเมื่อเปิดแอป และเปิดใหม่ถ้า MT5 ปิดไป — ไม่ต้องเปิด MT5 ค้างไว้เอง"><input type="checkbox" id="st-mt5-autolaunch" bind:checked={f.autoLaunch} disabled={!hasEA}> เปิด MT5 ให้อัตโนมัติ (ย่อหน้าต่าง)</label>
@@ -290,7 +294,7 @@
               <span class="btns"><button id="st-ea-update" disabled={!hasEA || eaBusy} onclick={updateEA}><Icon name="refresh-cw" />อัปเดต EA ตอนนี้</button><button id="st-ea-editor" disabled={!hasEA} onclick={openEditor}><Icon name="file-text" />เปิด MetaEditor</button></span></div>
             <p class="muted ea-auto-note">เมื่อแอปมี EA รุ่นใหม่ แอปจะคัดลอกและ compile ให้เอง โดยไม่ต้องเปิด MetaEditor — EA บนกราฟโหลดรุ่นใหม่เอง</p>
             <details><summary>ขั้นสูง: ติดตั้ง EA เอง / เปลี่ยนพอร์ต</summary>
-              <div class="row"><label for="st-mt5-port">พอร์ต MT5</label><input id="st-mt5-port" type="number" min="1024" max="65535" bind:value={f.mt5port}><button id="st-save-ea" disabled={!vcg.saveEA} onclick={saveEA}><Icon name="download" />บันทึกไฟล์ EA</button></div>
+              <div class="row"><label for="st-mt5-port">พอร์ต MT5{caps.accounts ? ' (บัญชีแรก)' : ''}</label><input id="st-mt5-port" type="number" min="1024" max="65535" bind:value={f.mt5port}><button id="st-save-ea" disabled={!vcg.saveEA} onclick={saveEA}><Icon name="download" />บันทึกไฟล์ EA</button></div>
               <div class="btns" style="margin:6px 0"><button id="st-install-ea" disabled={!hasInstall} onclick={installEA}>ติดตั้ง EA ลง MT5</button><button id="st-copy-ea" disabled={!hasInstall} onclick={copyEA}>คัดลอกโค้ด EA</button></div>
               <pre id="st-ea-out" class:hidden={!eaOut} style="white-space:pre-wrap;word-break:break-all;font-size:11.5px">{eaOut}</pre>
               <ol class="mt5-steps">
@@ -308,18 +312,23 @@
         </div>
       </section>
 
+      {#if caps.accounts}<section data-sec="accounts" class:hidden={section !== 'accounts'}>
+        <h4>บัญชี MT5 หลายบัญชีพร้อมกัน</h4>
+        <AccountsPanel onguide={close} />
+      </section>{/if}
+
       <section data-sec="conn" class:hidden={section !== 'conn'}>
         <div id="st-net-now" class="net-now">
           {#if n}สถานะ: <b>{NET_TH[n.level]}</b>{n.detail ? ' — ' + n.detail : ''}<br>
-            Ping ไป VCG: <b>{n.rtt ?? '—'} ms</b> · ราคาหน่วงเพิ่ม (เทียบตอนปกติ): <b>{n.feedDelay ?? '—'} ms</b><br>
+            {#if HAS_VCG && S.source === 'vcg'}Ping ไป VCG: <b>{n.rtt ?? '—'} ms</b> · {/if}ราคาหน่วงเพิ่ม (เทียบตอนปกติ): <b>{n.feedDelay ?? '—'} ms</b><br>
             ราคาล่าสุดเมื่อ: <b>{n.lastTickAgo != null ? Math.round(n.lastTickAgo) + ' วินาทีที่แล้ว' : '—'}</b> · หลุดไปแล้ว <b>{n.reconnects}</b> ครั้ง<br>
-            CPU: หน้าจอ <b>{n.cpu?.ui ?? '—'}%</b> · WebTrader (ซ่อน) <b>{n.cpu?.webtrader ?? '—'}%</b> · ตัวแอป <b>{n.cpu?.app ?? '—'}%</b> · GPU <b>{n.cpu?.gpu ?? '—'}%</b>{/if}
+            CPU: หน้าจอ <b>{n.cpu?.ui ?? '—'}%</b>{#if HAS_VCG && n.cpu?.webtrader != null} · WebTrader (ซ่อน) <b>{n.cpu.webtrader}%</b>{/if} · ตัวแอป <b>{n.cpu?.app ?? '—'}%</b> · GPU <b>{n.cpu?.gpu ?? '—'}%</b>{/if}
         </div>
         <h4>เกณฑ์แจ้งเตือนเน็ตช้า</h4>
-        <div class="row"><label for="st-slow">Ping ช้าเกิน</label><input id="st-slow" type="number" min="100" step="100" bind:value={f.slow}><span class="muted">ms</span></div>
+        {#if HAS_VCG}<div class="row"><label for="st-slow">Ping ช้าเกิน</label><input id="st-slow" type="number" min="100" step="100" bind:value={f.slow}><span class="muted">ms</span></div>{/if}
         <div class="row"><label for="st-delay">ราคาหน่วงเกิน</label><input id="st-delay" type="number" min="500" step="500" bind:value={f.delay}><span class="muted">ms (เทียบเวลาราคากับนาฬิกาเครื่อง)</span></div>
         <div class="row"><label for="st-stale">ไม่มีราคาเกิน</label><input id="st-stale" type="number" min="10" step="5" bind:value={f.stale}><span class="muted">วินาที → เตือน "ราคาค้าง"</span></div>
-        <div class="row"><label for="st-stuck">หลุดนานเกิน</label><input id="st-stuck" type="number" min="20" step="10" bind:value={f.stuck}><span class="muted">วินาที → โหลด WebTrader ใหม่อัตโนมัติ</span></div>
+        {#if HAS_VCG}<div class="row"><label for="st-stuck">หลุดนานเกิน</label><input id="st-stuck" type="number" min="20" step="10" bind:value={f.stuck}><span class="muted">วินาที → โหลด WebTrader ใหม่อัตโนมัติ</span></div>{/if}
         <label class="chk"><input type="checkbox" id="st-netnotify" bind:checked={f.netnotify}> แจ้งเตือนบน macOS เมื่อการเชื่อมต่อแย่ลง</label>
       </section>
 
@@ -399,7 +408,7 @@
         <label class="chk"><input type="checkbox" id="st-csv" bind:checked={f.csv}> บันทึกทุก tick ลง CSV (โฟลเดอร์ Documents/Price Tracker)</label>
         <div class="row"><button id="st-open-csv" onclick={() => vcg.openCsv()}>เปิดโฟลเดอร์ CSV</button><button id="st-open-log" onclick={() => vcg.openLogFolder()}>เปิดโฟลเดอร์ Log</button></div>
         <h4>สำรอง / กู้คืน</h4>
-        <p class="muted">รวม watchlist, รูปวาด, indicator, สคริปต์, alert, การตั้งค่าทั้งหมด (ไม่รวมรหัสผ่าน VCG)</p>
+        <p class="muted">รวม watchlist, รูปวาด, indicator, สคริปต์, alert, การตั้งค่าทั้งหมด (ไม่มีรหัสผ่าน — แอปไม่เก็บรหัสผ่านใด ๆ)</p>
         <div class="row"><button id="st-backup" onclick={backup}><Icon name="save" />สำรองเป็นไฟล์</button><button id="st-restore" onclick={() => fileEl?.click()}><Icon name="folder-open" />กู้คืนจากไฟล์</button><input type="file" id="st-file" accept=".json" class="hidden" bind:this={fileEl} onchange={restore}></div>
         <h4>รีเซ็ต</h4>
         <div class="row"><button id="st-reset" class="danger" onclick={reset}>{resetArmed ? 'กดอีกครั้งเพื่อยืนยัน (ลบรูปวาด/indicator/สคริปต์/alert)' : 'ล้างข้อมูลในแอปทั้งหมด'}</button><span class="muted" id="st-reset-msg">{resetMsg}</span></div>
@@ -413,7 +422,8 @@
           <ul>
             <li>แอปนี้ดึงราคาและแท่งเทียนมาแสดง วิเคราะห์ และใช้ฝึกเท่านั้น ไม่มีปุ่มหรือคำสั่งใดที่ส่งออเดอร์ไปที่โบรกเกอร์</li>
             <li>MT5: EA PriceTrackerBridge อ่านอย่างเดียว ส่งออเดอร์ไม่ได้ — ดูออเดอร์/โพซิชันของตัวเองได้</li>
-            <li>VCG: รหัสผ่านกรอกในหน้าเว็บของ VCG เอง แอปไม่เห็นและไม่เก็บรหัสผ่าน</li>
+            <li>MT5: login บัญชีใน MT5 เอง (หลายบัญชีก็ login แต่ละบัญชีใน MT5 ของบัญชีนั้น) แอปไม่เห็นและไม่เก็บรหัสผ่าน</li>
+            {#if HAS_VCG}<li>VCG: รหัสผ่านกรอกในหน้าเว็บของ VCG เอง แอปไม่เห็นและไม่เก็บรหัสผ่าน</li>{/if}
             <li>บัญชีฝึกเทรดในแอปใช้เงินสมมติทั้งหมด</li>
             <li><b>ไม่เก็บข้อมูลของคุณ:</b> ไม่มีบัญชีผู้ใช้ ไม่มี analytics ไม่มีเซิร์ฟเวอร์ของผู้พัฒนา — การตั้งค่า รูปวาด และประวัติการเทรด อยู่ในเครื่องนี้เท่านั้น</li>
           </ul>

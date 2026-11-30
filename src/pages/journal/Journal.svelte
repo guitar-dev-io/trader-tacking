@@ -5,7 +5,7 @@
   import type { Trade } from '../../core/journal';
   import { JOURNAL } from '../../legacy/core';
   import { POSITIONS } from '../../app/positions';
-  import { jr, TH_MON, TH_WD, SESS, RANGES, money, pct, cls, dur, tz, compute, cur, setRange, type Computed } from './model.svelte';
+  import { jr, TH_MON, TH_WD, SESS, RANGES, money, pct, cls, dur, tz, compute, cur, setRange, setAcc, jrAccounts, type Computed } from './model.svelte';
   import { drawCharts } from './charts';
   import { untrack } from 'svelte';
   import TradeDrawer from './TradeDrawer.svelte';
@@ -149,6 +149,7 @@
         </div>
       </div>
       <div class="jr-bar">
+        {#if jrAccounts().length > 1}<select class="jr-acc" data-f="acc" aria-label="บัญชี" value={jr.acc} onchange={(e) => setAcc(e.currentTarget.value)}><option value="">ทุกบัญชี</option>{#each jrAccounts() as a (a.id)}<option value={a.id}>{a.nickname}{a.currency ? ' · ' + a.currency : ''}</option>{/each}</select>{#if !jr.acc && new Set(jrAccounts().map((a) => a.currency)).size > 1}<small class="muted" title="ตัวเลขรวมของบัญชีต่างสกุลเงินไม่ได้แปลงค่าเงิน — เลือกทีละบัญชีเพื่อดูตัวเลขที่ถูกต้อง">หลายสกุลเงิน: เลือกทีละบัญชี</small>{/if}{/if}
         <div class="jr-seg">{#each RANGES as [k, l]}<button data-r={k} class={jr.range === k ? 'on' : ''} onclick={() => setRange(k)}>{l}</button>{/each}</div>
         {#if jr.range === 'custom'}<div class="jr-custom"><input type="date" data-c="from" value={(jr.custom && jr.custom.from) || ''} onchange={(e) => setCustom('from', e.currentTarget.value)}><span>–</span><input type="date" data-c="to" value={(jr.custom && jr.custom.to) || ''} onchange={(e) => setCustom('to', e.currentTarget.value)}></div>{/if}
         <span class="jr-note"><Icon name="shield-check" size={14} />ข้อมูลอ่านจาก MT5 ของคุณ เก็บไว้ในเครื่องนี้เท่านั้น · อ่านอย่างเดียว</span>

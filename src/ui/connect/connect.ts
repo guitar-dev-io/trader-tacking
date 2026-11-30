@@ -3,6 +3,7 @@
 import { mount, flushSync } from 'svelte';
 import { writable } from 'svelte/store';
 import Connect from './Connect.svelte';
+import { HAS_VCG } from '../../platform/flags';
 
 export type CnAction = 'login' | 'demo' | 'retry' | 'guide' | 'mt5guide' | 'log' | 'src:vcg' | 'src:mt5';
 export interface CnModel {
@@ -24,7 +25,7 @@ export function renderConnect(st: any, ctx: CnCtx): void {
   const box = document.getElementById('connect'); if (!box) return;
   actionFn = ctx.onAction;
   const m5 = st.mt5 || {};
-  const waitVcg = ctx.source === 'vcg' && !st.connected, waitMt5 = ctx.source === 'mt5' && ctx.desktopMt5 && !!st.mt5 && !m5.connected;
+  const waitVcg = HAS_VCG && ctx.source === 'vcg' && !st.connected, waitMt5 = ctx.source === 'mt5' && ctx.desktopMt5 && !!st.mt5 && !m5.connected;
   const show = (waitVcg || waitMt5) && !ctx.replay && (Date.now() - BOOT_AT > 2500 || st.stage === 'login');
   box.classList.toggle('hidden', !show);
   if (!show) { connectingSince = 0; return; }
@@ -38,7 +39,7 @@ export function renderConnect(st: any, ctx: CnCtx): void {
   const status: CnModel['status'] = waitMt5 && !web ? { cls: 'wait', text: `รอ EA PriceTrackerBridge ใน MT5 (พอร์ต ${m5.port || 7788})` }
     : netBad ? { cls: 'bad', text: 'ไม่มีอินเทอร์เน็ต — ตรวจการเชื่อมต่อแล้วกดเชื่อมต่อใหม่' }
     : st.nativeOk === false ? { cls: 'bad', text: 'ส่วนเชื่อมต่อของแอปไม่ทำงาน — ปิดแล้วเปิดแอปใหม่' }
-    : stage === 'starting' ? { cls: 'wait', text: 'กำลังเปิด VCG WebTrader…' }
+    : HAS_VCG && stage === 'starting' ? { cls: 'wait', text: 'กำลังเปิด VCG WebTrader…' }
     : stage === 'login' ? { cls: 'idle', text: st.overlay ? 'หน้า login เปิดอยู่ — กรอกอีเมลและรหัสผ่าน' : 'ยังไม่ได้เข้าสู่ระบบ' }
     : slow ? { cls: 'bad', text: 'login แล้วแต่ยังไม่มีราคา — ลองกดเชื่อมต่อใหม่' } : { cls: 'wait', text: 'login แล้ว กำลังรอราคา…' };
   cnModel.set({
