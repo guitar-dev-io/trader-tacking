@@ -19,6 +19,7 @@ import * as mt5mod from './mt5';
 import type { Bridge, LaunchPlan, Mt5Hooks, Mt5Info } from './mt5';
 import * as ACC from './mt5-accounts';
 import { applySavedSettings } from './settings-migrate';
+import { backupBeforeMigrate } from './settings-backup';
 import { sanitizeObjs } from '../core/mt5-drawings';
 import type { Mt5Account } from './mt5-accounts';
 import * as mt5Auto from './mt5-auto';
@@ -102,7 +103,10 @@ function loadSettings() {
   const r = applySavedSettings(settings, s);   // migrations of older settings files: ./settings-migrate.ts
   settings = r.settings;
   if (r.vcgRemoved) log.info('source', 'เปลี่ยนแหล่งราคาจาก VCG เป็น MT5 (แอปบนคอมไม่มีการเชื่อมต่อ VCG WebTrader แล้ว)');
-  if (r.changed && s) saveSettings();
+  if (r.changed && s) {
+    try { if (backupBeforeMigrate(settingsFile())) log.info('settings', 'สำรอง settings.json เดิมไว้ที่ settings.json.v2.16.bak ก่อนย้ายข้อมูล'); } catch (e) { log.error('settings', 'backup: ' + (e as Error).message); }
+    saveSettings();
+  }
 }
 function saveSettings() {
   try { fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); } catch (e) { log.error('settings', (e as Error).message); }
