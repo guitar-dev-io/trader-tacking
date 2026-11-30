@@ -18,6 +18,7 @@ import notify from './notify';
 import * as mt5mod from './mt5';
 import type { Bridge, LaunchPlan, Mt5Hooks, Mt5Info } from './mt5';
 import * as ACC from './mt5-accounts';
+import { applySavedSettings } from './settings-migrate';
 import { sanitizeObjs } from '../core/mt5-drawings';
 import type { Mt5Account } from './mt5-accounts';
 import * as mt5Auto from './mt5-auto';
@@ -98,20 +99,10 @@ let settings: Settings = {
 function loadSettings() {
   let s: Partial<Settings> | null = null;
   try { s = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) as Partial<Settings>; } catch (_) { /* first run */ }
-  if (s) settings = { ...settings, ...s, api: { ...settings.api, ...s.api }, webhook: { ...settings.webhook, ...s.webhook }, telegram: { ...settings.telegram, ...s.telegram }, claude: { ...settings.claude, ...s.claude }, net: { ...settings.net, ...s.net }, mt5: { ...settings.mt5, ...s.mt5 } };
-  let changed = false;
-  // the desktop app no longer has the VCG WebTrader source (legal review): a saved VCG choice (or the old default) → MT5,
-  // with a one-time notice in the window explaining why
-  if (s && (s.source as string | undefined) !== 'mt5') {
-    settings.source = 'mt5'; settings.notices = [...new Set([...(settings.notices || []), 'vcg-removed'])]; changed = true;
-    log.info('source', 'เปลี่ยนแหล่งราคาจาก VCG เป็น MT5 (แอปบนคอมไม่มีการเชื่อมต่อ VCG WebTrader แล้ว)');
-  }
-  settings.source = 'mt5';
-  // multi-account: the single `mt5.port` of older versions becomes account #1
-  const m = ACC.migrateAccounts(settings, { taken: [settings.api.port] });
-  settings.accounts = m.accounts;
-  if (m.changed) changed = true;
-  if (changed && s) saveSettings();
+  const r = applySavedSettings(settings, s);   // migrations of older settings files: ./settings-migrate.ts
+  settings = r.settings;
+  if (r.vcgRemoved) log.info('source', 'เปลี่ยนแหล่งราคาจาก VCG เป็น MT5 (แอปบนคอมไม่มีการเชื่อมต่อ VCG WebTrader แล้ว)');
+  if (r.changed && s) saveSettings();
 }
 function saveSettings() {
   try { fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2)); } catch (e) { log.error('settings', (e as Error).message); }
