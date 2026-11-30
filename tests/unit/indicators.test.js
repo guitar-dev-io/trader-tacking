@@ -441,3 +441,22 @@ test('speed: 20k bars — all 100+ indicators in ~2 s, a typical set of 10 well 
   t = performance.now(); for (const id of ['sma', 'ema', 'bb', 'rsi', 'macd', 'stoch', 'atr', 'ichimoku', 'supertrend', 'vwap']) I.compute(id, b, {}, ctx); const ten = performance.now() - t;
   assert.ok(all < 4000, 'all ' + all); assert.ok(ten < 150, 'ten ' + ten);
 });
+// ---------- ta.ind in user scripts (src/chart/custom.ts, bundled on the fly; pt.ts needs a window)
+test('user script ta.ind', () => {
+  const { buildSync } = require('esbuild');
+  const path = require('node:path');
+  const code = buildSync({ entryPoints: [path.join(__dirname, '../../src/chart/custom.ts')], bundle: true, write: false, format: 'cjs', platform: 'node' }).outputFiles[0].text;
+  globalThis.window = globalThis.window || {};
+  const m = { exports: {} }; new Function('module', 'exports', 'require', code)(m, m.exports, require);
+  const C = m.exports;
+  const b = withVol(series(120));
+  const r = C.run(`const m = ta.ind('macd', {fast: 5}); plot('h', m.hist, {pane:'sub'}); plot('r', ta.ind('rsi', {period: 7}).v);`, b);
+  assert.equal(r.error, null);
+  assert.equal(r.plots[0].values.length, b.length);
+  close(r.plots[0].values, V('macd', b, { fast: 5 }).hist, 1e-12, 'macd hist');
+  close(r.plots[1].values, V('rsi', b, { period: 7 }).v, 1e-12, 'rsi');
+  assert.equal(C.run("ta.ind('nope')", b).error.includes('nope'), true);
+  assert.equal(C.run("plot('x', ta.list())", b).plots[0].values.length, I.count());
+  for (const k of Object.keys(C.EXAMPLES)) assert.equal(C.run(C.EXAMPLES[k], b).error, null, k);
+  assert.equal(C.run(C.TEMPLATE, b).error, null);
+});
