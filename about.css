@@ -9,7 +9,7 @@
 .about-dev .ad-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .about-dev .ad-btn { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); text-decoration: none; }
 .about-dev .ad-btn:hover { border-color: var(--accent); }
-.about-dev .ad-btn img { width: 64px; height: 64px; border-radius: 6px; background: #fff; }
+.about-dev .ad-btn img { width: 160px; height: 160px; object-fit: contain; border-radius: 6px; background: #fff; }
 .about-dev .ad-btn small { display: block; color: var(--muted); font-size: 11px; }
 .about-dev .ad-link { display: inline-flex; align-items: center; color: var(--link, var(--accent)); text-decoration: none; font-size: 13px; }
 .about-dev .ad-link:hover { text-decoration: underline; }
