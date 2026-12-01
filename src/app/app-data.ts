@@ -19,6 +19,7 @@ import type { ChartMsg } from '../main/types';
 import type { Candle } from '../core/types';
 import { HAS_VCG } from '../platform/flags';
 import { chartAccount, chartOnOtherAccount, onChartAccount } from './accounts';
+import { isValidBar, validPrice } from '../core/candles';
 def({ loadChart: [() => loadChart], onChartMsg: [() => onChartMsg], onQuotesMsg: [() => onQuotesMsg], renderConnect: [() => renderConnect], desktopNotify: [() => desktopNotify], beep: [() => beep] });
 // Price Tracker renderer · data: chart loading, live quotes/watchlist, status, price alerts
 // ---------------------------------------------------------------- data loading
@@ -50,7 +51,7 @@ const toCandle = (c: { timeSeconds?: any; time?: any; open: any; high: any; low:
   const v = c.volume != null ? num(c.volume) : null; if (v != null && isFinite(v)) k.volume = v;   // MT5 tick volume (volume indicators)
   return k;
 };
-const valid = (c: Candle) => isFinite(c.time) && c.open > 0 && c.high > 0 && c.low > 0 && c.close > 0;
+const valid = (c: Candle) => isValidBar(c);
 function dedupe(arr: Candle[]) { const out = []; for (const c of arr) { if (out.length && out[out.length - 1].time === c.time) out[out.length - 1] = c; else out.push(c); } return out; }
 
 function setAllData() {
@@ -128,7 +129,7 @@ function pushLast(isNew: boolean) {
 }
 function tickToCandle(q: { bid: number|null; time: string; }) {
   if (S.replay) return;   // chart is frozen during Bar Replay
-  const cs = S.candles; if (!cs.length || q.bid == null) return;
+  const cs = S.candles; if (!cs.length || !validPrice(q.bid)) return;   // bid 0 / null / NaN: not quoted, never a bar at 0
   const t = Math.floor(Date.parse(q.time) / 1000) + TZ;
   const last = cs[cs.length - 1]; const sec = tf().sec;
   if (sec <= 14400 && t >= last.time + sec) {

@@ -65,6 +65,8 @@ export function mapDrawings(list: DrawingIn[], { tz = 0 }: { tz?: number } = {})
     if (!d || typeof d !== 'object') continue;
     const skip = (reason: SkipReason): void => { skipped.push({ id: d.id, type: String(d.type), reason }); };
     if (d.claude || d.by) { skip('auto'); continue; }
+    // `hidden` (object tree / ซ่อน) is deliberately ignored: hiding is a view setting in the app, so a hidden drawing
+    // stays on MT5 and hiding never deletes anything there
     const kind = KIND_MAP[d.type];
     if (!kind) { skip('unsupported'); continue; }
     const need = KIND_POINTS[kind], pts = Array.isArray(d.pts) ? d.pts : [];

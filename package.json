@@ -1,7 +1,7 @@
 {
   "name": "price-tracker",
   "productName": "Price Tracker",
-  "version": "3.0.0",
+  "version": "3.2.0",
   "description": "Live prices, charts and price-action analysis from your own MetaTrader 5 (read-only by default; optional order sending, off and demo-only until you enable it)",
   "main": "gen/main/main.js",
   "scripts": {

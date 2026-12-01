@@ -10,6 +10,8 @@
 #pages { flex: 1; min-height: 0; overflow: auto; background: var(--panel); }
 #pages.hidden { display: none; }
 #pages .page { max-width: 1040px; margin: 0 auto; padding: 18px 24px 40px; }
+/* ผลการเทรด fills the page area and scrolls by itself (its own width cap and padding, no second scroll bar) */
+#pages .page[data-page=journal] { max-width: none; padding: 0; height: 100%; box-sizing: border-box; }
 #pages .page.hidden { display: none; }
 #pages .page-body { display: block !important; height: auto !important; overflow: visible !important; font-size: 14px; }
 #tabs button.popped { opacity: .55; }

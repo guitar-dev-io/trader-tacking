@@ -112,7 +112,7 @@ export const DASH: PageApi = (() => {
     setActive(PAGES.active() === 'dashboard');
     // titlebar button
     const tb = $('theme-btn'), btn = document.createElement('button');
-    btn.id = 'dash-btn'; btn.className = 'ib'; btn.title = 'แดชบอร์ด — หลายกราฟ + widget (Ctrl/⌘ + D)'; btn.innerHTML = svg(IC.grid, 16);
+    btn.id = 'dash-btn'; btn.className = 'ib'; btn.title = 'แดชบอร์ด — หลายกราฟ + widget (Ctrl/⌘ + D)'; btn.innerHTML = `${svg(IC.grid, 16)}<span class="tb-lbl">แดชบอร์ด</span>`;
     btn.onclick = () => (PAGES.active() === 'dashboard' ? close() : open());
     if (tb) tb.before(btn);
     document.addEventListener('keydown', (e) => {
@@ -121,7 +121,7 @@ export const DASH: PageApi = (() => {
   }
   return {
     open, close, onMsg, add, addChart, remove, layout, isOpen: () => dash.active,
-    feeds: () => [...feeds.values()].map((f) => ({ sym: f.sym, tf: f.tf, slot: f.slot, n: f.candles.length, err: f.err })),
+    feeds: () => [...feeds.values()].map((f) => ({ sym: f.sym, tf: f.tf, slot: f.slot, n: f.candles.length, err: f.err, min: f.candles.length ? Math.min(...f.candles.map((c) => c.low)) : null })),
     setEdit, isActive: () => dash.active, cfg: () => dash.cfg, PRESETS: Object.keys(PRESETS), TYPES: Object.keys(TYPES),
   };
 })();
