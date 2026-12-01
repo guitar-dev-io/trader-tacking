@@ -3,13 +3,13 @@
 /* ---- titlebar buttons */
 #titlebar #learn-btn, #titlebar #news-btn { -webkit-app-region: no-drag; position: relative; }
 #titlebar #learn-btn { width: auto; padding: 0 10px; gap: 6px; display: inline-flex; align-items: center; border-radius: 8px; font-size: 13px; color: var(--text-2); }
-/* ผลการเทรด / แดชบอร์ด: the same icon + text label (their colours stay as before) */
-#titlebar #journal-btn, #titlebar #dash-btn { width: auto; padding: 0 10px; gap: 6px; display: inline-flex; align-items: center; border-radius: 8px; font-size: 13px; white-space: nowrap; }
+/* ผลการเทรด: the same icon + text label (its colour stays as before) */
+#titlebar #journal-btn { width: auto; padding: 0 10px; gap: 6px; display: inline-flex; align-items: center; border-radius: 8px; font-size: 13px; white-space: nowrap; }
 #titlebar #learn-btn:hover, #titlebar #news-btn:hover { color: var(--text); background: var(--hover); }
 #titlebar #learn-btn.on, #titlebar #news-btn.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 #news-badge:not(:empty) { position: absolute; top: 2px; right: 0; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 9.5px; line-height: 15px; font-weight: 700; text-align: center; }
 @media (max-width: 1180px) { #titlebar #learn-btn span { display: none; } #titlebar #learn-btn { padding: 0 6px; } }
-@media (max-width: 1180px) { #titlebar #journal-btn .tb-lbl, #titlebar #dash-btn .tb-lbl { display: none; } #titlebar #journal-btn, #titlebar #dash-btn { padding: 0 6px; } }
+@media (max-width: 1180px) { #titlebar #journal-btn .tb-lbl { display: none; } #titlebar #journal-btn { padding: 0 6px; } }
 
 /* ---- page layout */
 .lc { display: flex; height: 100%; min-height: 0; background: var(--bg); color: var(--text); }

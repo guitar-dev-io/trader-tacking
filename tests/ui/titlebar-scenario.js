@@ -1,6 +1,6 @@
 // title bar: every visible button is the element under its own centre (the full-width `.drag` overlay in style.css
 // once covered the non-positioned ones: wallet, grid, theme, «), real mouse clicks on the wallet / grid buttons open
-// ผลการเทรด / แดชบอร์ด, and those two buttons carry "ผลการเทรด" / "แดชบอร์ด" labels that hide on narrow windows like เรียนรู้
+// ผลการเทรด / แดชบอร์ด, and the wallet button carries a "ผลการเทรด" label that hides on narrow windows like เรียนรู้
 module.exports = async function titlebarScenario({ A, check, sleep, shotPath }) {
   const { w, js } = A;
   const size0 = w.getSize();
@@ -20,9 +20,8 @@ module.exports = async function titlebarScenario({ A, check, sleep, shotPath }) 
     w.setSize(1400, 900); await sleep(400);
     const wide = await hits();
     check('titlebar: at 1400 px every visible button is the element under its centre (not the .drag overlay)', wide.length >= 7 && wide.every((h) => h.ok), wide.filter((h) => !h.ok).concat(wide.length < 7 ? [{ n: wide.length }] : []));
-    const lw = { journal: await label('journal-btn'), dash: await label('dash-btn') };
-    check('titlebar: wide window: the wallet button shows "ผลการเทรด" and the grid button "แดชบอร์ด" next to their icons',
-      lw.journal.text === 'ผลการเทรด' && lw.journal.shown && lw.journal.icon && lw.dash.text === 'แดชบอร์ด' && lw.dash.shown && lw.dash.icon, lw);
+    const lw = await label('journal-btn');
+    check('titlebar: wide window: the wallet button shows "ผลการเทรด" next to its icon', lw.text === 'ผลการเทรด' && lw.shown && lw.icon, lw);
     if (shotPath) require('fs').writeFileSync(shotPath, (await w.webContents.capturePage({ x: 0, y: 0, width: 1400, height: 40 })).toPNG());
     await click('journal-btn');
     const pj = await js(`PT.PAGES.active()`);
@@ -32,11 +31,14 @@ module.exports = async function titlebarScenario({ A, check, sleep, shotPath }) 
     const pd = await js(`PT.PAGES.active()`);
     await click('dash-btn');
     check('titlebar: a mouse click on the grid button opens the dashboard, a second click returns to the chart', pd === 'dashboard' && (await js(`PT.PAGES.active()`)) === 'chart', { pd });
+    // just above the 1180 px breakpoint: the narrowest width where เรียนรู้ and ผลการเทรด both show their labels
+    w.setSize(1200, 800); await sleep(400);
+    const mid = await hits(), lm = await label('journal-btn'), vw = await js(`innerWidth`);
+    check('titlebar: at 1200 px (labels shown) every visible button is still the element under its centre', vw > 1180 && lm.shown && mid.length >= 7 && mid.every((h) => h.ok), { vw, lm, bad: mid.filter((h) => !h.ok), n: mid.length });
     w.setSize(1100, 760); await sleep(400);
-    const narrow = await hits(), ln = { journal: await label('journal-btn'), dash: await label('dash-btn') };
+    const narrow = await hits(), ln = await label('journal-btn');
     check('titlebar: at 1100 px every visible button is still the element under its centre', narrow.length >= 7 && narrow.every((h) => h.ok), narrow.filter((h) => !h.ok));
-    check('titlebar: narrow window: the "ผลการเทรด" and "แดชบอร์ด" labels hide (like เรียนรู้), the icons stay',
-      !ln.journal.shown && ln.journal.icon && !ln.dash.shown && ln.dash.icon, ln);
+    check('titlebar: narrow window: the "ผลการเทรด" label hides (like เรียนรู้), the icon stays', !ln.shown && ln.icon, ln);
   } catch (e) { check('titlebar scenario ran', false, String(e && e.stack || e)); }
   finally { await js(`PT.PAGES.activate('chart'); true`).catch(() => {}); w.setSize(size0[0], size0[1]); await sleep(300); }
 };
