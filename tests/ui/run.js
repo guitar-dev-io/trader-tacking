@@ -1091,6 +1091,8 @@ app.whenReady().then(async () => {
     await require('./ref-scenario')({ A, check, reqs });
     // ราคา tab polish: duplicate rows, no-data states, bid flash fade, alerts form/list, empty orders history
     await require('./side-panel-scenario')({ A, ipcMain, check, sleep });
+    // title bar: every button is clickable under the .drag overlay; wallet / grid open ผลการเทรด / แดชบอร์ด and show text labels
+    await require('./titlebar-scenario')({ A, check, sleep, shotPath: path.join(OUT, 'titlebar.png') });
     check('desktop: no console errors', A.errs.length === 0, A.errs.slice(0, 3));
     A.w.destroy();
     await require('./layout-scenario').mobile({ open, ROOT, fs, path, check, sleep });

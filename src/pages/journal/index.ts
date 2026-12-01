@@ -113,7 +113,7 @@ export const JOURNALPAGE: PageApi = (() => {
   } else {
     const btn = document.createElement('button');
     btn.id = 'journal-btn'; btn.className = 'ib'; btn.title = 'ผลการเทรด — สรุปกำไร/ขาดทุน รายวัน รายเดือน จาก MT5 (Ctrl/⌘ + J)';
-    btn.innerHTML = ICON.html('wallet', 16);
+    btn.innerHTML = `${ICON.html('wallet', 16)}<span class="tb-lbl">ผลการเทรด</span>`;
     btn.onclick = () => (visible() ? close() : open());
     const anchor = $('dash-btn') || $('theme-btn'); if (anchor) anchor.before(btn);
     PAGES.register('journal', 'ผลการเทรด', root, inner('wallet'));

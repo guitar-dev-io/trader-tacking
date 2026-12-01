@@ -39,6 +39,8 @@ input:focus, select:focus { border-color: var(--accent); }
 #titlebar { height: 38px; display: flex; align-items: center; padding: 0 14px 0 84px; border-bottom: 1px solid var(--line);
   -webkit-app-region: drag; position: relative; }
 #titlebar .drag { position: absolute; inset: 0; }
+/* every other title-bar item paints above the .drag overlay, or the overlay takes its clicks */
+#titlebar > *:not(.drag) { position: relative; }
 #sym-title { position: relative; font-size: 14px; font-weight: 600; display: flex; gap: 10px; align-items: baseline; }
 #cur-bid { font-variant-numeric: tabular-nums; }
 #cur-chg { font-size: 12px; }
