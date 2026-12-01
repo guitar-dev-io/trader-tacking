@@ -3,6 +3,7 @@
   import type { CandlestickData, UTCTimestamp } from 'lightweight-charts';
   // Live candlestick chart of one symbol/timeframe (lightweight-charts), fed by the shared slot feed (feeds.ts).
   import { onMount } from 'svelte';
+  import { fitChart } from '../../chart/fit';
   import { TC, theme } from '../../state';
   import { UP, DOWN, TZ } from '../../app/app-core';
   import { chartThemeOptions } from '../../chart/chart';
@@ -76,6 +77,7 @@
     if (hfeed && hfeed.candles.length) htfUpdate(hfeed);
     if (!f) msg = `กราฟสดได้สูงสุด ${MAX} กราฟพร้อมกัน — ลบกราฟอื่นก่อน`;
     if (f && f.candles.length) update(f, true);
+    host.addEventListener('pt-fit', () => { const r = fitChart(ch, ser.data().length); if (r) host.dataset.fitTo = String(r.to); });
     let first = true;
     const unsub = theme.subscribe(() => { if (first) { first = false; return; } ch.applyOptions(chartThemeOptions(10)); ser.applyOptions({ upColor: UP, downColor: DOWN, wickUpColor: UP, wickDownColor: DOWN }); });
     return () => { alive = false; unsub(); link.dispose(); release(w.id); release(w.id + ':htf'); try { ser.detachPrimitive(cd); } catch (_) { /* gone */ } try { ch.remove(); } catch (_) { /* already removed */ } };

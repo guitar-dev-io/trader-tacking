@@ -14,6 +14,7 @@ import { REPLAY } from './learn';
 import { SETUP } from '../ui/setup/index';
 import { pages } from '../pages/registry';
 import { HAS_VCG } from '../platform/flags';
+import * as LAYOUT from './layout';
 // Phone layout (Android app / narrow windows). The desktop UI is a TradingView-style workstation; on a phone we
 // re-arrange the same parts into a mobile shell instead of shrinking the desktop:
 //   header: symbol (tap → symbol sheet) · price · change · status dot
@@ -128,6 +129,8 @@ import { HAS_VCG } from '../platform/flags';
         <button data-a="replay">${ICON.html('rewind', 18)}Bar Replay (ย้อนดูทีละแท่ง)</button>
         <button data-a="settings">${ICON.html('settings', 18)}ตั้งค่ากราฟ (สี, เส้นตาราง, Session, Fibo)</button>
         <button data-a="shot">${ICON.html('camera', 18)}บันทึกภาพกราฟ</button>
+        <button data-a="fit">${ICON.html('scan', 18)}พอดีหน้าจอ</button>
+        <button data-a="focus">${ICON.html('panels-top-left', 18)}โฟกัสกราฟ</button>
         <button data-a="reset">${ICON.html('rotate-ccw', 18)}รีเซ็ตมุมมองกราฟ</button>
       </div>`);
     // ranges: reuse the desktop buttons' click handlers
@@ -139,6 +142,8 @@ import { HAS_VCG } from '../platform/flags';
     body.querySelector('[data-a=replay]').onclick = (e: { stopPropagation: () => void; }) => { e.stopPropagation(); closeSheet(); goChart(); const b = qs('[data-sim="replay"], #rp-btn, [data-r="pick"]'); if (b) b.click(); else if (typeof REPLAY !== 'undefined') REPLAY.pick(); };
     body.querySelector('[data-a=settings]').onclick = (e: { stopPropagation: () => void; }) => { e.stopPropagation(); closeSheet(); $('cs-btn').click(); openSheet('ตั้งค่ากราฟ', $('cs-menu')); };
     body.querySelector('[data-a=shot]').onclick = () => { closeSheet(); $('shot').click(); };
+    body.querySelector('[data-a=fit]').onclick = () => { closeSheet(); LAYOUT.fit(); };
+    body.querySelector('[data-a=focus]').onclick = () => { closeSheet(); LAYOUT.setFocus(true); };
     body.querySelector('[data-a=reset]').onclick = () => { closeSheet(); const b = qs('#zoombar [data-z=reset]'); if (b) b.click(); };
   }
 
