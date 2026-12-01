@@ -42,11 +42,11 @@ const MEASURE = `(() => {
   for (const c of page.querySelectorAll('.jr-card, .jr-kpi')) fit(c, 'card');
   // tables: the table itself fits the box it sits in (the long trades list scrolls inside its own wrapper by design)
   for (const t of page.querySelectorAll('table')) {
-    const wrap = t.closest('.jr-card'), scroller = t.closest('.jr-tw');
+    const wrap = t.closest('.jr-card'), scroller = t.closest('.jr-tw') || (innerWidth < 600 && t.closest('.jr-mt-wrap'));   // the trades list (and, on a phone, the monthly table) scroll inside their own wrapper by design
     if (!scroller) { fit(t, 'table'); if (!inside(R(t), R(wrap))) bad.push({ what: 'table outside card', el: nm(t), t: R(t).right, card: R(wrap).right }); }
     for (const x of t.querySelectorAll('th, td')) { if (!scroller && !inside(R(x), R(wrap))) { bad.push({ what: 'cell outside card', el: nm(t), text: x.textContent.trim(), right: Math.round(R(x).right), card: Math.round(R(wrap).right) }); break; } }
   }
-  for (const w of page.querySelectorAll('.jr-mt-wrap')) fit(w, 'monthly wrapper');
+  for (const w of page.querySelectorAll('.jr-mt-wrap')) { if (innerWidth >= 600) fit(w, 'monthly wrapper'); }
   // calendar: every cell's text sits inside its own cell, the cells stay on the 7-column grid
   const cal = page.querySelector('.jr-cal'), cells = cal ? [...cal.querySelectorAll('.jr-cd[data-day]')] : [], cellBad = [];
   const rows = new Set();
@@ -67,7 +67,7 @@ const MEASURE = `(() => {
     calOk: !!cal && inside(gridR, cardR), one: !document.getElementById('pages') || document.getElementById('pages').scrollHeight <= document.getElementById('pages').clientHeight + 1 && page.scrollHeight > page.clientHeight, pageTop: Math.round(pr.top), headTop: fr && Math.round(fr.top), scrollTop: page.scrollTop,
     tabsBottom: tabs ? Math.round(R(tabs).bottom) : null, pageScrollW: page.scrollWidth, pageClientW: page.clientWidth,
     docScrollW: document.documentElement.scrollWidth, monthly: [...page.querySelectorAll('.jr-mt tbody tr')].map((tr) => ({ y: tr.querySelector('th').textContent, cells: tr.querySelectorAll('td').length, last: Math.round(R(tr.lastElementChild).right) })),
-    monthlyCard: page.querySelector('.jr-monthly') ? Math.round(R(page.querySelector('.jr-monthly')).right) : null });
+    monthlyCard: page.querySelector('.jr-monthly') ? Math.round(R(page.querySelector('.jr-monthly')).right) - 17 : null });
 })()`;
 // pixel check of the daily P/L chart (up bars teal #26a69a, down bars red #ef5350): the number of separate up / down bars drawn (runs of green / red columns)
 function countBars(img, rect, scale) {
@@ -101,8 +101,13 @@ async function desktop({ A, ipcMain, check, sleep }) {
       await snap(`journal-${W}`); await snap(`journal-${W}-calendar`, '.jr-row2'); await snap(`journal-${W}-tables`, '.jr-row2b'); await snap(`journal-${W}-symbols`, '.jr-row3'); await js(`document.getElementById('journal-page').scrollTop = 0; document.getElementById('pages').scrollTop = 0; true`);
       check(`journal layout @${W}: no card, table or page overflows horizontally`, m.vw === W && !m.bad.length && m.pageScrollW <= m.pageClientW && m.docScrollW <= m.vw, { vw: m.vw, bad: m.bad.slice(0, 6), page: [m.pageScrollW, m.pageClientW], doc: m.docScrollW });
       check(`journal layout @${W}: calendar cell text fits its cell, cells stay in ${m.expectRows} week rows, none overlap`, m.cells === 31 && !m.cellBad.length && m.overlap === 0 && m.rows === m.expectRows && m.calOk, { cellBad: m.cellBad.slice(0, 6), overlap: m.overlap, rows: m.rows, expect: m.expectRows, calOk: m.calOk });
-      check(`journal layout @${W}: monthly table shows every month and the total inside its card (nothing clipped)`, m.monthly.length >= 1 && m.monthly.every((r) => r.cells === 12 && r.last <= m.monthlyCard + 1), { monthly: m.monthly, card: m.monthlyCard });
+      check(`journal layout @${W}: monthly table shows every month and the total inside its card (nothing clipped)`, m.monthly.length >= 1 && m.monthly.every((r) => r.cells === 13 && r.last <= m.monthlyCard + 1), { monthly: m.monthly, card: m.monthlyCard });
       check(`journal layout @${W}: the page scrolls by itself (one scroller) and its header sits right under the tab bar`, m.one && m.tabsBottom > 0 && m.headTop >= m.tabsBottom && m.headTop - m.tabsBottom <= 24, { one: m.one, pageTop: m.pageTop, headTop: m.headTop, tabsBottom: m.tabsBottom, scrollTop: m.scrollTop });
+      // the same calendar on October, the month with +$1,075.75: the longest amounts still fit their cells
+      await js(`document.querySelector('#journal-page [data-cm="-1"]').click(); document.querySelector('#journal-page [data-cm="-1"]').click(); true`); await sleep(300);
+      const oct = JSON.parse(await js(MEASURE));
+      await js(`document.querySelector('#journal-page [data-cm="1"]').click(); document.querySelector('#journal-page [data-cm="1"]').click(); true`); await sleep(300);
+      check(`journal layout @${W}: calendar cells of the month with +$1,075.75 fit too`, oct.cells === 31 && !oct.cellBad.length && oct.overlap === 0 && oct.rows === oct.expectRows, { cellBad: oct.cellBad.slice(0, 4), rows: oct.rows, expect: oct.expectRows });
       const dr = JSON.parse(await js(`(() => { const e = document.getElementById('jr-daily'); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return JSON.stringify({ x: r.left, y: r.top, width: r.width, height: r.height, canvases: e.querySelectorAll('canvas').length }); })()`));
       await sleep(400);
       const bars = countBars(await w.webContents.capturePage({ x: Math.round(dr.x), y: Math.round(dr.y), width: Math.round(dr.width), height: Math.round(dr.height) }), { x: 0, y: 0, width: dr.width, height: dr.height }, (await js('devicePixelRatio')));
@@ -127,9 +132,11 @@ async function phone({ open, ROOT, check, sleep }) {
     await M.js(`PT.JOURNALPAGE.setRange('all'); document.getElementById('journal-page').scrollTop = 0; true`); await sleep(500);
     const m = JSON.parse(await M.js(MEASURE));
     fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, 'journal-phone.png'), (await M.w.webContents.capturePage()).toPNG());
+    for (const [name, q] of [['calendar', '.jr-cal'], ['monthly', '.jr-monthly']]) { await M.js(`document.querySelector('#journal-page ${q}').scrollIntoView({ block: 'start' }); true`); await sleep(350); fs.writeFileSync(path.join(SHOTS, `journal-phone-${name}.png`), (await M.w.webContents.capturePage()).toPNG()); }
     check('journal layout (phone): no card, table or page overflows horizontally', m.cells === 31 && !m.bad.length && m.docScrollW <= m.vw, { vw: m.vw, cells: m.cells, bad: m.bad.slice(0, 6), doc: m.docScrollW });
     check('journal layout (phone): calendar cell text fits its cell, no overlap', !m.cellBad.length && m.overlap === 0 && m.rows === m.expectRows && m.calOk, { cellBad: m.cellBad.slice(0, 6), overlap: m.overlap, rows: m.rows, expect: m.expectRows });
-    check('journal layout (phone): monthly table inside its card', m.monthly.length >= 1 && m.monthly.every((r) => r.cells === 12 && r.last <= m.monthlyCard + 1), { monthly: m.monthly, card: m.monthlyCard });
+    const sc = JSON.parse(await M.js(`(() => { const w = document.querySelector('#journal-page .jr-mt-wrap'), c = w.closest('.jr-card'); return JSON.stringify({ overflowX: getComputedStyle(w).overflowX, scrolls: w.scrollWidth > w.clientWidth, wrapInCard: w.getBoundingClientRect().right <= c.getBoundingClientRect().right + 1, cardFits: c.scrollWidth <= c.clientWidth }); })()`));
+    check('journal layout (phone): monthly table scrolls inside its card (card itself does not overflow)', m.monthly.length >= 1 && m.monthly.every((r) => r.cells === 13) && sc.overflowX === 'auto' && sc.wrapInCard && sc.cardFits, sc);
   } catch (e) { check('journal layout (phone) scenario ran', false, String(e && e.stack || e)); }
   finally { M.w.destroy(); }
 }

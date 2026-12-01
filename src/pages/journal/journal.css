@@ -46,7 +46,12 @@
 
 .jr-row2 { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 12px; }
 .jr-row2b { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 12px; }
-.jr-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.jr-row3 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.jr-row3 > :first-child { grid-column: 1 / -1; }
+@media (min-width: 1400px) {
+  .jr-row3 { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.1fr); }
+  .jr-row3 > :first-child { grid-column: auto; }
+}
 .jr-chart { height: 280px; }
 .jr-chart.sm { height: 220px; }
 .jr-legend { margin-left: auto; color: var(--muted); font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
@@ -56,13 +61,16 @@
 .jr-mnav { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-weight: 600; font-size: 13px; }
 .jr-mnav button { padding: 3px; border-radius: 6px; display: inline-flex; }
 .jr-csum { font-size: 12px; font-weight: 600; }
-.jr-cgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.jr-cgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; container-type: inline-size; }
 .jr-wd { text-align: center; color: var(--muted); font-size: 11px; padding-bottom: 2px; }
 .jr-cd { position: relative; min-height: 52px; border-radius: 8px; border: 1px solid var(--line); background: transparent; padding: 4px 5px; display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 1px; color: var(--text); cursor: pointer; font: inherit; }
 .jr-cd.blank { border: none; cursor: default; }
 .jr-cd:disabled { cursor: default; opacity: .55; }
 .jr-cd i { position: absolute; top: 3px; left: 6px; font-style: normal; font-size: 11px; color: var(--muted); }
-.jr-cd b { font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.jr-cd b { font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.jr-cd b .c { display: none; }
+/* narrow calendar (cells under ~80 px): the short form ($945, −$1.2k); the full amount stays in the tooltip */
+@container (max-width: 600px) { .jr-cd b .f { display: none; } .jr-cd b .c { display: inline; } }
 .jr-cd small { font-size: 10px; color: var(--muted); }
 .jr-cd.pos { background: color-mix(in srgb, var(--up) calc(var(--a) * 100%), transparent); border-color: color-mix(in srgb, var(--up) 45%, transparent); }
 .jr-cd.neg { background: color-mix(in srgb, var(--down) calc(var(--a) * 100%), transparent); border-color: color-mix(in srgb, var(--down) 45%, transparent); }
@@ -74,7 +82,7 @@
 .jr-mt { width: 100%; border-collapse: separate; border-spacing: 3px; font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .jr-mt th { color: var(--muted); font-weight: 500; padding: 2px 4px; text-align: center; }
 .jr-mt tbody th { text-align: left; color: var(--text); font-weight: 600; }
-.jr-mt td { text-align: center; padding: 7px 4px; border-radius: 6px; white-space: nowrap; }
+.jr-mt td { text-align: center; padding: 7px 3px; border-radius: 6px; white-space: nowrap; }
 .jr-mt td.pos { background: color-mix(in srgb, var(--up) calc(var(--a) * 100%), transparent); color: var(--text); }
 .jr-mt td.neg { background: color-mix(in srgb, var(--down) calc(var(--a) * 100%), transparent); color: var(--text); }
 .jr-mt td.none { color: var(--muted); opacity: .5; }
@@ -87,6 +95,8 @@
 .jr-tbl tr:last-child td { border-bottom: none; }
 .jr-tbl td:last-child, .jr-tbl th:last-child { text-align: right; }
 .jr-tbl.sm tr[data-sym] { cursor: pointer; }
+.jr-tbl.sm td, .jr-tbl.sm th { padding-left: 6px; padding-right: 6px; }
+.jr-tbl.sm td:first-child { white-space: normal; overflow-wrap: anywhere; }
 .jr-tbl tbody tr:hover td { background: var(--hover, rgba(127,127,127,.06)); }
 .jr-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .jr-sides > div { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
@@ -156,7 +166,10 @@ body.mobile .jr-kpi { padding: 10px 11px; }
 body.mobile .jr-kv { font-size: 18px; } body.mobile .jr-kpi.big .jr-kv { font-size: 20px; }
 body.mobile .jr-kpi.big { grid-column: 1 / -1; }
 body.mobile .jr-chart { height: 220px; } body.mobile .jr-chart.sm { height: 180px; }
-body.mobile .jr-cd { min-height: 44px; } body.mobile .jr-cd small { display: none; } body.mobile .jr-cd b { font-size: 10px; }
+body.mobile .jr-cd { min-height: 44px; padding: 3px; } body.mobile .jr-cd small { display: none; } body.mobile .jr-cd b { font-size: 10px; }
+/* phone: 12 month columns do not fit 330 px — the table scrolls inside its card (year column stays) */
+body.mobile .jr-mt { width: max-content; min-width: 100%; }
+body.mobile .jr-mt tbody th, body.mobile .jr-mt thead th:first-child { position: sticky; left: 0; background: var(--surface, var(--panel)); }
 .jr-close { padding: 6px; border-radius: 8px; display: inline-flex; }
 
 /* ---------------- journal v2: trade drawer, insights, quick-tag toast ---------------- */
