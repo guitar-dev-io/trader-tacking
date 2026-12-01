@@ -83,8 +83,14 @@ function pushAnalysis() {
       activeSignal: sigPayload(activeSignal()),
       lastSignal: sigPayload(A.signals[A.signals.length - 1]),
       stats: { all: A.stats.all, learned: A.stats.learned, bySetup: A.stats.bySetup, byPattern: A.stats.byPattern },
+      dataTrust: trustPayload(),
     } : null);
   }, 300);
+}
+// how live the prices behind this analysis are (src/core/data-trust.ts) — the API / Claude see it too
+function trustPayload() {
+  const t = ui.trust?.get(); if (!t) return null;
+  return { live: t.live, market: t.state, lastTickAgeSec: t.ageSec == null ? null : Math.round(t.ageSec), spread: t.spread.spread, spreadMedian: t.spread.median, spreadWide: t.spread.wide, source: t.source, note: ui.trust!.note() };
 }
 function sigPayload(s: Signal | null | undefined) {
   if (!s) return null;

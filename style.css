@@ -604,3 +604,11 @@ body.mobile .io-modal .modal-box { width: 100%; max-height: 100%; border-radius:
 #layers-pop .lp-lock { color: var(--warn, #f5a623); gap: 8px; }
 #layers-pop .lp-lock button { padding: 2px 10px; }
 #layers-pop [data-del].is-locked { opacity: .55; }
+/* data trust chip (spread / tick age / market state / source) + notes + gap markers */
+.trust-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 500; padding: 1px 8px; border-radius: 10px; color: var(--muted); background: color-mix(in srgb, var(--muted) 12%, transparent); white-space: nowrap; cursor: help; }
+.trust-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); display: inline-block; }
+.trust-chip.ok .dot { background: var(--up); } .trust-chip.warn .dot { background: #f6c343; } .trust-chip.bad .dot { background: var(--down); }
+.trust-chip.bad b { color: var(--down); } .trust-chip.wide span:nth-of-type(1) { color: #f6c343; }
+.trust-chip .src { opacity: .8; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1320px) { .trust-chip .src { display: none; } }
+.trust-note { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; padding: 6px 8px; margin-bottom: 8px; border-radius: 6px; color: #f6c343; background: #f6c3431a; border: 1px solid #f6c34355; }

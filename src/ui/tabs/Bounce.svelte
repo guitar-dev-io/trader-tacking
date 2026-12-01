@@ -21,7 +21,7 @@
     const B = S.B, sides = mode === 'both' ? ['buy', 'sell'] : [mode];
     const order = both ? ['sell', 'buy'] : sides;       // both: sell zones (above price) on top — same as on the chart
     const stRows = B ? order.flatMap((sd: string) => TYPES.map((t) => [sd, t, B.stats[sd][t]] as const).filter((r) => r[2] && r[2].n >= 3)) : [];
-    return { B, mode, both, order, stRows, sym: S.symbol, tfl: tf().label, show: !!S.an.bounce, liq: !!S.an.liquidity, tr: S.A ? S.A.lastTrend : 0, n: S.A ? S.A.n : 0 };
+    return { note: ui.trust?.note() ?? null, B, mode, both, order, stRows, sym: S.symbol, tfl: tf().label, show: !!S.an.bounce, liq: !!S.an.liquidity, tr: S.A ? S.A.lastTrend : 0, n: S.A ? S.A.n : 0 };
   });
   const saveAn = () => { store.set('an', S.an); view.dirty = true; };
   const side = (m: string) => { S.an.bounceSide = m; saveAn(); bounceTick.update((n) => n + 1); };
@@ -62,6 +62,7 @@
 <div class="panel-h bn-h"><span><Icon name="target" />หาจุดเด้ง · {v.sym} {v.tfl}</span>
   <label class="chk" title="แสดงโซนบนกราฟ"><input type="checkbox" id="bn-show" checked={v.show} onchange={(e) => { S.an.bounce = (e.currentTarget as HTMLInputElement).checked; saveAn(); }}> บนกราฟ</label></div>
 <div class="seg bn-seg"><button data-bs="both" class={v.both ? 'on' : ''} onclick={() => side('both')}>▲▼ ทั้งสองฝั่ง</button><button data-bs="buy" class={v.mode === 'buy' ? 'on buy' : ''} onclick={() => side('buy')}>▲ Buy</button><button data-bs="sell" class={v.mode === 'sell' ? 'on sell' : ''} onclick={() => side('sell')}>▼ Sell</button></div>
+{#if v.note && v.B}<div class="trust-note" data-trust-note><Icon name="triangle-alert" size={13} />{v.note} — สถานะ "ยืนยันแล้ว" ด้านล่างไม่ได้มาจากราคาสด</div>{/if}
 {#if !v.B}<p class="muted">ต้องมีข้อมูลกราฟอย่างน้อย 60 แท่ง</p>
 {:else}
   {#if v.both}

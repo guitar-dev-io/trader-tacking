@@ -286,6 +286,7 @@ function redraw(): void {
   if (S.showSessions) drawSessions(W, H);
   if (ui.news) ui.news.draw(W, H);
   if (ui.mtf) ui.mtf.drawOnMain(W);
+  if (ui.trust) ui.trust.draw(W, H);
   drawAnalysis(W, H);
   if (!S.hidden) drawings.forEach((d: Drawing, i: number) => renderDrawing(d, S.selected === i, W, H));
   if (S.tool !== 'cursor' && S.pts.length && S.mouse) {

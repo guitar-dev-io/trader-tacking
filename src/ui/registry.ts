@@ -38,6 +38,8 @@ export const ui: {
   notify?: { desktop: (title: string, body: string) => void; beep: () => void };
   /** smart alerts (smart-alerts.ts): bar rules after each analysis, manager modal, news ownership */
   alerts?: { onBar: () => void; open: () => void; ownsNews: () => boolean; [k: string]: any };
+  /** data trust (data-trust.ts): live / stale / market closed per symbol, its note for analysis + alerts, the spread median, gap markers */
+  trust?: { get: (symbol?: string) => import('../core/data-trust').Trust; note: (symbol?: string) => string | null; medianSpread: (symbol?: string) => number | null; draw: (W: number, H: number) => void; [k: string]: any };
   /** update checker (extras.ts) */
   update?: { check: (manual: boolean) => unknown; [k: string]: any };
 } = {};

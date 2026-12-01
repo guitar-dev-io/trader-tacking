@@ -5,6 +5,7 @@
   import { analysisTick } from './analysis-view';
   import { S, fmt, tf } from '../../app/app-core';
   import { AN } from '../../legacy/core';
+  import { ui } from '../registry';
 
   interface Api { activeSignal: () => any; SETUP_TH: Record<string, string>; pct: (v: number | null) => string; rr: (v: number | null) => string }
   let { part, api }: { part: 'trend' | 'signal' | 'stats'; api: Api } = $props();
@@ -14,7 +15,7 @@
   const v = $derived.by(() => {
     $analysisTick;
     const A = S.A; if (!A) return null;
-    return { A, tr: A.lastTrend, ev: A.lastEvent, sym: S.symbol, tfl: tf().label, s: api.activeSignal(), last: A.signals[A.signals.length - 1], learnOnly: S.an.learnOnly };
+    return { note: ui.trust?.note() ?? null, A, tr: A.lastTrend, ev: A.lastEvent, sym: S.symbol, tfl: tf().label, s: api.activeSignal(), last: A.signals[A.signals.length - 1], learnOnly: S.an.learnOnly };
   });
 </script>
 
@@ -41,6 +42,7 @@
   <tr><td>{#if bold}<b>{name}</b>{:else}{name}{/if}</td><td>{st.n}</td><td>{api.pct(st.wr1)}</td><td>{api.pct(st.wr2)}</td><td class={st.exp > 0 ? 'up' : st.exp < 0 ? 'down' : ''}>{api.rr(st.exp)}</td></tr>
 {/snippet}
 
+{#if v && v.note && part !== 'stats'}<div class="trust-note" data-trust-note><Icon name="triangle-alert" size={13} />{v.note}</div>{/if}
 {#if part === 'trend'}
   {#if !v}<p class="muted">ต้องมีข้อมูลกราฟอย่างน้อย 50 แท่ง</p>
   {:else}

@@ -14,6 +14,7 @@ import './app/app-analysis';
 import './app/app-bounce';
 import './app/accounts';
 import './app/app-data';
+import './app/data-trust';
 import './app/mm-learn';
 import './app/app';
 import './chart/text-tools';
