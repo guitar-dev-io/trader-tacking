@@ -1088,6 +1088,8 @@ app.whenReady().then(async () => {
     await require('./indicators-scenario')({ A, ipcMain, check, sleep });
     // reference prices while MT5 is closed (opt-in): crypto from Binance, badged; money/alerts keep MT5
     await require('./ref-scenario')({ A, check, reqs });
+    // ราคา tab polish: duplicate rows, no-data states, bid flash fade, alerts form/list, empty orders history
+    await require('./side-panel-scenario')({ A, ipcMain, check, sleep });
     check('desktop: no console errors', A.errs.length === 0, A.errs.slice(0, 3));
     A.w.destroy();
 

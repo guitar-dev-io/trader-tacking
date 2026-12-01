@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="src/pages/learn/learn.css">
 <link rel="stylesheet" href="src/pages/news/news.css">
 <link rel="stylesheet" href="src/pages/dashboard/dashboard.css">
+<link rel="stylesheet" href="src/ui/tabs/side-panel.css">
 </head>
 <body>
 <div id="titlebar">
@@ -108,7 +109,7 @@
 
     <div class="tab" id="tab-market">
       <div class="panel">
-        <div class="panel-h wl-h"><span>Watchlist</span><i class="wl-tip" title="ดาว = ราคาที่แสดงบนแถบเมนู / ถาดระบบ · คลิกดาวเพื่อเปลี่ยน · คลิกชื่อเพื่อเปิดกราฟ"><i data-icon="info"></i></i>
+        <div class="panel-h wl-h"><span><i data-icon="list"></i>Watchlist</span><i class="wl-tip" title="ดาว = ราคาที่แสดงบนแถบเมนู / ถาดระบบ · คลิกดาวเพื่อเปลี่ยน · คลิกชื่อเพื่อเปิดกราฟ"><i data-icon="info"></i></i>
           <button id="src-pill" class="src-pill" title="แหล่งราคา — กดเพื่อเปลี่ยนหรือดูวิธีเชื่อมต่อ" aria-haspopup="menu"></button></div>
         <div id="src-hint"></div>
         <table id="wl"><thead><tr><th>Symbol</th><th>Bid</th><th>Ask</th><th>%</th><th></th></tr></thead><tbody></tbody></table>
@@ -117,13 +118,13 @@
       </div>
       <div id="positions-panel" class="hidden"></div>
       <details class="panel fold" data-fold="alerts" open>
-        <summary class="panel-h">แจ้งเตือนราคา <span class="fold-n" id="alerts-n"></span></summary>
-        <form id="alert-form"><input id="alert-input" placeholder="ราคา" inputmode="decimal"><button>+ Alert</button></form>
+        <summary class="panel-h"><i data-icon="bell"></i>แจ้งเตือนราคา <span class="fold-n" id="alerts-n"></span></summary>
+        <form id="alert-form"><input id="alert-input" placeholder="ราคาที่จะแจ้งเตือน" inputmode="decimal" autocomplete="off" aria-label="ราคาที่จะแจ้งเตือน"><button>+ Alert</button></form>
         <ul id="alerts"></ul>
         <div id="smart-alerts"></div>
       </details>
       <details class="panel fold" data-fold="tools">
-        <summary class="panel-h">การเชื่อมต่อ &amp; เครื่องมือ</summary>
+        <summary class="panel-h"><i data-icon="plug"></i>การเชื่อมต่อ &amp; เครื่องมือ</summary>
         <!-- body: src/ui/tabs/Tools.svelte -->
       </details>
       <div class="panel panel-foot">

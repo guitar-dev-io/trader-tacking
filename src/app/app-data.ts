@@ -1,5 +1,6 @@
 import { def } from '../pt';
-import { showWatchlist, quoteWatchlist, showAlerts } from '../ui/tabs/market-view';
+import { showWatchlist, quoteWatchlist, showAlerts, wlStatus, duplicateOf } from '../ui/tabs/market-view';
+import { sameAs } from '../ui/tabs/wl-symbols';
 import { ui } from '../ui/registry';
 import { connStatus, setConnStatus } from '../state';
 import { view } from '../state';
@@ -185,6 +186,9 @@ function updateRow(q: Quote) { quoteWatchlist(q); }
 $('add-form').onsubmit = (e) => {
   e.preventDefault();
   const s = $('add-input').value.trim().toUpperCase(); if (!s) return;
+  // one row per broker symbol: XAUUSDBREX. is the XAUUSD already in the list when both resolve to XAUUSDbrex.
+  const dup = duplicateOf(s, S.symbols);
+  if (dup) { toast(dup === s ? `${s} อยู่ใน Watchlist แล้ว` : `${s} คือ ${dup} ที่อยู่ใน Watchlist แล้ว (symbol เดียวกันในโบรกเกอร์) — ไม่เพิ่มซ้ำ`, 'info'); $('add-input').value = ''; switchSymbol(dup); return; }
   vcg.addSymbol(s); $('add-input').value = ''; switchSymbol(s);
 };
 function switchSymbol(s: unknown) {
@@ -221,6 +225,7 @@ vcg.onStatus((st) => {
   setConnStatus(st); renderConnect(st);
   const symChanged = JSON.stringify(st.symbols) !== JSON.stringify(S.symbols) || st.traySymbol !== S.traySymbol;
   S.symbols = st.symbols; S.traySymbol = st.traySymbol;
+  wlStatus(st);   // broker names + symbols the source does not have (watchlist rows)
   if (symChanged) renderWatchlist();
   const inv = (st.invalid || []).join(',');
   if (inv !== S.invalidKey) {
@@ -238,7 +243,7 @@ vcg.onStatus((st) => {
     if (m.connected && (m.symbols || []).length && !m.symbols.includes(S.symbol)) {
       const base = S.symbol.replace(/[^A-Z]/g, '').slice(0, 6);
       const alt = m.symbols.find((x) => x.toUpperCase().replace(/[^A-Z]/g, '').startsWith(base));
-      if (alt && alt !== S.symbol) { toast(`MT5 ใช้ชื่อ ${alt} แทน ${S.symbol}`, 'info', 8000); vcg.addSymbol(alt); switchSymbol(alt); }
+      if (alt && alt !== S.symbol) { toast(`MT5 ใช้ชื่อ ${alt} แทน ${S.symbol}`, 'info', 8000); if (!sameAs(alt, S.symbols, m.symbols)) vcg.addSymbol(alt); switchSymbol(alt); }
     }
     S.mt5WasDown = !m.connected;
   }
@@ -254,7 +259,7 @@ onChartAccount(() => { if (S.source === 'mt5') loadChart(); });   // the main ch
 
 // ---------------------------------------------------------------- alerts
 const alertApi = { fmt, rm: (id: any) => { S.alerts = S.alerts.filter((a: { id: any; }) => a.id !== id); store.set('alerts', S.alerts); renderAlerts(); refreshPriceLines(); } };
-function renderAlerts() { showAlerts(S.symbol, S.alerts.filter((a: { symbol: any; }) => a.symbol === S.symbol), alertApi); }
+function renderAlerts() { showAlerts(S.symbol, S.alerts, alertApi); }   // market-view shows the open symbol's alerts (any name of it)
 function addAlert(price: number) {
   const q = S.quotes[S.symbol]; if (!isFinite(price)) return;
   const cur = q ? q.bid : (S.candles.slice(-1)[0] || {}).close;
