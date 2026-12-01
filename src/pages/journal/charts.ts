@@ -20,10 +20,14 @@ export function drawCharts(d: Computed, eqEl: HTMLElement | undefined, dEl: HTML
     ch.timeScale().fitContent();
   }
   if (dEl) {
-    const ch = LW.createChart(dEl, opt); charts.push(ch);
+    // sized by hand: with autoSize the first fitContent() ran before the container had its final width, so the bars were
+    // squeezed to one side (or one fat bar) — fit again every time the box is measured
+    const ch = LW.createChart(dEl, { ...opt, autoSize: false, width: dEl.clientWidth || 300, height: dEl.clientHeight || 220 });
     const s = ch.addSeries(LW.HistogramSeries, { priceLineVisible: false, lastValueVisible: false });
     s.setData(d.st.byDay.map((g) => ({ time: g.key, value: g.net, color: g.net >= 0 ? c.up || '#26a69a' : c.down || '#ef5350' })));
-    ch.timeScale().fitContent();
+    const fit = () => { const w = dEl.clientWidth, h = dEl.clientHeight; if (w > 0 && h > 0) { ch.resize(w, h); ch.timeScale().fitContent(); } };
+    const ro = new ResizeObserver(fit); ro.observe(dEl); fit();
+    charts.push({ remove() { ro.disconnect(); ch.remove(); } });
   }
   return charts;
 }
