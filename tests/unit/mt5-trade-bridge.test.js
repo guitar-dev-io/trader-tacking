@@ -140,3 +140,21 @@ test('gate: a bridge failure is reported per account, not thrown', async () => {
   const p = await run({ items: [{ op: 'close', ticket: 1 }, { op: 'close', ticket: 2 }], accounts: ['a1'] }, ON, part);
   assert.equal(p.accounts[0].ok, false); assert.deepEqual(p.accounts[0].results.map((x) => x.ok), [true, false]);
 });
+// ---- F1: a symbol name must never smuggle a second line (TRADE) to the EA ----
+test('bridge: a symbol with a line break puts no TRADE line on the socket (WATCH, HIST, SUB)', async () => {
+  const { b, ea, done } = await link();
+  const evil = 'X\nTRADE|9|CLOSE|123|0';
+  b.watch(['XAUUSD', evil, 'Y\rTRADE|9|CLOSE|1|0', 'A|B', 'C,D', 'E F']); await sleep(150);
+  b.request({ slot: 'main', symbol: evil, candleType: 'h1', limit: 10, to: new Date().toISOString(), inclusive: true });
+  await sleep(150);
+  assert.equal(ea.trades().length, 0, 'no TRADE line reached the EA');
+  assert.ok(ea.lines.every((l) => !/[\r]/.test(l)));
+  assert.ok(ea.lines.some((l) => l === 'WATCH|XAUUSD'), 'the clean symbol is still watched: ' + JSON.stringify(ea.lines));
+  assert.ok(ea.lines.every((l) => !/TRADE|X\b|E F|A\|B|C,D/.test(l)), 'no unsafe name on any line: ' + JSON.stringify(ea.lines));
+  done();
+});
+test('bridge: isSafeSymbol and resolve refuse control characters, | , and whitespace', () => {
+  for (const s of ['X\nY', 'X\rY', 'A|B', 'A,B', 'A B', '', 'A\u0000']) assert.equal(mt5.isSafeSymbol(s), false, JSON.stringify(s));
+  for (const s of ['XAUUSD', 'XAUUSDbrex.', 'US30.cash', 'BTC-USD']) assert.equal(mt5.isSafeSymbol(s), true, s);
+  assert.equal(mt5.resolve('X\nTRADE|9|CLOSE|123|0', ['XAUUSD']), '');
+});

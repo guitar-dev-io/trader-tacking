@@ -86,7 +86,10 @@ export function createBridge(id = 'a1'): Bridge {
   const H = (): Mt5Hooks => { if (!hooks) throw new Error('mt5 not started'); return hooks; };
   const tag = id === 'a1' ? '' : ` [${id}]`;
 
-  function send(line: string): boolean { if (st.sock && !st.sock.destroyed) { st.sock.write(line + '\n'); return true; } return false; }
+  /** the only writer to the EA. A line holding a control character (an embedded line break would be a second command) is refused, and TRADE goes out only from tradeOne. */
+  function send(line: string, allowTrade = false): boolean {
+    if (/[\u0000-\u001f\u007f]/.test(line) || (!allowTrade && /^TRADE\|/i.test(line))) { log.warn('mt5', 'ไม่ส่งคำสั่งที่มีอักขระควบคุม/TRADE ที่ไม่ได้มาจากหน้าเทรด'); return false; }
+    if (st.sock && !st.sock.destroyed) { st.sock.write(line + '\n'); return true; } return false; }
 
   function listen(): void {
     const srv = net.createServer((sock) => {
@@ -294,7 +297,7 @@ export function createBridge(id = 'a1'): Bridge {
     return new Promise((ok) => {
       const t = setTimeout(() => { if (st.tradeWait.delete(rid)) ok({ ok: false, unknown: true, msg: UNKNOWN_MSG }); }, timeoutMs);
       st.tradeWait.set(rid, { resolve: (v) => { clearTimeout(t); ok(v); }, reject: () => { /* never rejected */ } });
-      if (!send(toWire(rid, it))) { clearTimeout(t); st.tradeWait.delete(rid); ok({ ok: false, msg: 'ไม่ได้ส่ง: EA ไม่ได้เชื่อมต่อ' }); }
+      if (!send(toWire(rid, it), true)) { clearTimeout(t); st.tradeWait.delete(rid); ok({ ok: false, msg: 'ไม่ได้ส่ง: EA ไม่ได้เชื่อมต่อ' }); }
     });
   }
   function trade(items: TradeItem[], o: { timeoutMs?: number } = {}): Promise<TradeResult[]> {
@@ -326,6 +329,7 @@ export function createBridge(id = 'a1'): Bridge {
     alias.clear();
     const out: string[] = [];
     for (const s of symbols) {
+      if (!isSafeSymbol(s)) continue;
       const r = res(s);
       let set = alias.get(r);
       if (!set) { set = new Set(); alias.set(r, set); out.push(r); }
@@ -350,8 +354,11 @@ export function createBridge(id = 'a1'): Bridge {
 
 /** Watchlist names are upper-case and generic (XAUUSD); MT5 names are case-sensitive and often carry a
  *  broker suffix (XAUUSDbrex.). Map each watchlist name to the name this terminal really has. */
+/** a symbol the app may put in a line to the EA: no whitespace, control character, `|` or `,` */
+export const isSafeSymbol = (s: unknown): boolean => typeof s === 'string' && /^[^\s|,\u0000-\u001f\u007f]+$/.test(s);
 export function resolve(symIn: unknown, list: string[] = def.info()?.symbols || []): string {
   const sym = String(symIn || '');
+  if (!isSafeSymbol(sym)) return '';
   if (!list.length || list.includes(sym)) return sym;
   const up = sym.toUpperCase(), ci = list.find((x) => x.toUpperCase() === up);
   if (ci) return ci;
