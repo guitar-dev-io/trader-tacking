@@ -552,6 +552,8 @@ handle('mt5-draw', async (_e, op) => {
   return { accounts };
 });
 /** Orders → the MT5 account(s) named in the request. Gated and re-validated in runTrade (trade-run.ts): off by default, demo first, real accounts need their own switch. */
+// Design decision: the confirmation window and the typed LIVE word are enforced in the renderer only (sandboxed, local app). Main re-validates every order and
+// enforces the gate (trading on, terms accepted, live switch, account type) but does not verify that a confirmation happened.
 handle('mt5-trade', (_e, req) => runTrade(req, { trading: settings.trading, accounts: enabledAccounts().map((a) => ({ id: a.id, nickname: a.nickname })), bridgeOf: (id) => bridges.get(id) }));
 /** trading switches: no argument = read. Rules: `enabled` needs the current rules accepted; `live` can only be on while `enabled` is on;
  *  turning `enabled` off also turns `live` off; a new rules version switches everything off until it is accepted again. */
@@ -981,7 +983,7 @@ setInterval(() => { if (pendingLogs.length) { send('logs', pendingLogs); pending
 app.whenReady().then(() => {
   log.init(path.join(app.getPath('userData'), 'logs'));
   app.setAboutPanelOptions({ applicationName: 'Price Tracker', applicationVersion: app.getVersion(), authors: ['guitar-dev'],
-    credits: 'พัฒนาโดย guitar-dev · อ่านราคาอย่างเดียว ไม่ส่งคำสั่งซื้อขาย', copyright: '© guitar-dev', website: 'https://github.com/guitar-dev-io/trader-tacking' });
+    credits: 'พัฒนาโดย guitar-dev · อ่านราคาเป็นค่าเริ่มต้น ส่งคำสั่งซื้อขายได้เมื่อผู้ใช้เปิดเองเท่านั้น', copyright: '© guitar-dev', website: 'https://github.com/guitar-dev-io/trader-tacking' });
   loadSettings();
   log.info('app', `เริ่มโปรแกรม v${app.getVersion()} (Electron ${process.versions.electron}, ${process.platform}/${process.arch})`);
   if (app.runningUnderARM64Translation) log.warn('app', 'แอปนี้เป็นรุ่น Intel (x64) แต่ Mac เป็นชิป Apple (M1/M2/M3/M4) — ทำงานผ่าน Rosetta จะช้ากว่า ให้ติดตั้งไฟล์ Price-Tracker-mac-arm64.zip แทน');

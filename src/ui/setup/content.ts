@@ -114,7 +114,7 @@ export function makePaths(ctx: SetupCtx): Partial<Record<PathKey, SetupPath>> {
             <li>ติ๊ก <b>Allow WebRequest for listed URL</b></li>
             <li>ดับเบิลคลิกช่อง "add new URL" แล้วพิมพ์ <code>http://127.0.0.1</code> → OK</li>
           </ol>
-          <p class="muted">ไม่ต้องเปิด "Allow algorithmic trading" — EA นี้อ่านราคาอย่างเดียว ไม่ส่งออเดอร์</p>` },
+          <p class="muted">ไม่ต้องเปิด "Allow algorithmic trading" — EA นี้อ่านราคาอย่างเดียวเป็นค่าเริ่มต้น จะส่งออเดอร์ได้ก็ต่อเมื่อคุณเปิดเอง (InpAllowTrading)</p>` },
         { h: 'ติด EA (อัตโนมัติ)', body: () => `
           <p>แอปจะคัดลอก EA, compile ให้ และเปิด MT5 พร้อม EA บนกราฟ</p>
           <ol><li><b>ปิด MT5 ก่อน</b> (${ctx.win ? keys('Alt', 'F4') : keys('⌘', 'Q')})</li><li>กดปุ่มด้านล่าง แล้วรอ MT5 เปิดขึ้นมา (10–30 วินาที)</li></ol>

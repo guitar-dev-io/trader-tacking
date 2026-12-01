@@ -376,7 +376,7 @@
           <div class="row"><label for="st-tradelive-phrase">บัญชีจริง</label><input id="st-tradelive-phrase" type="text" autocomplete="off" placeholder="พิมพ์ LIVE" disabled={!tc?.enabled || !!tc?.live} bind:value={trPhrase}>
             {#if tc?.live}<button id="st-tradelive-off" onclick={async () => { trMsg = await ui.trading!.setLive(false, ''); }}>ปิดบัญชีจริง</button>
             {:else}<button id="st-tradelive-on" disabled={!tc?.enabled} onclick={async () => { trMsg = await ui.trading!.setLive(true, trPhrase); trPhrase = ''; }}>อนุญาตบัญชีจริง</button>{/if}</div>
-          <p class="muted">ต้องตั้ง <code>InpAllowTrading=true</code> ในตัว EA และเปิด "Allow algorithmic trading" ใน MT5 ด้วย · ทุกคำสั่งต้องกดยืนยันก่อนส่ง · สูงสุด 10 lot ต่อออเดอร์ และ 20 ออเดอร์ต่อครั้ง · บัญชีจริงต้องพิมพ์ LIVE ทุกครั้ง</p>
+          <p class="muted">ต้องตั้ง <code>InpAllowTrading=true</code> ในตัว EA และเปิด "Allow algorithmic trading" ใน MT5 ด้วย · ทุกคำสั่งต้องกดยืนยันก่อนส่ง · สูงสุด 10 lot ต่อออเดอร์ และ 20 ออเดอร์ต่อชุด (EA จำกัดอีกชั้นที่ 20 คำสั่งต่อ 10 วินาที) · บัญชีจริงต้องพิมพ์ LIVE ทุกครั้ง</p>
           {#if trMsg}<p class="muted" id="st-trademsg" role="status">{trMsg}</p>{/if}
         {/if}
       </section>
@@ -467,9 +467,9 @@
       <section data-sec="about" class:hidden={section !== 'about'}>
         <h4>Price Tracker</h4>
         <div class="ro-box">
-          <b><Icon name="shield-check" />อ่านราคาอย่างเดียว — ไม่ส่งคำสั่งซื้อขาย</b>
+          <b><Icon name="shield-check" />อ่านราคาอย่างเดียวเป็นค่าเริ่มต้น — ส่งคำสั่งซื้อขายได้เมื่อคุณเปิดเองเท่านั้น</b>
           <ul>
-            <li>แอปนี้ดึงราคาและแท่งเทียนมาแสดง วิเคราะห์ และใช้ฝึกเท่านั้น ไม่มีปุ่มหรือคำสั่งใดที่ส่งออเดอร์ไปที่โบรกเกอร์</li>
+            <li>แอปนี้ดึงราคาและแท่งเทียนมาแสดง วิเคราะห์ และใช้ฝึกเท่านั้น ปุ่มส่งออเดอร์ไปที่โบรกเกอร์ปิดไว้เป็นค่าเริ่มต้น และใช้ได้เมื่อคุณเปิดเองและกดยืนยันทุกครั้งเท่านั้น</li>
             <li>MT5: EA PriceTrackerBridge อ่านออเดอร์/โพซิชันของตัวเองได้ · ส่งออเดอร์ได้เมื่อคุณเปิดเองเท่านั้น (ปิดไว้เป็นค่าเริ่มต้น)</li>
             <li>MT5: login บัญชีใน MT5 เอง (หลายบัญชีก็ login แต่ละบัญชีใน MT5 ของบัญชีนั้น) แอปไม่เห็นและไม่เก็บรหัสผ่าน</li>
             {#if HAS_VCG}<li>VCG: รหัสผ่านกรอกในหน้าเว็บของ VCG เอง แอปไม่เห็นและไม่เก็บรหัสผ่าน</li>{/if}

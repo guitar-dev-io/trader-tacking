@@ -65,7 +65,7 @@
     {#if ctx.accounts && !ctx.mobile}<button class="su-card" data-path="accounts" onclick={() => pick('accounts')}><i><Icon name="plus" size={24} bare /></i><span><b>เพิ่มบัญชี MT5</b><small>ดูหลายบัญชีพร้อมกัน — แอปสร้าง MT5 ตัวใหม่ให้ แล้วคุณ login เอง</small></span></button>{/if}
     <div class="su-sec">ยังไม่ได้ติดตั้ง หรืออยากอัปเดต?</div>
     <button class="su-card" data-path="install" onclick={() => pick('install')}><i><Icon name="download" size={24} bare /></i><span><b>วิธีติดตั้งแอป</b><small>Mac (zip) และ Android (apk) · แก้ปัญหาเปิดครั้งแรกไม่ได้</small></span></button>
-    <p class="su-ro"><Icon name="shield-check" size={15} />แอปนี้<b>อ่านและแสดงราคาเท่านั้น</b> ไม่ส่งคำสั่งซื้อขาย · ผลวิเคราะห์มีไว้เพื่อการเรียนรู้ ไม่ใช่คำแนะนำการลงทุน · ไม่เก็บข้อมูลของคุณ — <LegalLinks privacyLabel="ความเป็นส่วนตัว" termsLabel="ข้อกำหนด" /></p>
+    <p class="su-ro"><Icon name="shield-check" size={15} />แอปนี้<b>อ่านและแสดงราคาเป็นค่าเริ่มต้น</b> ส่งคำสั่งซื้อขายได้เมื่อคุณเปิดเองเท่านั้น · ผลวิเคราะห์มีไว้เพื่อการเรียนรู้ ไม่ใช่คำแนะนำการลงทุน · ไม่เก็บข้อมูลของคุณ — <LegalLinks privacyLabel="ความเป็นส่วนตัว" termsLabel="ข้อกำหนด" /></p>
   {:else if sp && cs}
     {@const n = sp.steps.length}
     <h2>{sp.title}</h2>

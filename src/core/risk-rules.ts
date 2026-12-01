@@ -1,6 +1,6 @@
 // Personal risk guardrails (pure, no DOM): evaluates the user's OWN rules against their MT5 positions, pending orders
 // and today's closed deals. Output = violations / warnings with a Thai message and the numbers behind it.
-// INFORMATION ONLY — the app is read-only: nothing here (or anywhere in the app) places, changes or closes an order.
+// INFORMATION ONLY — nothing here places, changes or closes an order (orders are sent only by the user through the confirmation window, when trading is switched on).
 // Wording stays non-advisory: "ตามกฎที่คุณตั้งไว้" (per the rules you set), never "buy" / "sell" / "close".
 import { fmtMoney, riskAtSL, valuePerUnit } from './money';
 import type { MoneyPosition } from './money';

@@ -36,7 +36,7 @@
 //| every order and loss. The EA re-checks every order itself (it     |
 //| never trusts the app): max 10 lots per order, the symbol's min /  |
 //| max / step, free margin, SL/TP on the right side of the price,    |
-//| optional total exposure, and at most 20 orders per 10 seconds.    |
+//| optional total exposure, and at most 20 TRADE lines per 10 s.    |
 //| An order over a limit is REJECTED with the reason, never changed. |
 //+------------------------------------------------------------------+
 #property copyright "Price Tracker"
@@ -815,7 +815,7 @@ bool TradeGate(string id)
       TradeReply(id, false, 0, 0, "the account does not allow trading by EAs");
       return false;
      }
-   // a bulk call is 20 orders at most: more than 20 lines in 10 seconds is refused (the EA cannot see the app's batches)
+   // backstop only (the app limits a batch to 20 orders): more than 20 lines in 10 seconds is refused (the EA cannot see the app's batches)
    datetime now = TimeLocal();
    int keep = 0, total = ArraySize(g_tradeAt);
    for(int i = 0; i < total; i++)
