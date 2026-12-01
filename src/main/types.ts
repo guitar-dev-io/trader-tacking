@@ -78,6 +78,8 @@ export interface Mt5Status {
   login?: number | string | null; currency?: string | null; company?: string | null;
   /** broker server time − UTC (seconds) from the EA hello; the candle countdown uses it for the D1 / W1 / MN boundary */
   offset?: number | null;
+  /** EA ≥ 1.09: how many symbols the broker offers (0 = not loaded / old EA) */
+  catalog?: number;
 }
 /** One MT5 account's link, for the status bar and the account pickers (`status.accounts`). */
 export interface AccountStatus extends Mt5Status {

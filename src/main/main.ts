@@ -548,6 +548,7 @@ handle('mt5-draw', async (_e, op) => {
   return { accounts };
 });
 handle('mt5-deals', (_e, from, to, account) => (account ? bridgeOf(account) : prim()).deals(from, to));
+handle('mt5-symbols', (_e, account) => bridgeOf(account).symbols());
 handle('mt5-ea-source', () => fs.readFileSync(path.join(ROOT, 'mt5', 'PriceTrackerBridge.mq5'), 'utf8'));
 // the hooks of the primary account (watchlist quotes, positions push, journal); every account gets its own link
 let primaryHooks: Mt5Hooks | null = null, lastPrimary: string | null = null, ctxAcc: string | null = null;

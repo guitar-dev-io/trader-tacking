@@ -102,3 +102,54 @@ test('EA v2: positions push (POS|1) and deal history (DEALS) are read-only reque
   assert.equal(mt5.getPositions(), null, 'cleared on disconnect');
   mt5.stop();
 });
+test('resolveWith: Market Watch first, then the broker catalog', () => {
+  assert.equal(mt5.resolveWith('XAUUSD', ['XAUUSDbrex.'], ['XAUUSD', 'XAUUSDbrex.']), 'XAUUSDbrex.');
+  assert.equal(mt5.resolveWith('USOIL', ['XAUUSDbrex.'], ['USOILbrex.']), 'USOILbrex.');
+  assert.equal(mt5.resolveWith('NOPE', ['XAUUSDbrex.'], ['USOILbrex.']), 'NOPE');
+  assert.equal(mt5.resolveWith('USOIL', ['XAUUSDbrex.'], []), 'USOIL');
+});
+async function symsEA(port, caps, onCmd) {
+  const sock = net.connect(port, '127.0.0.1'); await new Promise((r) => sock.on('connect', r));
+  const cmds = []; let buf = '';
+  sock.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); cmds.push(line); onCmd(line.split('|'), sock); } });
+  sock.write(JSON.stringify({ t: 'hello', v: 3, build: 109, caps, broker: 'Brex', server: 'B-1', offset: 0, symbols: ['XAUUSDbrex.'] }) + '\n');
+  return { sock, cmds };
+}
+test('EA 1.09: SYMS catalog (chunked) resolves symbols outside Market Watch and re-requests charts', async () => {
+  const port = 20000 + Math.floor(Math.random() * 400), b = mt5.createBridge('t'), charts = [];
+  b.start(port, { symbols: () => ['XAUUSD', 'USOIL'], quote: () => {}, chart: (c) => charts.push(c), status: () => {} });
+  await new Promise((r) => setTimeout(r, 100));
+  let symsId = null;
+  const { sock, cmds } = await symsEA(port, ['pos', 'deals', 'syms'], (f, s) => {
+    if (f[0] === 'SYMS') symsId = f[1];
+    if (f[0] === 'HIST') s.write(JSON.stringify({ t: 'bars', id: +f[1], s: f[2], tf: f[3], dg: 2, bars: [[1.7e9, 1, 2, 0.5, 1.5]] }) + '\n');
+  });
+  await new Promise((r) => setTimeout(r, 100));
+  assert.ok(symsId, 'SYMS sent: ' + cmds.join(','));
+  b.request({ symbol: 'USOIL', candleType: 3, limit: 1, to: new Date().toISOString(), inclusive: true, slot: 'w1' });   // before the catalog
+  await new Promise((r) => setTimeout(r, 50));
+  assert.ok(cmds.some((c) => c.startsWith('HIST|') && c.includes('|USOIL|')), 'first request uses the plain name');
+  sock.write(JSON.stringify({ t: 'syms', id: +symsId, n: 2, done: 0, list: [['XAUUSDbrex.', 'Gold vs US Dollar', 'Metals\\XAUUSDbrex.']] }) + '\n');
+  sock.write(JSON.stringify({ t: 'syms', id: +symsId, n: 2, done: 1, list: [['USOILbrex.', 'Crude Oil WTI', 'Energies\\USOILbrex.']] }) + '\n');
+  await new Promise((r) => setTimeout(r, 150));
+  const watches = cmds.filter((c) => c.startsWith('WATCH|'));
+  assert.ok(watches.at(-1).includes('USOILbrex.'), 'last WATCH: ' + watches.at(-1));
+  const cat = b.symbols();
+  assert.equal(cat.from, 'broker'); assert.equal(cat.list.length, 2);
+  assert.equal(cat.list.find((e) => e.s === 'USOILbrex.').d, 'Crude Oil WTI');
+  assert.equal(b.status().catalog, 2);
+  assert.ok(cmds.some((c) => c.startsWith('HIST|') && c.includes('|USOILbrex.|')), 'chart re-requested with the broker name: ' + cmds.join(','));
+  assert.ok(cmds.every((c) => /^(WATCH|POS|DEALS|SUB|HIST|PING|SYMS)\b/.test(c)), 'only read commands sent: ' + cmds.join(','));
+  sock.destroy(); b.stop();
+});
+test('old EA (no syms cap): no SYMS, catalog falls back to Market Watch', async () => {
+  const port = 20400 + Math.floor(Math.random() * 400), b = mt5.createBridge('t');
+  b.start(port, { symbols: () => ['XAUUSD'], quote: () => {}, chart: () => {}, status: () => {} });
+  await new Promise((r) => setTimeout(r, 100));
+  const { sock, cmds } = await symsEA(port, ['pos', 'deals'], () => {});
+  await new Promise((r) => setTimeout(r, 150));
+  assert.ok(!cmds.some((c) => c.startsWith('SYMS')), cmds.join(','));
+  assert.deepEqual(b.symbols(), { from: 'marketwatch', list: [{ s: 'XAUUSDbrex.' }] });
+  assert.equal(b.status().catalog, 0);
+  sock.destroy(); b.stop();
+});

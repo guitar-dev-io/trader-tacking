@@ -1,12 +1,14 @@
 // MT5 data source (desktop): a TCP server on 127.0.0.1 that the PriceTrackerBridge EA (mt5/PriceTrackerBridge.mq5)
 // connects to from a logged-in MetaTrader 5 terminal. Lines are JSON from the EA and "CMD|a|b" text to the EA.
-// Never trades: the only commands sent are WATCH / HIST / SUB / POS / DEALS (read) and OBJ / OBJSYNC / OBJCLR (draw the
+// Never trades: the only commands sent are WATCH / HIST / SUB / POS / DEALS / SYMS (read) and OBJ / OBJSYNC / OBJCLR (draw the
 // app's chart drawings as PTD_* objects, EA ≥ 1.07) — see src/core/mt5-protocol.ts and src/core/mt5-drawings.ts.
 import * as net from 'node:net';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import log from './logger';
-import { parseEAMessage } from '../core/mt5-protocol';
+import { parseEAMessage, supportsSymbols } from '../core/mt5-protocol';
+import { fromWire } from '../core/symbol-catalog';
+import type { CatalogEntry, SymbolCatalog } from '../core/symbol-catalog';
 import { clearLine, signature, supportsDraw, syncLines } from '../core/mt5-drawings';
 import type { WireObj } from '../core/mt5-drawings';
 import { accountFiles, accountIni, backoffMs, presetBytes } from './mt5-accounts';
@@ -52,6 +54,8 @@ export interface Bridge {
   watch(symbols: string[]): void;
   getPositions(): PositionsSnapshot | null;
   info(): Mt5Info | null;
+  /** every symbol this account offers (EA ≥ 1.09), else the Market Watch names from the hello */
+  symbols(): SymbolCatalog;
   status(): Mt5Status;
   /** port could not be opened → retrying until (ms), and when the EA last dropped (ms; 0 = never) */
   link(): { backoffUntil: number; lostAt: number; attempt: number };
@@ -64,6 +68,9 @@ export function createBridge(id = 'a1'): Bridge {
     server: null as net.Server | null, sock: null as net.Socket | null, buf: '', connected: false, info: null as Mt5Info | null,
     reqId: 0, pending: new Map<string, Pending>(), last: {} as Record<string, ChartRequest>, unknown: new Set<string>(), lastTick: 0,
     attempt: 0, backoffUntil: 0, lostAt: 0, retry: undefined as ReturnType<typeof setTimeout> | undefined, stopped: true,
+    // EA ≥ 1.09: the broker's full symbol list (SYMS), collected chunk by chunk into catalogPart
+    catalog: [] as CatalogEntry[], catalogNames: [] as string[], catalogPart: [] as CatalogEntry[], catalogId: '',
+    lastWatch: '', sentAs: {} as Record<string, string>,   // last WATCH line; broker name each chart slot was requested as
   };
   const alias = new Map<string, Set<string>>();   // MT5 name -> watchlist names that point to it
   let hooks: Mt5Hooks | null = null, port = 7788;
@@ -130,8 +137,10 @@ export function createBridge(id = 'a1'): Bridge {
         const info: Mt5Info = { broker: m.broker, server: m.server, login: m.login || null, build: m.build || null, offset: m.offset, symbols: m.symbols || [], v: m.v || 1, caps: m.caps || [],
           ...(m.company ? { company: m.company } : {}), ...(m.currency ? { currency: m.currency } : {}), ...(m.port ? { port: m.port } : {}) };
         st.connected = true; st.info = info; st.positions = null; st.lostAt = 0; st.drawn.clear();
+        st.catalog = []; st.catalogNames = []; st.catalogPart = []; st.catalogId = ''; st.lastWatch = '';
         log.info('mt5', `EA เชื่อมต่อแล้ว${tag}: ${m.broker} (${m.server})${m.login ? ' #' + m.login : ''}${m.currency ? ' ' + m.currency : ''} เวลา server = GMT${m.offset >= 0 ? '+' : ''}${m.offset / 3600}`, { symbols: (m.symbols || []).slice(0, 40) });
         if (m.port && m.port !== port) log.warn('mt5', `EA ตั้งพอร์ต ${m.port} แต่ต่อเข้าพอร์ต ${port}${tag}`);
+        if (supportsSymbols(info.caps)) { st.catalogId = String(++st.reqId); send('SYMS|' + st.catalogId); }
         watch(k.symbols());
         if (st.wantPos && info.caps.includes('pos')) send('POS|1');
         if (info.v < 2) log.warn('mt5', 'EA ใน MT5 เป็นรุ่นเก่า — ติดตั้ง EA ใหม่เพื่อดูออเดอร์/โพซิชันของคุณ (ตั้งค่า → แหล่งราคา → MT5)' + tag);
@@ -171,8 +180,24 @@ export function createBridge(id = 'a1'): Bridge {
         break;
       }
       case 'unknown':
-        if (!st.unknown.has(m.s)) { st.unknown.add(m.s); log.warn('mt5', `ไม่พบ ${m.s} ใน MT5${tag} — ชื่อ symbol ของโบรกเกอร์อาจมีคำต่อท้าย เช่น ${m.s}.m / ${m.s}m`); k.status(); }
+        if (!st.unknown.has(m.s)) {
+          st.unknown.add(m.s);
+          if (st.catalogNames.includes(m.s)) log.warn('mt5', `MT5 เพิ่ม ${m.s} เข้า Market Watch ไม่ได้ — Market Watch มีได้สูงสุด 5000 symbol: ลบ symbol ที่ไม่ใช้ออกจาก Market Watch ใน MT5${tag}`);
+          else log.warn('mt5', `ไม่พบ ${m.s} ใน MT5${tag} — ชื่อ symbol ของโบรกเกอร์อาจมีคำต่อท้าย เช่น ${m.s}.m / ${m.s}m`);
+          k.status();
+        }
         break;
+      case 'syms': {
+        if (String(m.id) !== st.catalogId) break;
+        if (st.catalogPart.length < 20000) st.catalogPart.push(...fromWire(m.list));
+        if (!m.done) break;
+        st.catalog = st.catalogPart; st.catalogNames = st.catalog.map((e) => e.s); st.catalogPart = [];
+        log.info('mt5', `รายชื่อ symbol จากโบรกเกอร์ ${st.catalog.length} ตัว${tag}`);
+        watch(k.symbols());   // names missing from Market Watch may resolve now
+        for (const [slot, o] of Object.entries(st.last)) if (res(o.symbol) !== st.sentAs[slot]) request(o);
+        k.status();
+        break;
+      }
       case 'pos':
         st.positions = { at: Date.now(), acct: m.acct || ({} as EAMessageOf<'pos'>['acct']), positions: m.positions || [], orders: m.orders || [] };
         if (k.positions) k.positions(st.positions);
@@ -193,13 +218,14 @@ export function createBridge(id = 'a1'): Bridge {
     const o = p.o;
     send(`HIST|${hid}|${res(o.symbol)}|${TF[o.candleType] || 'H1'}|${o.limit || 1500}|${Math.floor(Date.parse(o.to) / 1000)}`);
   }
-  const res = (sym: unknown): string => resolve(sym, st.info ? st.info.symbols : []);
+  const res = (sym: unknown): string => resolveWith(sym, st.info ? st.info.symbols : [], st.catalogNames);
   function request(o: ChartRequest): void {
     const slot = o.slot || 'main';
     if (o.inclusive) st.last[slot] = o;
     if (!st.connected) { log.info('mt5', `รอ EA เชื่อมต่อก่อนขอแท่งเทียน ${o.symbol}${tag}`); return; }
     const rid = String(++st.reqId), p: Pending = { slot, symbol: o.symbol, o };
     st.pending.set(rid, p);
+    st.sentAs[slot] = res(o.symbol);
     sendHist(rid, p);
     if (o.inclusive) send(`SUB|${slot}|${res(o.symbol)}|${TF[o.candleType] || 'H1'}`);
   }
@@ -246,7 +272,7 @@ export function createBridge(id = 'a1'): Bridge {
     return drawSend([clearLine(+rid, sym)], rid, sym, 0);
   }
   function watch(symbols: string[]): void {
-    st.unknown.clear(); alias.clear();
+    alias.clear();
     const out: string[] = [];
     for (const s of symbols) {
       const r = res(s);
@@ -255,13 +281,19 @@ export function createBridge(id = 'a1'): Bridge {
       set.add(s);
       if (r !== s) log.info('mt5', `${s} → ใช้ชื่อใน MT5: ${r}${tag}`);
     }
-    send('WATCH|' + out.join(','));
+    const line = 'WATCH|' + out.join(',');
+    if (line === st.lastWatch) return;   // same list already sent on this connection (the EA keeps its unknown answers)
+    st.unknown.clear();
+    if (send(line)) st.lastWatch = line;
   }
   const status = (): Mt5Status => ({ listening: !!st.server, connected: st.connected, broker: st.info && st.info.broker, server: st.info && st.info.server,
     symbols: st.info ? st.info.symbols : [], eaVersion: st.info ? st.info.v : null, eaBuild: st.info ? st.info.build || null : null, unknown: [...st.unknown], port, lastTick: st.lastTick,
     login: st.info ? st.info.login : null, currency: (st.info && st.info.currency) || (st.positions && st.positions.acct && st.positions.acct.currency) || null,
-    company: st.info ? st.info.company || st.info.broker || null : null, offset: st.info && typeof st.info.offset === 'number' ? st.info.offset : null });
-  return { id, start, stop, request, positions, deals, drawSync, drawClear, watch, getPositions: () => st.positions, info: () => st.info, status,
+    company: st.info ? st.info.company || st.info.broker || null : null, offset: st.info && typeof st.info.offset === 'number' ? st.info.offset : null,
+    catalog: st.catalog.length });
+  const symbols = (): SymbolCatalog => st.catalog.length ? { from: 'broker', list: st.catalog }
+    : st.connected && st.info && st.info.symbols.length ? { from: 'marketwatch', list: st.info.symbols.map((s) => ({ s })) } : { from: 'none', list: [] };
+  return { id, start, stop, request, positions, deals, drawSync, drawClear, watch, getPositions: () => st.positions, info: () => st.info, symbols, status,
     link: () => ({ backoffUntil: st.backoffUntil, lostAt: st.lostAt, attempt: st.attempt }) };
 }
 
@@ -275,6 +307,12 @@ export function resolve(symIn: unknown, list: string[] = def.info()?.symbols || 
   const base = up.replace(/[^A-Z0-9]/g, '');
   const pre = list.filter((x) => x.toUpperCase().replace(/[^A-Z0-9]/g, '').startsWith(base)).sort((a, b) => a.length - b.length);
   return pre[0] || sym;
+}
+
+/** Market Watch first (names resolve exactly as before), then the broker's full list (EA ≥ 1.09) for symbols not in Market Watch yet. */
+export function resolveWith(sym: unknown, marketWatch: string[], catalog: string[]): string {
+  const r = resolve(sym, marketWatch);
+  return marketWatch.includes(r) || !catalog.length ? r : resolve(sym, catalog);
 }
 
 // the single-link API from before multi-account (unit tests, tools): one default bridge
