@@ -42,7 +42,11 @@ function loadMore() {
   setTimeout(() => { S.loadingMore = false; }, 8000);
 }
 const num = (v: { value: any; scale: any; }|null) => (v == null ? null : typeof v === 'object' ? ('value' in v ? Number(v.value) / 10 ** (v.scale || 0) : null) : Number(v));
-const toCandle = (c: { timeSeconds?: any; time?: any; open: any; high: any; low: any; close: any; }): Candle => ({ time: Number(c.timeSeconds ?? c.time) + TZ, open: num(c.open)!, high: num(c.high)!, low: num(c.low)!, close: num(c.close)! });
+const toCandle = (c: { timeSeconds?: any; time?: any; open: any; high: any; low: any; close: any; volume?: any }): Candle => {
+  const k: Candle = { time: Number(c.timeSeconds ?? c.time) + TZ, open: num(c.open)!, high: num(c.high)!, low: num(c.low)!, close: num(c.close)! };
+  const v = c.volume != null ? num(c.volume) : null; if (v != null && isFinite(v)) k.volume = v;   // MT5 tick volume (volume indicators)
+  return k;
+};
 const valid = (c: Candle) => isFinite(c.time) && c.open > 0 && c.high > 0 && c.low > 0 && c.close > 0;
 function dedupe(arr: Candle[]) { const out = []; for (const c of arr) { if (out.length && out[out.length - 1].time === c.time) out[out.length - 1] = c; else out.push(c); } return out; }
 

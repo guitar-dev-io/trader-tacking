@@ -1084,6 +1084,8 @@ app.whenReady().then(async () => {
     check('pine: Save writes a .pine file through the save dialog', !!ps && ps.ext === 'pine' && /\.pine$/.test(ps.defaultName) && ps.content === pine.code, ps && { name: ps.defaultName, ext: ps.ext });
     await js(`document.getElementById('io-pine').classList.add('hidden'); PT.drawings.length = 0; PT.saveDrawings(); true`);
     }
+    // indicator library on the chart: picker, settings, panes, legend, one list for all symbols, migration
+    await require('./indicators-scenario')({ A, ipcMain, check, sleep });
     check('desktop: no console errors', A.errs.length === 0, A.errs.slice(0, 3));
     A.w.destroy();
 

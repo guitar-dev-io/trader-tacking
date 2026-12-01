@@ -24,7 +24,7 @@
 //| Objects live in this terminal only (MT5 mobile does not show them).|
 //+------------------------------------------------------------------+
 #property copyright "Price Tracker"
-#property version   "1.07"   // keep in sync with "build" in the hello message (1.07 -> 107)
+#property version   "1.08"   // keep in sync with "build" in the hello message (1.08 -> 108)
 #property description "Sends ticks and candles to Price Tracker (127.0.0.1). Never trades. Can draw the app's lines as PTD_ chart objects."
 
 input string InpHost    = "127.0.0.1"; // Price Tracker address
@@ -192,7 +192,7 @@ bool EnsureConnected()
    string server   = AccountInfoString(ACCOUNT_SERVER);
    string currency = AccountInfoString(ACCOUNT_CURRENCY);
    long   login    = (long)AccountInfoInteger(ACCOUNT_LOGIN);
-   string hello = StringFormat("{\"t\":\"hello\",\"v\":3,\"build\":107,\"caps\":[\"pos\",\"deals\",\"balance\",\"acct\",\"draw\"],\"broker\":\"%s\",\"company\":\"%s\",\"server\":\"%s\",\"login\":%I64d,\"currency\":\"%s\",\"port\":%d,\"offset\":%I64d,\"symbols\":[%s]}",
+   string hello = StringFormat("{\"t\":\"hello\",\"v\":3,\"build\":108,\"caps\":[\"pos\",\"deals\",\"balance\",\"acct\",\"draw\"],\"broker\":\"%s\",\"company\":\"%s\",\"server\":\"%s\",\"login\":%I64d,\"currency\":\"%s\",\"port\":%d,\"offset\":%I64d,\"symbols\":[%s]}",
                                Esc(company), Esc(company), Esc(server), login, Esc(currency), (int)InpPort, g_offset, MarketWatchJson());
    return SendLine(hello);
   }
@@ -212,9 +212,10 @@ ENUM_TIMEFRAMES TfFrom(string s)
 //+------------------------------------------------------------------+
 string BarJson(const MqlRates &r, int digits)
   {
-   return StringFormat("[%I64d,%s,%s,%s,%s]", (long)r.time - g_offset,
+   // [time, open, high, low, close, tick volume] (1.08+: tick volume = price changes in the bar, for volume indicators)
+   return StringFormat("[%I64d,%s,%s,%s,%s,%I64d]", (long)r.time - g_offset,
                        DoubleToString(r.open, digits), DoubleToString(r.high, digits),
-                       DoubleToString(r.low, digits), DoubleToString(r.close, digits));
+                       DoubleToString(r.low, digits), DoubleToString(r.close, digits), (long)r.tick_volume);
   }
 //+------------------------------------------------------------------+
 void ReadCommands()

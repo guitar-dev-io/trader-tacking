@@ -16,6 +16,8 @@ export interface PineOptions {
   /** seconds per bar of the open timeframe (minimum width of position boxes) */
   barSec?: number;
   now?: Date;
+  /** chart indicators: price-chart ones (SMA, EMA, BB…) are plotted by this script with ta.* calls (see pineIndicators) */
+  indicators?: PineIndicator[];
 }
 export interface PineResult { code: string; counts: { lines: number; boxes: number; labels: number; polylines: number }; skipped: string[] }
 
@@ -190,5 +192,67 @@ export function toPine(list: IoDrawing[], o: PineOptions): PineResult {
     'if barstate.islastconfirmedhistory',
   ];
   if (!out.some((l) => !l.trimStart().startsWith('//'))) out.push('    int nothingToDraw = 0');
-  return { code: head.concat(out).join('\n') + '\n', counts: n, skipped };
+  const ov = o.indicators && o.indicators.length ? pineIndicators(o.indicators.filter((x) => PINE_IND[x.type] && PINE_IND[x.type]!.overlay)) : null;
+  const tail = ov && ov.lines.length ? ['', '// indicators from the Price Tracker chart (same inputs; values can differ slightly in the first bars)', ...ov.lines] : [];
+  return { code: head.concat(out, tail).join('\n') + '\n', counts: n, skipped };
+}
+
+// ---------------------------------------------------------------- indicators → Pine ta.* calls
+/** an indicator instance of the chart (library id + inputs + output colours) */
+export interface PineIndicator { type: string; params: Record<string, unknown>; colors?: Record<string, string>; name?: string }
+const P = (p: Record<string, unknown>, k: string, d: number): number => { const v = Number(p[k]); return Number.isFinite(v) ? v : d; };
+const SRC: Record<string, string> = { close: 'close', open: 'open', high: 'high', low: 'low', hl2: 'hl2', hlc3: 'hlc3', ohlc4: 'ohlc4', hlcc4: 'hlcc4' };
+const src = (p: Record<string, unknown>, d = 'close'): string => SRC[String(p.source ?? d)] || d;
+/** per indicator: drawn on the price chart?, and the Pine lines (v = unique variable prefix, c = colour of an output) */
+const PINE_IND: Record<string, { overlay: boolean; title: string; lines: (p: Record<string, unknown>, v: string, c: (k: string, d: string) => string) => string[] }> = {
+  sma: { overlay: true, title: 'SMA', lines: (p, v, c) => [`${v} = ta.sma(${src(p)}, ${P(p, 'period', 20)})`, `plot(${v}, "SMA ${P(p, 'period', 20)}", color=${c('v', '#f5a623')}, linewidth=2)`] },
+  ema: { overlay: true, title: 'EMA', lines: (p, v, c) => [`${v} = ta.ema(${src(p)}, ${P(p, 'period', 50)})`, `plot(${v}, "EMA ${P(p, 'period', 50)}", color=${c('v', '#2962ff')}, linewidth=2)`] },
+  wma: { overlay: true, title: 'WMA', lines: (p, v, c) => [`${v} = ta.wma(${src(p)}, ${P(p, 'period', 20)})`, `plot(${v}, "WMA ${P(p, 'period', 20)}", color=${c('v', '#e040fb')}, linewidth=2)`] },
+  smma: { overlay: true, title: 'SMMA', lines: (p, v, c) => [`${v} = ta.rma(${src(p)}, ${P(p, 'period', 14)})`, `plot(${v}, "SMMA ${P(p, 'period', 14)}", color=${c('v', '#9ccc65')}, linewidth=2)`] },
+  hma: { overlay: true, title: 'Hull MA', lines: (p, v, c) => [`${v} = ta.hma(${src(p)}, ${P(p, 'period', 21)})`, `plot(${v}, "HMA ${P(p, 'period', 21)}", color=${c('v', '#ff7043')}, linewidth=2)`] },
+  vwma: { overlay: true, title: 'VWMA', lines: (p, v, c) => [`${v} = ta.vwma(${src(p)}, ${P(p, 'period', 20)})`, `plot(${v}, "VWMA ${P(p, 'period', 20)}", color=${c('v', '#29b6f6')}, linewidth=2)`] },
+  alma: { overlay: true, title: 'ALMA', lines: (p, v, c) => [`${v} = ta.alma(${src(p)}, ${P(p, 'period', 9)}, ${P(p, 'offset', 0.85)}, ${P(p, 'sigma', 6)})`, `plot(${v}, "ALMA", color=${c('v', '#ec407a')}, linewidth=2)`] },
+  lsma: { overlay: true, title: 'LSMA', lines: (p, v, c) => [`${v} = ta.linreg(${src(p)}, ${P(p, 'period', 25)}, 0)`, `plot(${v}, "LSMA ${P(p, 'period', 25)}", color=${c('v', '#5c6bc0')}, linewidth=2)`] },
+  bb: { overlay: true, title: 'Bollinger Bands', lines: (p, v, c) => [`[${v}m, ${v}u, ${v}l] = ta.bb(${src(p)}, ${P(p, 'period', 20)}, ${P(p, 'mult', 2)})`,
+    `plot(${v}u, "BB upper", color=${c('up', '#7e57c2')})`, `plot(${v}m, "BB basis", color=${c('mid', '#ff9800')})`, `plot(${v}l, "BB lower", color=${c('lo', '#7e57c2')})`] },
+  keltner: { overlay: true, title: 'Keltner Channel', lines: (p, v, c) => [`${v}m = ta.ema(close, ${P(p, 'period', 20)})`, `${v}a = ta.atr(${P(p, 'atr', 10)})`,
+    `plot(${v}m + ${P(p, 'mult', 2)} * ${v}a, "KC upper", color=${c('up', '#00bcd4')})`, `plot(${v}m, "KC basis", color=${c('mid', '#00bcd4')})`, `plot(${v}m - ${P(p, 'mult', 2)} * ${v}a, "KC lower", color=${c('lo', '#00bcd4')})`] },
+  donchian: { overlay: true, title: 'Donchian Channel', lines: (p, v, c) => [`${v}u = ta.highest(high, ${P(p, 'period', 20)})`, `${v}l = ta.lowest(low, ${P(p, 'period', 20)})`,
+    `plot(${v}u, "DC upper", color=${c('up', '#26a69a')})`, `plot((${v}u + ${v}l) / 2, "DC basis", color=${c('mid', '#9e9e9e')})`, `plot(${v}l, "DC lower", color=${c('lo', '#ef5350')})`] },
+  psar: { overlay: true, title: 'Parabolic SAR', lines: (p, v, c) => [`${v} = ta.sar(${P(p, 'start', 0.02)}, ${P(p, 'inc', 0.02)}, ${P(p, 'max', 0.2)})`, `plot(${v}, "SAR", style=plot.style_cross, color=${c('v', '#2196f3')})`] },
+  supertrend: { overlay: true, title: 'SuperTrend', lines: (p, v, c) => [`[${v}, ${v}d] = ta.supertrend(${P(p, 'mult', 3)}, ${P(p, 'period', 10)})`,
+    `plot(${v}d < 0 ? ${v} : na, "Up", color=${c('up', '#26a69a')}, style=plot.style_linebr)`, `plot(${v}d > 0 ? ${v} : na, "Down", color=${c('dn', '#ef5350')}, style=plot.style_linebr)`] },
+  rsi: { overlay: false, title: 'RSI', lines: (p, v, c) => [`${v} = ta.rsi(${src(p)}, ${P(p, 'period', 14)})`, `plot(${v}, "RSI", color=${c('v', '#ab47bc')})`, 'hline(70, "70", color=color.gray)', 'hline(30, "30", color=color.gray)'] },
+  macd: { overlay: false, title: 'MACD', lines: (p, v, c) => [`[${v}, ${v}s, ${v}h] = ta.macd(${src(p)}, ${P(p, 'fast', 12)}, ${P(p, 'slow', 26)}, ${P(p, 'signal', 9)})`,
+    `plot(${v}h, "Histogram", style=plot.style_columns, color=${v}h >= 0 ? color.new(#26a69a, 0) : color.new(#ef5350, 0))`, `plot(${v}, "MACD", color=${c('macd', '#2962ff')})`, `plot(${v}s, "Signal", color=${c('sig', '#ff6d00')})`, 'hline(0, "0", color=color.gray)'] },
+  stoch: { overlay: false, title: 'Stochastic', lines: (p, v, c) => [`${v}k = ta.sma(ta.stoch(close, high, low, ${P(p, 'k', 14)}), ${P(p, 'smooth', 3)})`, `${v}d = ta.sma(${v}k, ${P(p, 'd', 3)})`,
+    `plot(${v}k, "%K", color=${c('k', '#2962ff')})`, `plot(${v}d, "%D", color=${c('d', '#ff6d00')})`, 'hline(80, "80", color=color.gray)', 'hline(20, "20", color=color.gray)'] },
+  atr: { overlay: false, title: 'ATR', lines: (p, v, c) => [`plot(ta.atr(${P(p, 'period', 14)}), "ATR", color=${c('v', '#ef5350')})`] },
+  cci: { overlay: false, title: 'CCI', lines: (p, v, c) => [`plot(ta.cci(${src(p, 'hlc3')}, ${P(p, 'period', 20)}), "CCI", color=${c('v', '#26a69a')})`, 'hline(100, "100", color=color.gray)', 'hline(-100, "-100", color=color.gray)'] },
+  willr: { overlay: false, title: 'Williams %R', lines: (p, v, c) => [`plot(ta.wpr(${P(p, 'period', 14)}), "%R", color=${c('v', '#7e57c2')})`, 'hline(-20, "-20", color=color.gray)', 'hline(-80, "-80", color=color.gray)'] },
+  mfi: { overlay: false, title: 'MFI', lines: (p, v, c) => [`plot(ta.mfi(hlc3, ${P(p, 'period', 14)}), "MFI", color=${c('v', '#7e57c2')})`, 'hline(80, "80", color=color.gray)', 'hline(20, "20", color=color.gray)'] },
+  roc: { overlay: false, title: 'ROC', lines: (p, v, c) => [`plot(ta.roc(${src(p)}, ${P(p, 'period', 9)}), "ROC", color=${c('v', '#26a69a')})`, 'hline(0, "0", color=color.gray)'] },
+  mom: { overlay: false, title: 'Momentum', lines: (p, v, c) => [`plot(ta.mom(${src(p)}, ${P(p, 'period', 10)}), "Momentum", color=${c('v', '#42a5f5')})`, 'hline(0, "0", color=color.gray)'] },
+  cmo: { overlay: false, title: 'CMO', lines: (p, v, c) => [`plot(ta.cmo(${src(p)}, ${P(p, 'period', 9)}), "CMO", color=${c('v', '#ef6c00')})`, 'hline(0, "0", color=color.gray)'] },
+  obv: { overlay: false, title: 'OBV', lines: (_p, _v, c) => [`plot(ta.obv, "OBV", color=${c('v', '#2962ff')})`] },
+  adx: { overlay: false, title: 'ADX / DMI', lines: (p, v, c) => [`[${v}p, ${v}m, ${v}a] = ta.dmi(${P(p, 'period', 14)}, ${P(p, 'adx', 14)})`,
+    `plot(${v}a, "ADX", color=${c('adx', '#ff9800')})`, `plot(${v}p, "+DI", color=${c('pdi', '#26a69a')})`, `plot(${v}m, "-DI", color=${c('mdi', '#ef5350')})`] },
+};
+export const PINE_SUPPORTED = Object.keys(PINE_IND);
+/** Pine lines for a list of indicators (unsupported ones are listed in `skipped`) */
+export function pineIndicators(list: PineIndicator[]): { lines: string[]; skipped: string[] } {
+  const lines: string[] = [], skipped: string[] = [];
+  list.forEach((x, k) => {
+    const d = PINE_IND[x.type]; if (!d) { skipped.push(x.name || x.type); return; }
+    const c = (key: string, def: string) => pineColor((x.colors && x.colors[key]) || def);
+    lines.push(`// ${x.name || d.title}`, ...d.lines(x.params || {}, `i${k + 1}`, c));
+  });
+  return { lines, skipped };
+}
+/** one Pine script per pane indicator (RSI, MACD…: TradingView shows each in its own pane) */
+export function pinePaneScripts(list: PineIndicator[], symbol: string): { title: string; code: string }[] {
+  return list.filter((x) => PINE_IND[x.type] && !PINE_IND[x.type]!.overlay).map((x) => {
+    const title = `${x.name || PINE_IND[x.type]!.title} – ${symbol}`.slice(0, 80);
+    return { title, code: ['//@version=6', `// Generated by Price Tracker for ${symbol} (same inputs as the app)`, `indicator(${pineString(title)}, overlay=false)`, ...pineIndicators([x]).lines].join('\n') + '\n' };
+  });
 }

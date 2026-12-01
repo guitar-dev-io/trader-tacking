@@ -1,0 +1,10 @@
+/* indicator picker (#ind-menu) and legend additions — src/chart/ind-chart.ts */
+#ind-menu.ind-picker { padding: 10px; }
+body.mobile #msheet #ind-menu.ind-picker { padding: 0; }
+#legend .ind.off { opacity: .65; }
+#legend .ind button[disabled] { opacity: .35; cursor: default; }
+#legend .ind button svg { vertical-align: -2px; }
+#legend .ind-badge { font-size: 10px; padding: 0 5px; border-radius: 8px; background: var(--info-bg); color: var(--link); white-space: nowrap; }
+#legend .ind-badge.warn { background: var(--warn-bg); color: var(--warn-fg); }
+[data-theme="light"] #legend .ind { background: rgba(255,255,255,.75); }
+body.mobile #legend .ind { flex-wrap: wrap; }

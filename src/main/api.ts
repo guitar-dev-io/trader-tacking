@@ -118,7 +118,7 @@ export const ENDPOINTS: [string, string][] = [
   ['GET /api/chart', 'แท่งเทียนของกราฟที่เปิดอยู่'],
   ['GET /api/analysis', 'เทรนด์ / โครงสร้าง / สัญญาณล่าสุด / สถิติ'],
   ['GET /api/logs?limit=200&level=error', 'log ของแอป'],
-  ['POST /api/cmd/<name> {...}', 'สั่งงานหน้ากราฟ: view, open_chart, candles, analysis, bounce, draw, clear_drawings, plan'],
+  ['POST /api/cmd/<name> {...}', 'สั่งงานหน้ากราฟ: view, open_chart, candles, analysis, bounce, indicator, draw, clear_drawings, plan'],
   ['GET /api/screenshot', 'ภาพกราฟปัจจุบัน (PNG base64)'],
   ['GET /api/stream', 'สตรีม real-time (Server-Sent Events): quote, signal, alert (+log ถ้า ?logs=1)'],
 ];

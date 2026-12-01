@@ -106,7 +106,7 @@ export interface NetReport {
 }
 
 /** One candle as both sources hand it to the window (VCG and MT5 use the same shape). */
-export interface WireCandle { timeSeconds: number; open: number; high: number; low: number; close: number }
+export interface WireCandle { timeSeconds: number; open: number; high: number; low: number; close: number; /** MT5: tick volume (EA 1.08+) */ volume?: number }
 /** `chart` push: candles / updates / errors for a chart slot ('main', 'mtf', 'w1'…) */
 export interface ChartMsg { type: string; slot?: string; data?: unknown; /** MT5 account that sent it */ acc?: string }
 /** `chart-request` from the window */

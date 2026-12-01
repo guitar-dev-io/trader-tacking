@@ -2,11 +2,11 @@
 // long/short position box, drawn on the SVG overlay each frame (called from the drawing loop in draw.js).
 import { AN } from '../legacy/core';
 import { DOWN, S, TC, UP, fmt } from '../app/app-core';
-import { chart, customOut } from './chart';
+import { chart } from './chart';
+import { indOverlay } from './ind-chart';
 import { activeSignal } from '../app/app-analysis';
 import { drawAutoFib, drawBounce, drawLiquidity } from '../app/app-bounce';
 import { el, label, txt, xIdx, yOf } from '../ui/overlay';
-import type { CustomResult } from './custom';
 
 // position box like TradingView's long/short tool
 export function positionBox(s: any, W: number, active: boolean): void {
@@ -28,7 +28,32 @@ export function positionBox(s: any, W: number, active: boolean): void {
   }
 }
 
+// indicator markers (SuperTrend flips, ZigZag H/L, candle patterns, TD counts, user scripts) and the volume profile
+function drawIndicatorOverlay(W: number): void {
+  const n = S.candles.length; if (!n) return;
+  const vr = chart.timeScale().getVisibleLogicalRange(); if (!vr) return;
+  const from = Math.max(0, Math.floor(vr.from) - 2), to = Math.min(n - 1, Math.ceil(vr.to) + 2), pad = 14;
+  const o = indOverlay(), stack = new Map<string, number>();
+  for (const m of o.markers) {
+    if (m.index < from || m.index > to) continue;
+    const c = S.candles[m.index]; if (!c) continue;
+    const x = xIdx(m.index) as number, k = m.index + m.position, s = stack.get(k) || 0; stack.set(k, s + 1);
+    if (m.position === 'above') label(x, (yOf(c.high) as number) - pad - 6 - s * 16, m.text, m.color);
+    else label(x, (yOf(c.low) as number) + pad + 14 + s * 16, m.text, m.color);
+  }
+  for (const { p, color } of o.profiles) {   // horizontal volume-at-price bars from the right edge, up to 25% of the width
+    const max = Math.max(...p.rows.map((r) => r.vol)); if (!(max > 0)) continue;
+    for (const r of p.rows) {
+      const y1 = yOf(r.hi), y2 = yOf(r.lo); if (y1 == null || y2 == null) continue;
+      const w = (r.vol / max) * W * 0.25, wu = (r.up / max) * W * 0.25, h = Math.max(1, Math.abs(y2 - y1) - 1), inVa = r.lo >= p.val - 1e-12 && r.hi <= p.vah + 1e-12;
+      el('rect', { x: W - w, y: Math.min(y1, y2), width: w, height: h, fill: inVa ? color + '55' : color + '26' });
+      el('rect', { x: W - w, y: Math.min(y1, y2), width: wu, height: h, fill: UP + (inVa ? '55' : '26') });
+    }
+  }
+}
+
 export function drawAnalysis(W: number, _H?: number): void {
+  drawIndicatorOverlay(W);
   const A = S.A; if (!A) return;
   const vr = chart.timeScale().getVisibleLogicalRange(); if (!vr) return;
   const from = Math.max(0, Math.floor(vr.from) - 2), to = Math.min(A.n - 1, Math.ceil(vr.to) + 2);
@@ -103,17 +128,4 @@ export function drawAnalysis(W: number, _H?: number): void {
     else { const y = (yOf(c.high) as number) - 30; el('path', { d: `M${x} ${y + 9} l5 -8 h-10 z`, fill: col }); txt(x, y - 4, res === 'win' ? '✓' : res === 'loss' ? '✗' : '·', col, 'middle', 10, 700); }
   }
   if (S.an.signals && act && !(S.an.learnOnly && act.learned !== 'good')) positionBox(act, W, true);
-
-  // custom-script markers
-  for (const ind of S.inds as any[]) {
-    if (ind.type !== 'custom') continue;
-    const out = customOut.get(ind.id) as CustomResult | undefined; if (!out) continue;
-    for (const m of out.markers) {
-      if (!inView(m.index)) continue;
-      const c = S.candles[m.index]; if (!c) continue;
-      const x = xIdx(m.index) as number;
-      if (m.position === 'above') label(x, (yOf(c.high) as number) - pad - 6, m.text, m.color);
-      else label(x, (yOf(c.low) as number) + pad + 14, m.text, m.color);
-    }
-  }
 }

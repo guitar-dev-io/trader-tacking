@@ -35,7 +35,7 @@ interface Pending { slot: string; symbol: string; o: ChartRequest; tries?: numbe
 interface Waiter<T> { resolve(v: T): void; reject(e: Error): void }
 
 const TF = ['M1', 'M5', 'M15', 'H1', 'H4', 'D1', 'W1'];
-const candlesOf = (bars: WireBar[] | undefined): WireCandle[] => (bars || []).map((b) => ({ timeSeconds: b[0], open: b[1], high: b[2], low: b[3], close: b[4] }));
+const candlesOf = (bars: WireBar[] | undefined): WireCandle[] => (bars || []).map((b) => ({ timeSeconds: b[0], open: b[1], high: b[2], low: b[3], close: b[4], ...(b[5] != null ? { volume: b[5] } : {}) }));   // EA 1.08+: tick volume
 
 /** One MT5 link = one TCP server on 127.0.0.1:<port> that the EA of one terminal (one account) connects to. */
 export interface Bridge {
