@@ -6,6 +6,10 @@ const ROOT = path.join(__dirname, '..', '..'), OUT = path.join(__dirname, 'out')
 fs.mkdirSync(OUT, { recursive: true });
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'pt-ui-')));
 app.on('window-all-closed', () => {});   // keep running between scenarios (default would quit)
+// keep painting when the test window is covered by other windows (another suite running in parallel, the IDE): a fully
+// occluded window stops animation frames / IntersectionObserver, so lazy widgets never mount and timing checks stall
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
 const results = []; let failed = 0;
 const check = (name, ok, info) => { results.push({ name, ok: !!ok, info }); if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${info !== undefined ? '  ' + JSON.stringify(info) : ''}`); };
@@ -210,11 +214,12 @@ app.whenReady().then(async () => {
       const off = await cd(), saved = await js(`PT.store.get('chartCfg').countdown`);
       await js(`(() => { const b = document.getElementById('cs-countdown'); b.checked = true; b.dispatchEvent(new Event('change')); document.getElementById('cs-menu').classList.add('hidden'); return 1; })()`); await sleep(100);
       check('countdown: chart settings switch (default on, saved)', !off.shown && saved === false && (await cd()).shown, { off, saved });
-      await js(`document.querySelector('#tfs button[data-t="1"]').click(); 1`); await sleep(100);
+      // 15m: the journal checks later switch between 5m and 1H and expect an empty (uncached) chart while loading
+      await js(`document.querySelector('#tfs button[data-t="2"]').click(); 1`); await sleep(100);
       const mid = await cd();
-      send('chart', { type: 'chart', slot: 'main', data: { history: { candles: candles(600, 300, 11) } } }); await sleep(1300);
-      const m5 = await cd();
-      check('countdown: follows a timeframe change (hidden while loading, M5 ≤ 05:00)', !mid.shown && m5.shown && /^0[0-4]:\d\d|^05:00/.test(m5.text), { mid, m5 });
+      send('chart', { type: 'chart', slot: 'main', data: { history: { candles: candles(600, 900, 11) } } }); await sleep(1300);
+      const m15 = await cd();
+      check('countdown: follows a timeframe change (hidden while loading, 15m ≤ 15:00)', !mid.shown && m15.shown && /^(0\d|1[0-4]):\d\d$|^15:00$/.test(m15.text), { mid, m15 });
       await js(`document.querySelector('#tfs button[data-t="3"]').click(); 1`); await sleep(100);
       send('chart', { type: 'chart', slot: 'main', data: { history: { candles: candles(1500, 3600, 11) } } }); await sleep(1200);
     }
@@ -802,6 +807,8 @@ app.whenReady().then(async () => {
       await js(`PT.THEME.set('dark'); PT.DASH.close(); true`); await wait(200);
       check('dashboard: closing returns to the chart', await js(`PT.PAGES.active() === 'chart' && getComputedStyle(document.getElementById('chart-wrap')).display !== 'none'`));
     }
+    // trader features: MTF link groups + HTF overlay, data-trust chip, honest back-test stats (tests/ui/trader-scenario.js)
+    await require('./trader-scenario')({ A, check, sleep, reqs, walk, candles });
     // several MT5 accounts at once (after the dashboard block: the scenario opens/closes the dashboard page itself): two mocked EAs on two ports (real bridges from gen/main/mt5.js)
     await require('./accounts-scenario')({ ROOT, A, ipcMain, check, sleep, reqs });
     // upgrade from price-tracker-app v2.16.3: its localStorage + a schema:3 backup file, in windows of their own (tests/fixtures/v2.16.3)

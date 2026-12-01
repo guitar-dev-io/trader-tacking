@@ -69,16 +69,22 @@ module.exports = async function traderScenario({ A, check, sleep, reqs, walk, ca
     send('quotes', [q(px, 2.4)]); await sleep(1100);
     const c2 = JSON.parse(await js(`(() => { const c = document.getElementById('trust-chip'); return JSON.stringify({ wide: c.classList.contains('wide'), level: c.className, title: c.title }); })()`));
     check('data trust: spread 12× the recent median → warning on the chip', c2.wide && /warn/.test(c2.level) && /สเปรดกว้างผิดปกติ/.test(c2.title), c2);
-    // stale: no tick for longer than the limit → chip says so, analysis + bounce panels say prices are not live
+    // stale: no tick for longer than the limit → chip says so, analysis + bounce panels say prices are not live.
+    // The last tick carries the EA's session info (market open), so the result does not depend on the day the suite
+    // runs: without it a Saturday / holiday run would infer "weekend" / "holiday" instead of "stale while open".
+    send('quotes', [{ ...q(px, 0.2), session: { open: true } }]); await sleep(200);
     await js(`PT.TRUST.opts.staleSec = 0.5; true`); await sleep(2300);
     const st = JSON.parse(await js(`JSON.stringify({ live: document.getElementById('trust-chip').dataset.live, text: document.getElementById('trust-chip').textContent, notes: [...document.querySelectorAll('[data-trust-note]')].map((n) => n.closest('.panel') && n.closest('.panel').id + ':' + n.textContent.slice(0, 30)), note: PT.TRUST.note() })`));
     check('data trust: stale ticks → "ไม่สด" chip + a note in the analysis panels', st.live === 'false' && /ไม่สด/.test(st.text) && /ข้อมูลไม่สด/.test(st.note) && st.notes.some((n) => /^an-trend:/.test(n)), st);
     await shot('trust-stale');
     await js(`PT.TRUST.opts.staleSec = 30; true`); send('quotes', [q(px, 0.2)]); await sleep(1300);
     check('data trust: a fresh tick → live again, notes gone', await js(`document.getElementById('trust-chip').dataset.live === 'true' && !document.querySelector('#an-trend [data-trust-note]')`));
-    // gaps: 1H history with 3 bars missing on a weekday (not a market closure) → marked on the chart
-    const cs = candles(800, 3600, 11);
-    const hole = cs.findIndex((c, i) => { const d = new Date(+c.timeSeconds * 1000); return i > 500 && i < 760 && d.getUTCDay() >= 2 && d.getUTCDay() <= 4 && d.getUTCHours() === 6; });
+    // gaps: 1H history with 3 bars missing on a weekday (not a market closure) → marked on the chart. The hole is a
+    // Tue–Thu 06:00–08:59 UTC window that is not a market holiday, so the check holds whatever day the suite runs
+    // (the fixture has bars on weekends too, so no other gap can appear)
+    const cs = candles(800, 3600, 11), hols = JSON.parse(await js(`JSON.stringify(PT.TRUST.opts.holidays)`));
+    const isHol = (d) => { const md = String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); return hols.includes(md) || hols.includes(d.getUTCFullYear() + '-' + md); };
+    const hole = cs.findIndex((c, i) => { const d = new Date(+c.timeSeconds * 1000); return i > 500 && i < 760 && d.getUTCDay() >= 2 && d.getUTCDay() <= 4 && d.getUTCHours() === 6 && !isHol(d); });
     const holed = cs.filter((_, i) => i < hole || i > hole + 2);
     await js(`PT.loadChart(); true`); await sleep(100);
     send('chart', { type: 'chart', slot: 'main', data: { history: { candles: holed } } }); await sleep(800);
