@@ -8,6 +8,8 @@ import { closeMenus } from '../chart/chart';
 import { mount, flushSync } from 'svelte';
 import Analysis from '../ui/tabs/Analysis.svelte';
 import { analysisTick } from '../ui/tabs/analysis-view';
+import * as BT from '../core/backtest-stats';
+import { resolveCosts } from '../ui/backtest/costs';
 
 // Price Tracker renderer · structure analysis: menu, run/render, signal notifications
 // ---------------------------------------------------------------- analysis menu
@@ -84,6 +86,7 @@ function pushAnalysis() {
       lastSignal: sigPayload(A.signals[A.signals.length - 1]),
       stats: { all: A.stats.all, learned: A.stats.learned, bySetup: A.stats.bySetup, byPattern: A.stats.byPattern },
       dataTrust: trustPayload(),
+      backtest: BT.summaryPayload(BT.honest(BT.signalTrades(A.signals, S.candles.slice(0, A.n).map((c: { close: number }) => c.close), A.opt.rr2, A.opt.maxBars), A.n, resolveCosts().costs)),
     } : null);
   }, 300);
 }

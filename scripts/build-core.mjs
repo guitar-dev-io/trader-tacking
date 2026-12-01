@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SHARED = { analysis: 'AN', bounce: 'BOUNCE', mm: 'MM', journal: 'JOURNAL' };
-export const NODE_ONLY = ['ea-version', 'mt5-protocol', 'drawings-io', 'pine-export', 'money', 'journal-insights', 'alert-rules', 'risk-rules', 'offline-sync', 'mt5-drawings', 'bar-close', 'data-trust'];
+export const NODE_ONLY = ['ea-version', 'mt5-protocol', 'drawings-io', 'pine-export', 'money', 'journal-insights', 'alert-rules', 'risk-rules', 'offline-sync', 'mt5-drawings', 'bar-close', 'data-trust', 'backtest-stats'];
 
 // Node-only modules that are a folder (src/core/<name>/index.ts → gen/<name>.js)
 export const NODE_DIRS = ['indicators'];

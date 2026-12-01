@@ -612,3 +612,9 @@ body.mobile .io-modal .modal-box { width: 100%; max-height: 100%; border-radius:
 .trust-chip .src { opacity: .8; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1320px) { .trust-chip .src { display: none; } }
 .trust-note { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; padding: 6px 8px; margin-bottom: 8px; border-radius: 6px; color: #f6c343; background: #f6c3431a; border: 1px solid #f6c34355; }
+/* honest back-test block */
+.bt { margin-top: 10px; } .bt-t td small { font-size: 10px; } .bt-t tr.small td:first-child { opacity: .85; }
+.bt-small { display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; color: #f6c343; font-size: 10px; }
+.bt-costs { margin: 6px 0; font-size: 12px; } .bt-costs summary { cursor: pointer; color: var(--muted); }
+.bt-in { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; } .bt-in label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; } .bt-in input { width: 90px; }
+.bt-note { font-size: 11px; margin: 4px 0; } .wr-ci { font-size: 10px; color: var(--muted); }

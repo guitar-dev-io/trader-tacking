@@ -35,6 +35,10 @@ export interface Stat { n: number; w1: number; w2: number; l2: number; open: num
 export interface Signal {
   idx: number; time: number; dir: Dir; setup: SetupKey; pattern: PatternKey; entry: number; sl: number; tp1: number; tp2: number; tpS: number | null;
   risk: number; reasons: string[]; r1: SimResult; r2: SimResult; prior?: Stat; learned?: 'good' | 'bad' | 'unknown';
+  /** last bar whose close the setup used (pattern / pivots / structure) — never after `idx` (no look-ahead) */
+  basis: number;
+  /** confirmation bar of the swing pivot the setup traded from (null = none) */
+  zoneConf: number | null;
 }
 export interface AnalyzeOptions { swingLen?: number; rr1?: number; rr2?: number; maxBars?: number; minSamples?: number; slBuf?: number; digits?: number }
 export interface Analysis {
@@ -253,6 +257,7 @@ export function analyze(c: Candle[], opt: AnalyzeOptions = {}): Analysis | null 
     reasons.push(`เกิดแท่งเทียน ${PAT[pat].name}`);
     if (opp) reasons.push(`เป้าตามโครงสร้าง: Swing ${dir === 1 ? 'High' : 'Low'} ล่าสุด ${F(opp.price)}`);
     const s: Signal = { idx: k, time: ck.time, dir, setup, pattern: pat, entry, sl, tp1, tp2, tpS: opp ? opp.price : null, risk, reasons,
+      basis: Math.max(k, near ? near.conf : 0, setup === 'choch' && ev ? ev.idx : 0, opp ? opp.conf : 0), zoneConf: near ? near.conf : null,
       r1: simulate(c, k, dir, sl, tp1, o.maxBars), r2: simulate(c, k, dir, sl, tp2, o.maxBars) };
     signals.push(s); lastSig[dir] = k;
   }

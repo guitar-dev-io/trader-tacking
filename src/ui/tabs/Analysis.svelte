@@ -3,6 +3,8 @@
   // back-test table. Data: S.A (from runAnalysis in app-analysis.ts); `analysisTick` re-renders.
   import Icon from '../Icon.svelte';
   import { analysisTick } from './analysis-view';
+  import BacktestStats from '../backtest/BacktestStats.svelte';
+  import * as BT from '../../core/backtest-stats';
   import { S, fmt, tf } from '../../app/app-core';
   import { AN } from '../../legacy/core';
   import { ui } from '../registry';
@@ -33,13 +35,14 @@
       {#if x.tpS != null}<span class="up">เป้าโครงสร้าง</span><b>{fmt(x.tpS)}</b><span>{(Math.abs(x.tpS - x.entry) / x.risk).toFixed(1)}R</span>{/if}
     </div>
     <div>โหมดเรียนรู้: <span class="badge {lr}">{#if lr === 'good'}<Icon name="circle-check" size={13} />สถิติผ่าน{:else if lr === 'bad'}<Icon name="circle-x" size={13} />สถิติไม่ผ่าน{:else}… ตัวอย่างยังน้อย{/if}</span>
-      <span class="muted"> (ก่อนหน้า {x.prior.n} ครั้ง · TP2 {api.pct(x.prior.wr2)} · {api.rr(x.prior.exp)})</span></div>
+      <span class="muted" data-prior> (ก่อนหน้า: ถึง TP2 {BT.wrText(x.prior.w2, x.prior.n)} · {api.rr(x.prior.exp)})</span></div>
     <ol class="reasons">{#each x.reasons as r}<li>{r}</li>{/each}</ol>
     {#if !active}<div class="muted" style="margin-top:6px">ผล: TP1 {resTH(x.r1)} · TP2 {resTH(x.r2)} · {v!.A.n - 1 - x.idx} แท่งที่แล้ว</div>{/if}
   </div>
 {/snippet}
 {#snippet row(name: string, st: any, bold = false)}
-  <tr><td>{#if bold}<b>{name}</b>{:else}{name}{/if}</td><td>{st.n}</td><td>{api.pct(st.wr1)}</td><td>{api.pct(st.wr2)}</td><td class={st.exp > 0 ? 'up' : st.exp < 0 ? 'down' : ''}>{api.rr(st.exp)}</td></tr>
+  {@const c1 = BT.wrCell(st.w1, st.n)}{@const c2 = BT.wrCell(st.w2, st.n)}
+  <tr class={c1.small ? 'small' : ''}><td>{#if bold}<b>{name}</b>{:else}{name}{/if}{#if c1.small && st.n}<small class="bt-small" title={BT.SMALL_TEXT}>n&lt;{BT.SMALL_N}</small>{/if}</td><td>{st.n}</td><td>{api.pct(st.wr1)}<br><span class="wr-ci">{c1.ci}</span></td><td>{api.pct(st.wr2)}<br><span class="wr-ci">{c2.ci}</span></td><td class={st.exp > 0 ? 'up' : st.exp < 0 ? 'down' : ''}>{api.rr(st.exp)}</td></tr>
 {/snippet}
 
 {#if v && v.note && part !== 'stats'}<div class="trust-note" data-trust-note><Icon name="triangle-alert" size={13} />{v.note}</div>{/if}
@@ -66,5 +69,6 @@
     {#each Object.entries(st.bySetup) as [k, s]}{@render row(api.SETUP_TH[k], s)}{/each}
     {#each Object.entries(st.byPattern) as [k, s]}{@render row('· ' + PAT[k].name, s)}{/each}
   </tbody></table>
-  <p class="muted">TP1/TP2 = อัตราชนะ (ถึง TP ก่อน SL) · เฉลี่ย = กำไรเฉลี่ยต่อไม้ถ้าถือถึง TP2 (หน่วย R) · โดน SL และ TP ในแท่งเดียวกันนับเป็นแพ้</p>
+  <p class="muted">TP1/TP2 = อัตราชนะ (ถึง TP ก่อน SL) ใต้ตัวเลข = ช่วงความเชื่อมั่น 95% · n&lt;{BT.SMALL_N} = {BT.SMALL_TEXT} · เฉลี่ย = กำไรเฉลี่ยต่อไม้ถ้าถือถึง TP2 (หน่วย R, ก่อนหักต้นทุน) · โดน SL และ TP ในแท่งเดียวกันนับเป็นแพ้</p>
+  <BacktestStats trades={BT.signalTrades(v.A.signals, S.candles.slice(0, v.A.n).map((c: any) => c.close), v.A.opt.rr2, v.A.opt.maxBars)} nBars={v.A.n} digits={S.digits[S.symbol] ?? 2} symbol={v.sym} label="สัญญาณทั้งหมด: ถือถึง TP2 / SL / หมดเวลา" />
 {/if}
