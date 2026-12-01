@@ -102,7 +102,7 @@ export const DASH: PageApi = (() => {
   }
   return {
     open, close, onMsg, add, remove, layout, isOpen: () => dash.active,
-    feeds: () => [...feeds.values()].map((f) => ({ sym: f.sym, tf: f.tf, slot: f.slot, n: f.candles.length, err: f.err })),
+    feeds: () => [...feeds.values()].map((f) => ({ sym: f.sym, tf: f.tf, slot: f.slot, n: f.candles.length, err: f.err, min: f.candles.length ? Math.min(...f.candles.map((c) => c.low)) : null })),
     setEdit, isActive: () => dash.active, cfg: () => dash.cfg, PRESETS: Object.keys(PRESETS), TYPES: Object.keys(TYPES),
   };
 })();

@@ -810,6 +810,8 @@ app.whenReady().then(async () => {
     }
     // trader features: MTF link groups + HTF overlay, data-trust chip, honest back-test stats (tests/ui/trader-scenario.js)
     await require('./trader-scenario')({ A, check, sleep, reqs, walk, candles });
+    // BTCUSD widget: no zero-price bars from broken history rows or bid 0 / null quotes (tests/ui/zero-bars-scenario.js)
+    await require('./zero-bars-scenario')({ A, check, sleep, reqs, walk });
     // several MT5 accounts at once (after the dashboard block: the scenario opens/closes the dashboard page itself): two mocked EAs on two ports (real bridges from gen/main/mt5.js)
     await require('./accounts-scenario')({ ROOT, A, ipcMain, check, sleep, reqs });
     // upgrade from price-tracker-app v2.16.3: its localStorage + a schema:3 backup file, in windows of their own (tests/fixtures/v2.16.3)
