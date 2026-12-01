@@ -6,8 +6,9 @@
   import { TC, theme } from '../../state';
   import { UP, DOWN, TZ } from '../../app/app-core';
   import { chartThemeOptions } from '../../chart/chart';
+  import { CandleCountdown } from '../../chart/countdown';
   import { acquire, release, type Feed } from './feeds';
-  import { MAX, guessDigits, quote, type WidgetCfg } from './model.svelte';
+  import { MAX, guessDigits, quote, tfOf, type WidgetCfg } from './model.svelte';
 
   let { w, onhead }: { w: WidgetCfg; onhead: (px: number | null, ch: number | null) => void } = $props();
 
@@ -21,7 +22,12 @@
       rightPriceScale: { borderColor: TC().border, scaleMargins: { top: 0.12, bottom: 0.08 } }, handleScale: { axisPressedMouseMove: false } });
     const ser = ch.addSeries(LightweightCharts.CandlestickSeries, { upColor: UP, downColor: DOWN, borderVisible: false, wickUpColor: UP, wickDownColor: DOWN,
       priceFormat: { type: 'price', precision: dg(), minMove: 1 / 10 ** dg() } });
-    let shown = 0, alive = true;
+    let shown = 0, alive = true, feedNow: Feed | null = null;
+    // time left in the running bar, under the last-price label (small; chart settings → นับถอยหลังปิดแท่ง)
+    ser.attachPrimitive(new CandleCountdown({
+      barOpen: () => { const c = feedNow && feedNow.candles[feedNow.candles.length - 1]; return c ? c.time - TZ : null; },
+      tfSec: () => tfOf(o.tf).sec, symbol: () => (quote(o.symbol) || { symbol: o.symbol }).symbol, account: () => (feedNow && feedNow.acc) || undefined,
+    }, 10));
     function head(feed: Feed) {
       const a = feed.candles, last = a[a.length - 1], q = quote(o.symbol);
       const px = q ? q.bid : last && last.close;
@@ -33,7 +39,7 @@
       if (!alive) return;
       if (feed.err && !feed.candles.length) { msg = feed.err; msgHidden = false; return; }
       if (!feed.candles.length) return;
-      msgHidden = true;
+      feedNow = feed; msgHidden = true;
       if (full || !shown) { ser.setData(feed.candles.slice(-400) as CandlestickData<UTCTimestamp>[]); shown = feed.candles.length; ch.timeScale().scrollToRealTime(); }
       else ser.update(feed.candles[feed.candles.length - 1] as CandlestickData<UTCTimestamp>);
       head(feed);

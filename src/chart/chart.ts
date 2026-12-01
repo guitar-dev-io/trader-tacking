@@ -9,6 +9,9 @@ import { chartHooks } from './hooks';
 import { ICON } from '../app/icons';
 import { $, AreaSeries, BarSeries, CandlestickSeries, CrosshairMode, DOWN, HistogramSeries, IND_COLORS, LineSeries, LineStyle, S, TC, THEME, UP, createChart, digits, esc, fmt, store, tf, tgt } from '../app/app-core';
 import type { Candle } from '../core/types';
+import { onChartEvent } from './hooks';
+import { TZ } from '../app/app-core';
+import { CandleCountdown, countdownOn } from './countdown';
 
 
 // Chart objects stay loosely typed: the app passes plain numbers where lightweight-charts uses branded
@@ -59,14 +62,21 @@ export function displayData(): unknown[] {
   if (S.ctype === 'line' || S.ctype === 'area') return S.candles.map((c: Candle) => ({ time: c.time, value: c.close }));
   return S.candles;
 }
+// time left until the running bar closes, under the last-price label (chart settings → นับถอยหลังปิดแท่ง)
+export const countdown = new CandleCountdown({
+  barOpen: () => { const c = S.candles[S.candles.length - 1]; return S.pendingHistory || !c ? null : c.time - TZ; },
+  tfSec: () => tf().sec, symbol: () => S.symbol, account: () => (S.source === 'mt5' && S.chartAcc) || undefined,
+}, 11, () => countdownOn() && !S.replay);
+onChartEvent('load', () => countdown.tick()); onChartEvent('loaded', () => countdown.tick());
 export function buildMain(): void {
-  if (main) { chart.removeSeries(main); main = null; askLine = null; hlineObjs = []; alertLines = []; }
+  if (main) { main.detachPrimitive(countdown); chart.removeSeries(main); main = null; askLine = null; hlineObjs = []; alertLines = []; }
   const common = { priceFormat: priceFormat(), priceLineVisible: true, lastValueVisible: true };
   if (S.ctype === 'line') main = chart.addSeries(LineSeries, { ...common, color: '#2962ff', lineWidth: 2 }, 0);
   else if (S.ctype === 'area') main = chart.addSeries(AreaSeries, { ...common, lineColor: '#2962ff', topColor: '#2962ff55', bottomColor: '#2962ff05', lineWidth: 2 }, 0);
   else if (S.ctype === 'bars') main = chart.addSeries(BarSeries, { ...common, upColor: UP, downColor: DOWN, thinBars: false }, 0);
   else main = chart.addSeries(CandlestickSeries, { ...common, upColor: UP, downColor: DOWN, borderVisible: false, wickUpColor: UP, wickDownColor: DOWN }, 0);
   (main as LwSeries).setData(displayData());
+  (main as LwSeries).attachPrimitive(countdown);
   refreshPriceLines();
 }
 export function refreshPriceLines(): void {
@@ -316,3 +326,4 @@ document.querySelectorAll<HTMLElement>('[data-close]').forEach((b) => (b.onclick
 
 // tests / devtools read these through window.PT
 def({ main: [() => main], chart: [() => chart] });
+def({ countdown: [() => countdown] });

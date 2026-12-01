@@ -76,6 +76,8 @@ export interface Mt5Status {
   eaVersion: number | null; eaBuild: number | null; unknown: string[]; port: number; lastTick: number;
   /** read-only account info from the EA hello (login number, currency, company) */
   login?: number | string | null; currency?: string | null; company?: string | null;
+  /** broker server time − UTC (seconds) from the EA hello; the candle countdown uses it for the D1 / W1 / MN boundary */
+  offset?: number | null;
 }
 /** One MT5 account's link, for the status bar and the account pickers (`status.accounts`). */
 export interface AccountStatus extends Mt5Status {

@@ -8,7 +8,7 @@ import { view } from '../state';
 import { toast } from '../ui/toast';
 import { ICON } from '../app/icons';
 import { $, DOWN, FIB, FIBX, FIBX_DEF, FIB_DEF, FIB_PRESETS, FIB_PRESET_REVERSE, FIB_REVERSE, S, TC, THEME, TZ, UP, digits, esc, fibColor, fmt, store, tf, zoneOffsetSec, setFib, setFibX, setFibReverse, setCandleColors, setTZ, qs, qsa, tgt, mk } from '../app/app-core';
-import { buildIndicators, buildMain, chart, main } from './chart';
+import { buildIndicators, buildMain, chart, countdown, main } from './chart';
 import { addAlert, loadChart } from '../app/app-data';
 import { el, label, logicalToTime, lToX, resetLabels, svg, timeToLogical, txt, yOf } from '../ui/overlay';
 import { drawAnalysis } from './analysis-overlay';
@@ -477,7 +477,7 @@ $('shot').onclick = async () => {
 };
 
 // chart settings
-S.chartCfg = { up: '#26a69a', down: '#ef5350', grid: true, news: false, ...store.get('chartCfg', {}) };
+S.chartCfg = { up: '#26a69a', down: '#ef5350', grid: true, news: false, countdown: true, ...store.get('chartCfg', {}) };
 S.showSessions = store.get('sessions', true);
 function applyChartCfg(): void {
   setCandleColors(S.chartCfg.up, S.chartCfg.down);
@@ -491,6 +491,7 @@ $('cs-btn').onclick = (e: MouseEvent) => {
     <div class="item"><span>สีแท่งลง</span><input type="color" id="cs-down" value="${S.chartCfg.down}"></div>
     <div class="item"><span>สีแบบ VCG (น้ำเงิน/แดง)</span><button id="cs-vcg">ใช้</button></div>
     <label class="item"><input type="checkbox" id="cs-grid" ${S.chartCfg.grid ? 'checked' : ''}> เส้นตาราง</label>
+    <label class="item" title="เวลาที่เหลือก่อนแท่งเทียนปัจจุบันปิด แสดงใต้ป้ายราคาล่าสุดบนแกนราคา (รวมกราฟในแดชบอร์ด)"><input type="checkbox" id="cs-countdown" ${S.chartCfg.countdown !== false ? 'checked' : ''}> นับถอยหลังปิดแท่ง</label>
     <label class="item"><input type="checkbox" id="cs-sess" ${S.showSessions ? 'checked' : ''}> แสดงช่วงเวลาตลาด (Sessions)</label>
     <label class="item" title="ปิดไว้เป็นค่าเริ่มต้น — ข้อมูลปฏิทินมาจากผู้ให้บริการภายนอก"><input type="checkbox" id="cs-news" ${calendarFeatures.on() ? 'checked' : ''}> ${calendarFeatures.label()}</label>
     <div class="group">ระดับ Fibonacci (คั่นด้วย ,)</div>
@@ -504,6 +505,7 @@ $('cs-btn').onclick = (e: MouseEvent) => {
   $('cs-down').oninput = () => { S.chartCfg.down = $('cs-down').value; save(); };
   $('cs-vcg').onclick = () => { S.chartCfg.up = '#3b5bdb'; S.chartCfg.down = '#e03131'; $('cs-up').value = S.chartCfg.up; $('cs-down').value = S.chartCfg.down; save(); };
   $('cs-grid').onchange = () => { S.chartCfg.grid = $('cs-grid').checked; save(); };
+  $('cs-countdown').onchange = () => { S.chartCfg.countdown = $('cs-countdown').checked; store.set('chartCfg', S.chartCfg); countdown.tick(); };
   $('cs-news').onchange = () => calendarFeatures.set($('cs-news').checked);
   const parseLv = (v: string): number[] => [...new Set(String(v).split(/[,\s]+/).map(Number).filter((x) => isFinite(x) && x >= -5 && x <= 10))];
   $('cs-fib').onchange = () => { const a = parseLv($('cs-fib').value); if (a.length) { setFib(a); store.set('fibLevels', FIB); } $('cs-fib').value = FIB.join(', '); view.dirty = true; };

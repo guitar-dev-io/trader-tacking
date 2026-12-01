@@ -189,6 +189,35 @@ app.whenReady().then(async () => {
     check('calculator: split 3 entries in zone', bz.rows === 3, bz.rows);
     check('calculator: SL 1000 points = 10.00 on gold', bz.slDist === 1000, bz.slDist);
     await A.shot('analysis');
+    // candle countdown: a label under the last-price label (price-scale primitive), counts down every second without
+    // re-sending the series, follows timeframe changes, "ตลาดปิด" without ticks, theme colors, chart-settings switch
+    {
+      const secs = (t) => t.split(':').reduce((a, x) => a * 60 + +x, 0);
+      const cd = () => js(`JSON.stringify({ text: PT.countdown.text, shown: PT.countdown.shown, closed: PT.countdown.closed, y: PT.countdown.y, ly: PT.main.priceToCoordinate(PT.main.lastValueData(true).price) })`).then(JSON.parse);
+      const c1 = await cd();
+      const sets = await js(`(() => { let n = 0; const m = PT.main, f = m.setData; m.setData = function (...a) { n++; return f.apply(this, a); }; window.__cdSet = () => n; return 1; })()`);
+      await sleep(2300);
+      const c2 = await cd(), noSet = await js(`window.__cdSet()`);
+      check('countdown: label under the last price, mm:ss on 1H, counts down', sets && c1.shown && /^\d\d:\d\d$/.test(c1.text) && secs(c1.text) <= 3600 && secs(c1.text) - secs(c2.text) >= 1 && secs(c1.text) - secs(c2.text) <= 4 && c1.y > c1.ly && c1.y - c1.ly < 25, { c1, c2 });
+      check('countdown: updates without re-sending the series', noSet === 0, noSet);
+      await shot('countdown');
+      const cl = JSON.parse(await js(`(() => { const q = PT.S.quotes.XAUUSD, t = q.time; q.time = new Date(Date.now() - 3600e3).toISOString(); PT.countdown.tick();
+        const v = PT.countdown.priceAxisViews()[0], dark = { text: PT.countdown.text, closed: PT.countdown.closed, bg: v.backColor(), fg: v.textColor() };
+        PT.THEME.set('light'); const light = { bg: v.backColor(), fg: v.textColor() }; PT.THEME.set('dark'); q.time = t; PT.countdown.tick();
+        return JSON.stringify({ dark, light, back: PT.countdown.text }); })()`));
+      check('countdown: no ticks → "ตลาดปิด" in theme colors, back to counting', cl.dark.text === 'ตลาดปิด' && cl.dark.closed && cl.dark.bg === '#232734' && cl.light.bg === '#d9dce3' && cl.dark.fg !== cl.light.fg && /^\d\d:\d\d$/.test(cl.back), cl);
+      await js(`(() => { document.getElementById('cs-btn').click(); const b = document.getElementById('cs-countdown'); b.checked = false; b.dispatchEvent(new Event('change')); return 1; })()`); await sleep(100);
+      const off = await cd(), saved = await js(`PT.store.get('chartCfg').countdown`);
+      await js(`(() => { const b = document.getElementById('cs-countdown'); b.checked = true; b.dispatchEvent(new Event('change')); document.getElementById('cs-menu').classList.add('hidden'); return 1; })()`); await sleep(100);
+      check('countdown: chart settings switch (default on, saved)', !off.shown && saved === false && (await cd()).shown, { off, saved });
+      await js(`document.querySelector('#tfs button[data-t="1"]').click(); 1`); await sleep(100);
+      const mid = await cd();
+      send('chart', { type: 'chart', slot: 'main', data: { history: { candles: candles(600, 300, 11) } } }); await sleep(1300);
+      const m5 = await cd();
+      check('countdown: follows a timeframe change (hidden while loading, M5 ≤ 05:00)', !mid.shown && m5.shown && /^0[0-4]:\d\d|^05:00/.test(m5.text), { mid, m5 });
+      await js(`document.querySelector('#tfs button[data-t="3"]').click(); 1`); await sleep(100);
+      send('chart', { type: 'chart', slot: 'main', data: { history: { candles: candles(1500, 3600, 11) } } }); await sleep(1200);
+    }
 
     // practice: no rebuild per tick, one order per triple click, bulk actions
     await js(`localStorage.removeItem('sim.ticket'); PT.SIM.prefill({ type: 'market', price: '', sl: '', tp: '' }); 'ok'`); await sleep(300);
@@ -746,6 +775,9 @@ app.whenReady().then(async () => {
       await wait(1500);
       const d2 = JSON.parse(await js(`JSON.stringify({ feeds: PT.DASH.feeds(), msgs: [...document.querySelectorAll('#dashboard .wd-msg:not(.hidden)')].length, px: [...document.querySelectorAll('#dashboard .wd-px b')].map((e) => e.textContent) })`));
       check('dashboard: chart widgets get their own candles', d2.feeds.length >= 3 && d2.feeds.every((f) => f.n > 300) && d2.msgs === 0, d2);
+      await wait(1100);
+      const dcd = JSON.parse(await js(`JSON.stringify(PT.countdowns.filter((c) => c.shown && c.size < 11).map((c) => c.text))`));
+      check('dashboard: chart widgets show the candle countdown too', dcd.length >= 3 && dcd.every((t) => /^\d\d:\d\d$/.test(t)), dcd);
       await A.shot('dashboard-dark');
       // drag the first widget onto the 4th one
       const dr = JSON.parse(await js(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)); PT.DASH.setEdit(true); await w(100);
