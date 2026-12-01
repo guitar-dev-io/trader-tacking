@@ -1,7 +1,7 @@
 // SVG overlay on the chart + coordinate mapping (bar index / time ↔ pixels) and small text helpers.
 // Shared by every module that draws on the chart (analysis, bounce, drawings, MTF, replay, planner…).
 import { def } from '../pt';
-import { $, S, tf } from '../app/app-core';
+import { $, S, digits, tf } from '../app/app-core';
 import { chart, main } from '../chart/chart';
 
 /** something with logicalToCoordinate — a lightweight-charts time scale */
@@ -23,9 +23,12 @@ export interface OverlayCtx {
   sec(): number;
   width(): number;
   height(): number;
+  /** the chart's symbol and its price digits: a widget can show another symbol than the main chart (labels, lot) */
+  symbol(): string;
+  digits(): number;
 }
 // width / height are set by draw.ts (it caches the chart size from a ResizeObserver)
-export const mainOverlay: OverlayCtx = { svg, ts: () => chart.timeScale(), series: () => main, bars: () => S.candles, sec: () => tf().sec, width: () => 0, height: () => 0 };
+export const mainOverlay: OverlayCtx = { svg, ts: () => chart.timeScale(), series: () => main, bars: () => S.candles, sec: () => tf().sec, width: () => 0, height: () => 0, symbol: () => S.symbol, digits };
 let cur: OverlayCtx = mainOverlay;
 /** the overlay the helpers currently draw on / map coordinates for */
 export const curOverlay = (): OverlayCtx => cur;

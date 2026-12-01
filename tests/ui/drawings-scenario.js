@@ -206,6 +206,22 @@ async function dashboard({ A, check, sleep, reqs, walk }) {
     return JSON.stringify({ eu0, eu1, eu2, mainKept, n0, n1, n2 }); })()`));
   check('drawings on widgets: Ctrl+Z on the dashboard never reverts the main symbol after an EURUSD edit; undoes a main-symbol widget edit',
     u.eu1 === u.eu0 + 1 && u.eu2 === u.eu1 && u.mainKept && u.n1 === u.n0 + 1 && u.n2 === u.n0, u);
+  // (j) labels on the EURUSD widget use EURUSD's digits (not the main symbol's), and its Long label has no lot (the
+  // planner's lot is for the main symbol); a save from another chart keeps the main chart's selection on the same drawing
+  const lb = JSON.parse(await js(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms));
+    const t = PT.S.candles.at(-1).time, H = 3600, eu0 = PT.loadDrawingsFor('EURUSD') || [];
+    PT.saveDrawingsFor('EURUSD', [...eu0, { id: 9301, type: 'hline', pts: [{ time: 0, price: 1.08612 }], color: '#fedcba' },
+      { id: 9302, type: 'long', pts: [{ time: t - 8 * H, price: 1.0855 }, { time: t - 2 * H, price: 1.0825 }], rr: 2, color: '#2962ff' }], 'test');
+    await w(200);
+    const texts = [...document.querySelectorAll('#dashboard .wd[data-id="${eu}"] .wd-cv svg.wdd-svg text')].map((x) => x.textContent);
+    PT.saveDrawingsFor('EURUSD', eu0, 'test');
+    const list = PT.drawings.map((d) => ({ ...d })), i = list.findIndex((d) => d.id === 9203);
+    PT.S.selected = i; PT.saveDrawingsFor('${sym}', list.filter((d) => d.id !== 9201), 'test'); await w(60);
+    const kept = PT.S.selected != null && PT.drawings[PT.S.selected] && PT.drawings[PT.S.selected].id === 9203;
+    PT.S.selected = null; PT.saveDrawingsFor('${sym}', list, 'test'); await w(60);
+    return JSON.stringify({ texts, mainDigits: PT.S.digits['${sym}'] ?? 2, i, kept }); })()`));
+  check('drawings on widgets: EURUSD widget labels use EURUSD digits (hline 1.08612, Long 1.08550 without lot); main selection stays on the same drawing after another chart\'s delete',
+    lb.mainDigits !== 5 && lb.texts.includes('1.08612') && lb.texts.includes('Long 1.08550') && !lb.texts.some((x) => / lot$/.test(x)) && lb.i > 0 && lb.kept, lb);
   // (g) layout edit mode: hint + tooltip, resize from the corner (saved), a widget mid-drag for the screenshot
   const g = JSON.parse(await js(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms));
     PT.DASH.setEdit(true); await w(150);

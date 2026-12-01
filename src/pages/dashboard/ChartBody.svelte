@@ -62,7 +62,7 @@
       dl.dirty();
     }
     // drawings of this symbol (shared with the main chart and the other widgets), drawn and edited on this chart
-    const dl = attachDrawings({ id: w.id, host, chart: ch, series: () => ser, symbol: o.symbol, bars: () => shownBars, sec: () => tfOf(o.tf).sec });
+    const dl = attachDrawings({ id: w.id, host, chart: ch, series: () => ser, symbol: o.symbol, digits: dg, bars: () => shownBars, sec: () => tfOf(o.tf).sec });
     nDraw = loadDrawingsFor(o.symbol).length;
     const offDraw = onDrawingsChange((sym) => { if (sym === o.symbol) nDraw = loadDrawingsFor(sym).length; });
     const offVis = onVisibilityChange((h) => { drawHidden = h; });

@@ -39,7 +39,7 @@ function listenKeys(): void {
   });
 }
 
-export function attachDrawings(o: { id: string; host: HTMLElement; chart: IChartApi; series: () => ISeriesApi<any>; symbol: string; bars: () => Bar[]; sec: () => number }): DrawingLayer {
+export function attachDrawings(o: { id: string; host: HTMLElement; chart: IChartApi; series: () => ISeriesApi<any>; symbol: string; digits: () => number; bars: () => Bar[]; sec: () => number }): DrawingLayer {
   const { host, chart } = o;
   const svg = document.createElementNS(NS, 'svg') as SVGSVGElement;
   svg.setAttribute('class', 'wdd-svg');
@@ -48,7 +48,7 @@ export function attachDrawings(o: { id: string; host: HTMLElement; chart: IChart
   let cw = host.clientWidth, chh = host.clientHeight;   // cached from the ResizeObserver (no layout read per frame)
   const ctx: OverlayCtx = {
     svg, ts: () => chart.timeScale() as unknown as ReturnType<OverlayCtx['ts']>, series: () => o.series() as unknown as ReturnType<OverlayCtx['series']>,
-    bars: o.bars, sec: o.sec,
+    bars: o.bars, sec: o.sec, symbol: () => o.symbol, digits: o.digits,
     width: () => cw - chart.priceScale('right').width(),
     height: () => chart.panes()[0]?.getHeight() ?? chh,
   };

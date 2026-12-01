@@ -199,13 +199,15 @@ function handles(d: Drawing): Handle[] {
 }
 
 // ---------------------------------------------------------------- render
+// prices in drawing labels use the digits of the chart being drawn on (main chart or a dashboard widget)
+const pfmt = (v: number | null): string => fmt(v, curOverlay().digits());
 function renderDrawing(d: Drawing | Draft, sel: boolean, W: number, H: number): void {
   const col = sel ? TC().sel : inkColor(d.color || DEFAULT_COLOR[d.type as ToolKind] || '#2962ff'), sw = sel ? 2.2 : 1.5;
   const P0 = d.pts.map((p) => ({ x: xOfT(p.time), y: yOf(p.price) }));
   const bad = P0.some((p) => p.x == null || p.y == null);
   const P = P0 as { x: number; y: number }[];   // only read where !bad (or checked)
   switch (d.type) {
-    case 'hline': { const y = P[0].y; if (y == null) return; el('line', { x1: 0, y1: y, x2: W, y2: y, stroke: col, 'stroke-width': sw }); label(W - 4, y + 4, fmt(d.pts[0].price), d.color || (DEFAULT_COLOR.hline as string), '#000', 'end'); break; }
+    case 'hline': { const y = P[0].y; if (y == null) return; el('line', { x1: 0, y1: y, x2: W, y2: y, stroke: col, 'stroke-width': sw }); label(W - 4, y + 4, pfmt(d.pts[0].price), d.color || (DEFAULT_COLOR.hline as string), '#000', 'end'); break; }
     case 'vline': { const x = P[0].x; if (x == null) return; el('line', { x1: x, y1: 0, x2: x, y2: H, stroke: col, 'stroke-width': sw, 'stroke-dasharray': '4 3' }); label(x, H - 6, fmtTime(d.pts[0].time), '#434651'); break; }
     case 'trend': if (bad) return; el('line', { x1: P[0].x, y1: P[0].y, x2: P[1].x, y2: P[1].y, stroke: col, 'stroke-width': sw }); break;
     case 'ray': { if (bad) return; const [ex, ey] = rayEnd(P[0].x, P[0].y, P[1].x, P[1].y, W); el('line', { x1: P[0].x, y1: P[0].y, x2: ex, y2: ey, stroke: col, 'stroke-width': sw }); break; }
@@ -229,7 +231,7 @@ function renderDrawing(d: Drawing | Draft, sel: boolean, W: number, H: number): 
         const y = yOf(at(k)); if (y == null) return;
         if (i < lv.length - 1) { const yn = yOf(at(lv[i + 1])); if (yn != null) el('rect', { x: L, y: Math.min(y, yn), width: R - L, height: Math.abs(yn - y), fill: fibColor(lv[i + 1]) + '14' }); }
         el('line', { x1: L, y1: y, x2: R, y2: y, stroke: sel ? TC().sel : fibColor(k), 'stroke-width': 1 });
-        txt(L + 4, y - 3, `${k} (${fmt(at(k))})`, fibColor(k));
+        txt(L + 4, y - 3, `${k} (${pfmt(at(k))})`, fibColor(k));
       });
       el('line', { x1: P[0].x, y1: P[0].y, x2: P[1].x, y2: P[1].y, stroke: '#787b86', 'stroke-width': 1, 'stroke-dasharray': '4 4' });
       break;
@@ -243,7 +245,7 @@ function renderDrawing(d: Drawing | Draft, sel: boolean, W: number, H: number): 
       [...FIBX].sort((x, y) => x - y).forEach((k: number) => {
         const y = yOf(at(k)); if (y == null) return; const big = k === 1.618 || k === 2.618;
         el('line', { x1: L, y1: y, x2: R, y2: y, stroke: sel ? TC().sel : fibColor(k), 'stroke-width': big ? 1.6 : 1, 'stroke-dasharray': k === 0 ? '3 3' : '' });
-        txt(L + 4, y - 3, `${(k * 100).toFixed(1).replace(/\.0$/, '')}% (${fmt(at(k))})${big ? ' ◎' : ''}`, fibColor(k), 'start', 11, big ? 700 : 400);
+        txt(L + 4, y - 3, `${(k * 100).toFixed(1).replace(/\.0$/, '')}% (${pfmt(at(k))})${big ? ' ◎' : ''}`, fibColor(k), 'start', 11, big ? 700 : 400);
       });
       break;
     }
@@ -262,11 +264,12 @@ function renderDrawing(d: Drawing | Draft, sel: boolean, W: number, H: number): 
       el('rect', { x: x1, y: Math.min(ye, ys), width: x2 - x1, height: Math.abs(ys - ye), fill: '#ef535033', stroke: sel ? TC().sel : '#ef535088' });
       el('line', { x1, y1: ye, x2, y2: ye, stroke: TC().fg, 'stroke-width': 1.5 });
       const pct = (p: number) => (((p - Lv.e) / Lv.e) * 100).toFixed(2) + '%';
-      const lot = ui.planner?.lot ? ui.planner.lot(Lv.e, Lv.sl) : null;
+      // the planner's lot uses the main chart's symbol (value per point), so a widget of another symbol shows no lot
+      const lot = ui.planner?.lot && curOverlay().symbol() === S.symbol ? ui.planner.lot(Lv.e, Lv.sl) : null;
       const cx = (x1 + x2) / 2;
-      label(cx, yt + (yt < ye ? -4 : 16), `Target ${fmt(Lv.tp)} (${pct(Lv.tp)}) · ${Lv.rr.toFixed(2)}R`, UP);
-      label(cx, ys + (ys > ye ? 16 : -4), `Stop ${fmt(Lv.sl)} (${pct(Lv.sl)})`, DOWN);
-      label(cx, ye + (yt < ye ? 16 : -4), `${d.type === 'long' ? 'Long' : 'Short'} ${fmt(Lv.e)}${lot ? ' · ' + lot + ' lot' : ''}`, '#434651');
+      label(cx, yt + (yt < ye ? -4 : 16), `Target ${pfmt(Lv.tp)} (${pct(Lv.tp)}) · ${Lv.rr.toFixed(2)}R`, UP);
+      label(cx, ys + (ys > ye ? 16 : -4), `Stop ${pfmt(Lv.sl)} (${pct(Lv.sl)})`, DOWN);
+      label(cx, ye + (yt < ye ? 16 : -4), `${d.type === 'long' ? 'Long' : 'Short'} ${pfmt(Lv.e)}${lot ? ' · ' + lot + ' lot' : ''}`, '#434651');
       break;
     }
   }
@@ -280,7 +283,7 @@ function measureShape(a: DPoint, b: DPoint): void {
   el('rect', { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1), fill: col + '26', stroke: col });
   const dp = b.price - a.price, pc = (dp / a.price) * 100;
   const bars = Math.round(Math.abs((timeToLogical(b.time) as number) - (timeToLogical(a.time) as number)));
-  label((x1 + x2) / 2, up ? Math.min(y1, y2) - 6 : Math.max(y1, y2) + 18, `${dp >= 0 ? '+' : ''}${fmt(dp)} (${pc >= 0 ? '+' : ''}${pc.toFixed(2)}%) · ${bars} แท่ง · ${fmtDur(bars * tf().sec)}`, col);
+  label((x1 + x2) / 2, up ? Math.min(y1, y2) - 6 : Math.max(y1, y2) + 18, `${dp >= 0 ? '+' : ''}${pfmt(dp)} (${pc >= 0 ? '+' : ''}${pc.toFixed(2)}%) · ${bars} แท่ง · ${fmtDur(bars * tf().sec)}`, col);
 }
 function fmtDur(s: number): string { const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return d ? `${d}ว ${h}ชม` : h ? `${h}ชม ${m}น` : `${m}น`; }
 
@@ -724,8 +727,11 @@ let lastEditSym: string | null = null;   // symbol of the last drawings save by 
 onDrawingsChange((sym, from) => {
   lastEditSym = sym;
   if (sym !== S.symbol || from === 'main') return;
+  // S.selected is an index: keep the same drawing (by id) selected, the list may have shifted (delete on a widget)
+  const selId = S.selected != null ? drawings[S.selected]?.id : null;
   pushHistory(); setDrawings(loadDrawingsFor(sym).map(normalize));
-  if (S.selected != null && (!drawings[S.selected] || drawings[S.selected].hidden)) S.selected = null;
+  const i = selId == null ? -1 : drawings.findIndex((d) => d.id === selId);
+  S.selected = i >= 0 && !drawings[i].hidden ? i : null;
   renderLayers(); view.dirty = true;
 });
 // functions that modules loaded earlier (text-tools, chart) call at run time
