@@ -13,7 +13,8 @@ import { PAGES } from '../../app/pages';
 import Dashboard from './Dashboard.svelte';
 import { IC, svg } from './icons';
 import { feeds, onMsg, tickFeeds } from './feeds';
-import { dash, mobile, TYPES, PRESETS, layout, save, mk, uid, quote, quoteSyms, sparks } from './model.svelte';
+import { dash, mobile, TYPES, PRESETS, MAX, layout, save, mk, uid, quote, quoteSyms, sparks } from './model.svelte';
+import { sameSymbol } from '../../ui/tabs/market-view';
 import { hub } from '../../chart/link';
 import { normGroup } from '../../core/mtf-link';
 
@@ -22,10 +23,27 @@ export const DASH: PageApi = (() => {
 
   function add(type: string, opts?: Record<string, any>) {
     ensure(); const w = mk(type, undefined, undefined, opts); layout().push(w); save(); flushSync();
-    const el = root.querySelector<HTMLElement>(`.wd[data-id="${w.id}"]`);
-    if (el) { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); }
+    flashWidget(w.id);
     toast(`เพิ่ม ${TYPES[type].name} แล้ว`, 'ok', 1800);
     return w;
+  }
+  function flashWidget(id: string) {
+    const el = root.querySelector<HTMLElement>(`.wd[data-id="${id}"]`);
+    if (el) { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); }
+  }
+  // watchlist "เปิดกราฟแยก": the symbol as its own chart widget (the one already there, if any); live charts are capped at MAX slots
+  function addChart(sym: string) {
+    ensure();
+    const L = layout(), had = L.find((w) => w.type === 'chart' && w.opts.symbol && sameSymbol(w.opts.symbol, sym));
+    if (had) { open(); flushSync(); flashWidget(had.id); return had; }
+    const keys = new Set<string>();
+    for (const w of L) if ((w.type === 'chart' || w.type === 'bounce') && w.opts.symbol) {
+      keys.add(`${w.opts.symbol}|${w.opts.tf}|${w.opts.acc || ''}`);
+      if (w.type === 'chart' && w.opts.htf) keys.add(`${w.opts.symbol}|htf`);
+    }
+    if (keys.size >= MAX) { toast(`กราฟสดเปิดได้สูงสุด ${MAX} กราฟพร้อมกัน — ลบกราฟอื่นในแดชบอร์ดก่อน`, 'warn'); open(); return null; }
+    open();
+    return add('chart', { symbol: sym, tf: S.tf });
   }
   function remove(id: string) {
     const L = layout(), i = L.findIndex((x) => x.id === id); if (i < 0) return;
@@ -101,7 +119,7 @@ export const DASH: PageApi = (() => {
     });
   }
   return {
-    open, close, onMsg, add, remove, layout, isOpen: () => dash.active,
+    open, close, onMsg, add, addChart, remove, layout, isOpen: () => dash.active,
     feeds: () => [...feeds.values()].map((f) => ({ sym: f.sym, tf: f.tf, slot: f.slot, n: f.candles.length, err: f.err, min: f.candles.length ? Math.min(...f.candles.map((c) => c.low)) : null })),
     setEdit, isActive: () => dash.active, cfg: () => dash.cfg, PRESETS: Object.keys(PRESETS), TYPES: Object.keys(TYPES),
   };

@@ -95,7 +95,7 @@ input:focus, select:focus { border-color: var(--accent); }
 #wl tr { cursor: pointer; }
 #wl tr:hover td { background: var(--surface-2); }
 #wl tr.sel td { background: var(--info-bg); }
-#wl .x, #wl .star { background: none; border: none; padding: 0 2px; color: var(--muted); }
+#wl .x, #wl .star, #wl .wl-ch { background: none; border: none; padding: 0 2px; color: var(--muted); }
 #wl .star.on { color: #f5c518; }
 #wl .star svg { display: block; } #wl .star.on svg { fill: currentColor; }
 .flash-up { animation: fu .6s; } .flash-down { animation: fd .6s; }

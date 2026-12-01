@@ -3,6 +3,8 @@ import { mount, flushSync } from 'svelte';
 import { writable, get } from 'svelte/store';
 import Watchlist from './Watchlist.svelte';
 import Alerts from './Alerts.svelte';
+import SymbolPicker from './SymbolPicker.svelte';
+import type { SymbolCatalog } from '../../core/symbol-catalog';
 import { brokerOf, sameAs, symLabel } from './wl-symbols';
 
 export interface Quote { symbol: string; bid: number; ask: number; digits?: number; changePct?: number | null }
@@ -28,11 +30,20 @@ export function wlStatus(st: StatusLike): void {
 /** the watchlist entry that already shows the same broker symbol as `sym` (adding it again would be a duplicate row) */
 export const duplicateOf = (sym: string, symbols: readonly string[]): string | null => sameAs(sym, symbols, get(wlMeta).brokers);
 
-let wlMounted = false, alMounted = false;
-export function showWatchlist(snap: WlSnap, api: { pick: (s: string) => void; rm: (s: string) => void; star: (s: string) => void; fmt: (v: number, d?: number) => string }) {
+let wlMounted = false, alMounted = false, spMounted = false;
+export function showWatchlist(snap: WlSnap, api: { pick: (s: string) => void; rm: (s: string) => void; star: (s: string) => void; chart: (s: string) => void; fmt: (v: number, d?: number) => string }) {
   wlView.set(snap);
   if (!wlMounted) { const tb = document.querySelector('#wl tbody'); if (!tb) return; tb.replaceChildren(); mount(Watchlist, { target: tb, props: { api } }); wlMounted = true; }
   flushSync();
+}
+/** the broker's symbol list under the add box (MT5); `enabled` false = the plain free-text add box (Demo, Android VCG) */
+export function mountSymbolPicker(opts: { enabled: () => boolean; load: () => Promise<SymbolCatalog> }): void {
+  if (spMounted) return;
+  const form = document.getElementById('add-form') as HTMLFormElement | null, input = document.getElementById('add-input') as HTMLInputElement | null;
+  if (!form || !input) return;
+  const host = document.createElement('div'); host.className = 'sp-host'; form.appendChild(host);
+  mount(SymbolPicker, { target: host, props: { input, form, enabled: opts.enabled, load: opts.load, inList: (s: string) => duplicateOf(s, get(wlView).symbols) } });
+  spMounted = true;
 }
 /** per tick: only the changed quote (rows patch their text; bid cells flash) */
 export function quoteWatchlist(q: Quote) { wlView.update((v) => ({ ...v, quotes: { ...v.quotes, [q.symbol]: q } })); flushSync(); }

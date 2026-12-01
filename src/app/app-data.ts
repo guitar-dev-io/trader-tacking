@@ -1,5 +1,5 @@
 import { def } from '../pt';
-import { showWatchlist, quoteWatchlist, showAlerts, wlStatus, duplicateOf } from '../ui/tabs/market-view';
+import { showWatchlist, quoteWatchlist, showAlerts, wlStatus, duplicateOf, mountSymbolPicker } from '../ui/tabs/market-view';
 import { sameAs } from '../ui/tabs/wl-symbols';
 import { ui } from '../ui/registry';
 import { connStatus, setConnStatus } from '../state';
@@ -178,7 +178,8 @@ function updateHeader() {
   else c.textContent = '';
   document.title = q ? `${S.symbol} ${fmt(q.bid)} — Price Tracker` : 'Price Tracker';
 }
-const wlApi = { pick: (s: any) => switchSymbol(s), rm: (s: string) => vcg.removeSymbol(s), star: (s: string) => vcg.setTray(s), fmt };
+const wlApi = { pick: (s: any) => switchSymbol(s), rm: (s: string) => vcg.removeSymbol(s), star: (s: string) => vcg.setTray(s),
+  chart: (s: string) => { if (pages.dash && pages.dash.addChart) pages.dash.addChart(s); }, fmt };   // own chart widget on the dashboard
 function renderWatchlist() {
   showWatchlist({ symbols: S.symbols.slice(), sel: S.symbol, tray: S.traySymbol, quotes: { ...S.quotes } }, wlApi);
 }
@@ -192,6 +193,8 @@ $('add-form').onsubmit = (e) => {
   if (dup) { toast(dup === s ? `${s} อยู่ใน Watchlist แล้ว` : `${s} คือ ${dup} ที่อยู่ใน Watchlist แล้ว (symbol เดียวกันในโบรกเกอร์) — ไม่เพิ่มซ้ำ`, 'info'); $('add-input').value = ''; switchSymbol(dup); return; }
   vcg.addSymbol(s); $('add-input').value = ''; switchSymbol(s);
 };
+// MT5: pick from the broker's symbol list (oil, silver, the dollar index…); other sources keep the free-text box
+mountSymbolPicker({ enabled: () => S.source === 'mt5' && typeof vcg.mt5Symbols === 'function', load: () => vcg.mt5Symbols(chartAccount()) });
 function switchSymbol(s: unknown) {
   if (s === S.symbol) return;
   if (S.replay && ui.replay) ui.replay.exit();
