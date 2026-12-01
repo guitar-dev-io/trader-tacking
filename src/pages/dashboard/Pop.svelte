@@ -1,5 +1,6 @@
 <script lang="ts">
   // Widget settings popover: symbol, timeframe, symbol list, news filter, size, height, duplicate, remove.
+  import { onMount } from 'svelte';
   import { S, connStatus } from '../../state';
   import { TFS } from '../../app/app-core';
   import { IC, svg } from './icons';
@@ -16,7 +17,17 @@
   const w = $derived(layout().find((x) => x.id === id));
   let el: HTMLElement | undefined = $state();
   let symIn: HTMLInputElement | undefined = $state(), symsIn: HTMLInputElement | undefined = $state(), relIn: HTMLInputElement | undefined = $state();
-  const symList = [...new Set([...(S.symbols || []), ...(((connStatus || {}).mt5 || {}).symbols || []), 'XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'BTCUSD', 'ETHUSD'])];
+  let symList = $state([...new Set([...(S.symbols || []), ...(((connStatus || {}).mt5 || {}).symbols || []), 'XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'BTCUSD', 'ETHUSD'])]);
+  // MT5: every symbol the broker offers (EA ≥ 1.09), with its description as the option label
+  let desc: Record<string, string> = $state({});
+  onMount(() => {
+    if (S.source !== 'mt5' || typeof vcg.mt5Symbols !== 'function') return;
+    vcg.mt5Symbols().then((c) => {
+      if (!c || !Array.isArray(c.list)) return;
+      const d: Record<string, string> = {}; for (const e of c.list) if (e.d) d[e.s] = e.d;
+      desc = d; symList = [...new Set([...symList, ...c.list.map((e) => e.s)])];
+    }, () => { /* keep the built-in list */ });
+  });
   let top = $state(0), left = $state(0);
   // multi-account: which MT5 account feeds this widget ('' = the first connected account)
   const accList = accountsNow().list.filter((a) => a.enabled);
@@ -44,7 +55,7 @@
 </script>
 
 {#if w}{@const T = TYPES[w.type]}{@const o = w.opts}<div class="wd-pop" data-id={id} bind:this={el} style:top="{top}px" style:left="{left}px"><div class="pop-h">{@html svg(T.icon, 15)}<b>{T.name}</b><button class="wd-ib pop-close" onclick={ok}>{@html svg(IC.x, 14)}</button></div>
-      {#if 'symbol' in o}<label>Symbol<input class="p-sym" list="dash-syms" value={o.symbol} bind:this={symIn} onkeydown={enter}></label><datalist id="dash-syms">{#each symList as s}<option value={s}></option>{/each}</datalist>{/if}
+      {#if 'symbol' in o}<label>Symbol<input class="p-sym" list="dash-syms" value={o.symbol} bind:this={symIn} onkeydown={enter}></label><datalist id="dash-syms">{#each symList as s}<option value={s} label={desc[s] || undefined}></option>{/each}</datalist>{/if}
       {#if 'tf' in o}<label>Timeframe<span class="seg">{#each TFS as t}<button data-tf={t.type} class={+o.tf === t.type ? 'on' : ''} onclick={() => { o.tf = t.type; save(); }}>{t.label}</button>{/each}</span></label>{/if}
       {#if accList.length > 1 && (w.type === 'chart' || w.type === 'bounce' || w.type === 'positions')}<label>บัญชี MT5<select class="p-acc" value={o.acc || ''} onchange={(e) => { o.acc = (e.currentTarget as HTMLSelectElement).value; save(); }}><option value="">อัตโนมัติ (บัญชีแรกที่เชื่อมต่อ)</option>{#each accList as a (a.id)}<option value={a.id}>{accLabel(a)}</option>{/each}</select></label>{/if}
       {#if w.type === 'chart' || w.type === 'bounce'}<label title="กราฟในกลุ่มเดียวกันซิงก์ symbol, การเลื่อน/ซูมเวลา และ crosshair (TF ต่างกันได้) — รวมกราฟหลัก">ลิงก์กลุ่ม<span class="seg p-link">{#each ['', 'A', 'B', 'C'] as g}<button data-link={g} class={(o.link || '') === g ? 'on' : ''} onclick={() => { o.link = g; save(); if (g && o.symbol) hub.send(normGroup(g), { kind: 'symbol', symbol: o.symbol }, id); }}>{g || 'ไม่ลิงก์'}</button>{/each}</span></label>{/if}

@@ -69,6 +69,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('journal-shot-del', (_e, pos, id) => jn.delShot('test', pos, id));
   ipcMain.handle('get-settings', () => ({ api: {}, webhook: {}, telegram: {}, net: { slowMs: 800, delayMs: 3000, staleSec: 45, stuckSec: 60, notify: false }, version: 'test', source: 'mt5', accounts: [], notices: [] }));
   // multi-account (desktop): one account until the accounts scenario mocks two EAs (tests/ui/accounts-scenario.js)
+  ipcMain.handle('mt5-symbols', () => globalThis.__catalog || { from: 'none', list: [] });   // the broker's symbol list (multi-symbol-scenario sets __catalog)
   ipcMain.handle('mt5-accounts', () => ({ list: [], positions: {} })); ipcMain.handle('mt5-accounts-set', () => []); ipcMain.handle('mt5-account-add', () => ({ ok: false, steps: [] })); ipcMain.handle('notice-ack', () => true);
   ipcMain.handle('set-settings', (_e, v) => { globalThis.__savedSettings = v; return true; });
   ipcMain.handle('mt5-update-ea', () => { globalThis.__eaCalls = (globalThis.__eaCalls || []).concat('update'); return { ok: true, steps: [] }; }); ipcMain.handle('mt5-open-editor', () => { globalThis.__eaCalls = (globalThis.__eaCalls || []).concat('editor'); return true; }); ipcMain.handle('notify', () => 0); ipcMain.handle('sign-out', () => true);
@@ -1091,6 +1092,8 @@ app.whenReady().then(async () => {
     await require('./ref-scenario')({ A, check, reqs });
     // ราคา tab polish: duplicate rows, no-data states, bid flash fade, alerts form/list, empty orders history
     await require('./side-panel-scenario')({ A, ipcMain, check, sleep });
+    // several symbols: broker symbol picker, prices of oil / silver / dollar index in the list, each as its own dashboard chart; old saved data
+    await require('./multi-symbol-scenario')({ ROOT, A, BrowserWindow, ipcMain, check, sleep, reqs, walk });
     check('desktop: no console errors', A.errs.length === 0, A.errs.slice(0, 3));
     A.w.destroy();
     await require('./layout-scenario').mobile({ open, ROOT, fs, path, check, sleep });

@@ -7,7 +7,7 @@
   import { wlView, wlMeta } from './market-view';
   import { groupSymbols, brokerOf } from './wl-symbols';
   import { toast } from '../toast';
-  let { api }: { api: { pick: (s: string) => void; rm: (s: string) => void; star: (s: string) => void; fmt: (v: number, d?: number) => string } } = $props();
+  let { api }: { api: { pick: (s: string) => void; rm: (s: string) => void; star: (s: string) => void; chart: (s: string) => void; fmt: (v: number, d?: number) => string } } = $props();
   const v = $derived($wlView);
   const meta = $derived($wlMeta);
   const syms = $derived(v.symbols);   // same array between ticks: rows are regrouped only when the list changes
@@ -57,7 +57,7 @@
     {:else}
       <td colspan="3" class="wl-nd" data-nd="wait" title="ยังไม่ได้ราคาจากแหล่งข้อมูล">รอข้อมูล…</td>
     {/if}
-    <td><button class="x" data-act="rm" title="ลบ" aria-label="ลบ {g.name}" onclick={(e) => { e.stopPropagation(); for (const m of g.members) api.rm(m); }}><Icon name="x" size={14} bare /></button></td>
+    <td><button class="wl-ch" data-act="chart" title="เปิดกราฟแยก (แดชบอร์ด)" aria-label="เปิดกราฟ {g.name} แยกในแดชบอร์ด" onclick={(e) => { e.stopPropagation(); api.chart(g.name); }}><Icon name="chart-candlestick" size={14} bare /></button><button class="x" data-act="rm" title="ลบ" aria-label="ลบ {g.name}" onclick={(e) => { e.stopPropagation(); for (const m of g.members) api.rm(m); }}><Icon name="x" size={14} bare /></button></td>
   </tr>
 {/each}
 {#if dups.length}
