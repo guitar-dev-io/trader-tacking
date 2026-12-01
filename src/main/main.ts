@@ -218,6 +218,7 @@ const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(
 // ---------------- symbols ----------------
 function addSymbol(sym: unknown): void {
   const s = String(sym || '').trim().toUpperCase();
+  if (s && !mt5mod.isSafeSymbol(s)) { log.warn('watchlist', 'ชื่อสัญลักษณ์ไม่ถูกต้อง ไม่เพิ่ม'); return; }
   state.invalid.delete(s);
   if (s && !settings.symbols.includes(s)) { settings.symbols.push(s); saveSettings(); refreshTrayMenu(); log.info('watchlist', 'เพิ่ม ' + s); watchAll(); }
   sendStatus();

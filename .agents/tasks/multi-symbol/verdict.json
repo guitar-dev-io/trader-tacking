@@ -1,0 +1,9 @@
+{
+  "verdict": "APPROVED",
+  "summary": "The change meets the request: with EA 1.09 the user can pick any symbol the MT5 broker offers (oil, the US dollar index, silver) from a picker with Thai chips, adds and removes symbols in the watchlist list view that shows each price, and opens each symbol as its own Dashboard chart up to the 6-chart limit. #property version 1.09 matches hello build 109 with the new 'syms' cap; old EAs without 'syms' get no SYMS and the picker falls back to Market Watch names. v3.0.0 settings and old dash.layout, alerts and drawings load unchanged (unit + UI upgrade tests). Recorded evidence after fix commit 321485f: typecheck clean, npm test 244/244, test:ui 301/302 (only the known flaky pine clipboard check fails, as on the base). All three screenshots exist; the picker screenshot now shows only USOILbrex. and UKOILbrex. under น้ำมัน. All four pass-1 findings are fixed and no new blocking concern was found. UI text is Thai.",
+  "findings": [
+    "Non-blocking (confirmed untested): EA 1.09 has not been compiled (no MetaEditor), so EscTxt, SendSymbols and the 108 -> 109 auto-update, plus the real SymbolsTotal(false) list on Brex, still need the plan's live check.",
+    "Non-blocking (likely, low impact): DASH.addChart estimates the 6-chart limit from widget keys, and the shared-feed exemption only matches widgets without an account, so a bounce widget pinned to an account still blocks a chart that would share its feed. Use feeds/freeSlot() directly if it matters."
+  ],
+  "reviewDoc": "/Users/anuwat.t/_private/trader-tacking/.agents/tasks/multi-symbol/review.md"
+}

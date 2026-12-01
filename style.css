@@ -39,7 +39,10 @@ input:focus, select:focus { border-color: var(--accent); }
 #titlebar { height: 38px; display: flex; align-items: center; padding: 0 14px 0 84px; border-bottom: 1px solid var(--line);
   -webkit-app-region: drag; position: relative; }
 #titlebar .drag { position: absolute; inset: 0; }
-#sym-title { position: relative; font-size: 14px; font-weight: 600; display: flex; gap: 10px; align-items: baseline; }
+/* every other title-bar item paints above the .drag overlay, or the overlay takes its clicks */
+#titlebar > *:not(.drag) { position: relative; }
+#sym-title { position: relative; font-size: 14px; font-weight: 600; display: flex; gap: 10px; align-items: baseline; min-width: 0; overflow: hidden; white-space: nowrap; }
+/* #sym-title is the item that shrinks (clipped) when the bar is full (MT5 down + ราคาอ้างอิง, offline pill, news chip), so the buttons on the right stay inside the window */
 #cur-bid { font-variant-numeric: tabular-nums; }
 #cur-chg { font-size: 12px; }
 #conn { margin-left: auto; position: relative; display: flex; align-items: center; gap: 6px; color: var(--muted); }
@@ -604,6 +607,10 @@ body.mobile .io-modal .modal-box { width: 100%; max-height: 100%; border-radius:
 #layers-pop .lp-lock { color: var(--warn, #f5a623); gap: 8px; }
 #layers-pop .lp-lock button { padding: 2px 10px; }
 #layers-pop [data-del].is-locked { opacity: .55; }
+#layers-pop .item.is-hidden { opacity: .55; }
+#layers-pop .group [data-showall] { margin-left: 6px; padding: 1px 8px; font-size: 11px; }
+/* shown on the chart while "hide all drawings" is on (top-left, just below the legend; top is set from the legend's height) */
+#draw-hidden-chip { position: absolute; left: 10px; top: 40px; z-index: 6; background: var(--panel); border: 1px solid var(--warn, #f5a623); color: var(--warn, #f5a623); border-radius: 12px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
 /* data trust chip (spread / tick age / market state / source) + notes + gap markers */
 .trust-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 500; padding: 1px 8px; border-radius: 10px; color: var(--muted); background: color-mix(in srgb, var(--muted) 12%, transparent); white-space: nowrap; cursor: help; }
 .trust-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); display: inline-block; }

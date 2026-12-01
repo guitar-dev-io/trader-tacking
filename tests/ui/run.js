@@ -329,6 +329,8 @@ app.whenReady().then(async () => {
     await js(`(() => { const t = PT.drawings.find((d) => d.type === 'text' && d.size); PT.S.selected = PT.drawings.indexOf(t); PT.dirty = true; PT.redraw(); return 1; })()`); await sleep(250); await shot('text-tools');
     await js(`PT.THEME.set('light'); PT.dirty = true; true`); await sleep(300); await shot('text-light'); await js(`PT.THEME.set('dark'); PT.dirty = true; true`);
     await js(`PT.TXT.NOTES.open(); true`); await sleep(200); await shot('notes-panel'); await js(`PT.TXT.NOTES.close(); PT.S.selected = null; PT.drawings = window.__ttSave; PT.saveDrawings(); PT.dirty = true; true`);
+    // hide one drawing (object tree / txt-bar ซ่อน), shared hide-all, drawing change bus
+    await require('./drawings-scenario').main({ A, check, sleep });
     // dashboard: new layout name without window.prompt()
     const dn = JSON.parse(await js(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)); PT.DASH.open(); await w(300);
       const sel = document.querySelector('.dash-layout'); if (!sel) return JSON.stringify({ err: 'no select' });
@@ -809,9 +811,22 @@ app.whenReady().then(async () => {
       await A.shot('dashboard-light');
       await js(`PT.THEME.set('dark'); PT.DASH.close(); true`); await wait(200);
       check('dashboard: closing returns to the chart', await js(`PT.PAGES.active() === 'chart' && getComputedStyle(document.getElementById('chart-wrap')).display !== 'none'`));
+      // the grid button in the title bar says "แดชบอร์ด" on wide windows (easy to find), icon only at <= 1180 px
+      const dlbl = () => js(`(() => { const b = document.getElementById('dash-btn'), s = b && b.querySelector('.tb-lbl'), ic = b && b.querySelector('svg');
+        return JSON.stringify({ text: s ? s.textContent : null, shown: !!s && s.getBoundingClientRect().width > 0, icon: !!ic && ic.getBoundingClientRect().width > 0, vw: innerWidth }); })()`).then(JSON.parse);
+      const sz0 = A.w.getSize();
+      A.w.setSize(1400, 900); await wait(400); const lw = await dlbl();
+      A.w.setSize(1100, 760); await wait(400); const ln = await dlbl();
+      A.w.setSize(sz0[0], sz0[1]); await wait(300);
+      check('dashboard: title-bar grid button shows "แดชบอร์ด" on a wide window and hides the label at <= 1180 px (icon stays)',
+        lw.text === 'แดชบอร์ด' && lw.shown && lw.icon && lw.vw > 1180 && !ln.shown && ln.icon && ln.vw <= 1180, { lw, ln });
     }
     // trader features: MTF link groups + HTF overlay, data-trust chip, honest back-test stats (tests/ui/trader-scenario.js)
     await require('./trader-scenario')({ A, check, sleep, reqs, walk, candles });
+    // BTCUSD widget: no zero-price bars from broken history rows or bid 0 / null quotes (tests/ui/zero-bars-scenario.js)
+    await require('./zero-bars-scenario')({ A, check, sleep, reqs, walk });
+    // drawings on dashboard chart widgets (synced with the main chart), hide/show all, layout edit hint + resize (tests/ui/drawings-scenario.js)
+    await require('./drawings-scenario').dashboard({ A, check, sleep, reqs, walk });
     // several MT5 accounts at once (after the dashboard block: the scenario opens/closes the dashboard page itself): two mocked EAs on two ports (real bridges from gen/main/mt5.js)
     await require('./accounts-scenario')({ ROOT, A, ipcMain, check, sleep, reqs });
     // trading actions (bulk close, SL/TP, order ticket, confirmation, rules, live word): mt5-trade + trade-settings are MOCKED, no real order is ever sent
@@ -1095,8 +1110,12 @@ app.whenReady().then(async () => {
     await require('./ref-scenario')({ A, check, reqs });
     // ราคา tab polish: duplicate rows, no-data states, bid flash fade, alerts form/list, empty orders history
     await require('./side-panel-scenario')({ A, ipcMain, check, sleep });
+    // title bar: every button is clickable under the .drag overlay; wallet / grid open ผลการเทรด / แดชบอร์ด; the wallet shows a ผลการเทรด label
+    await require('./titlebar-scenario')({ A, check, sleep, shotPath: path.join(OUT, 'titlebar.png') });
     // several symbols: broker symbol picker, prices of oil / silver / dollar index in the list, each as its own dashboard chart; old saved data
     await require('./multi-symbol-scenario')({ ROOT, A, BrowserWindow, ipcMain, check, sleep, reqs, walk });
+    // merge of v3-fixes + multi-symbol + trading: title-bar buttons clickable, drawings on a "เปิดกราฟแยก" widget, hide/show (tests/ui/merge-scenario.js)
+    await require('./merge-scenario')({ A, check, sleep, reqs, walk });
     check('desktop: no console errors', A.errs.length === 0, A.errs.slice(0, 3));
     A.w.destroy();
     await require('./layout-scenario').mobile({ open, ROOT, fs, path, check, sleep });
@@ -1113,6 +1132,9 @@ app.whenReady().then(async () => {
       const dm = JSON.parse(await M.js(`JSON.stringify({ shown: !document.getElementById('dashboard').classList.contains('hidden'), w: document.querySelector('#dashboard .wd') ? Math.round(document.querySelector('#dashboard .wd').getBoundingClientRect().width) : 0, n: document.querySelectorAll('#dashboard .wd').length })`));
       await M.shot('dashboard-mobile');
       check('mobile: dashboard in one column', dm.shown && dm.n > 0 && dm.w > 340, dm);
+      const mdl = JSON.parse(await M.js(`JSON.stringify({ svg: !!document.querySelector('#dashboard .wd-cv svg.wdd-svg'), layers: PT.WDRAW.length })`));
+      const mErr = M.errs.filter((e) => !/net::|Failed to fetch|WebSocket|offline/i.test(e));
+      check('mobile: dashboard chart widgets mount the drawings layer, no console errors', mdl.svg && mdl.layers > 0 && mErr.length === 0, { ...mdl, errs: mErr.slice(0, 3) });
       await M.js(`PT.DASH.close(); true`);
       await M.shot('mobile');
       const real = M.errs.filter((e) => !/net::|Failed to fetch|WebSocket|offline/i.test(e));

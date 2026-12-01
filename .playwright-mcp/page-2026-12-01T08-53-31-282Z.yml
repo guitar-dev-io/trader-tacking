@@ -1,0 +1,15 @@
+- generic [ref=e2]:
+  - generic [ref=e4]:
+    - generic [ref=e5]: XAUUSD
+    - generic [ref=e6]: "4000"
+  - generic "CPU..." [ref=e7]: ปกติ
+  - generic [ref=e10]: "MT5: Brex Capital (Pty) Ltd"
+  - button "W" [ref=e13] [cursor=pointer]
+  - button "N" [ref=e14] [cursor=pointer]
+  - button "L เรียนรู้" [ref=e15] [cursor=pointer]:
+    - text: L
+    - generic [ref=e16]: เรียนรู้
+  - button "D" [ref=e17] [cursor=pointer]
+  - button "T" [ref=e18] [cursor=pointer]
+  - button "«" [ref=e19] [cursor=pointer]
+  - button "S" [ref=e20] [cursor=pointer]

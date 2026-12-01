@@ -4,20 +4,22 @@
 // modules loaded later (news, MTF, trade sim, calculator) are reached through the UI registry instead of PT.
 import { def } from '../pt';
 import { ui } from '../ui/registry';
+import { pages } from '../pages/registry';
 import { view } from '../state';
 import { toast } from '../ui/toast';
 import { ICON } from '../app/icons';
 import { $, DOWN, FIB, FIBX, FIBX_DEF, FIB_DEF, FIB_PRESETS, FIB_PRESET_REVERSE, FIB_REVERSE, S, TC, THEME, TZ, UP, digits, esc, fibColor, fmt, store, tf, zoneOffsetSec, setFib, setFibX, setFibReverse, setCandleColors, setTZ, qs, qsa, tgt, mk } from '../app/app-core';
-import { buildIndicators, buildMain, chart, countdown, main } from './chart';
+import { buildIndicators, buildMain, chart, countdown } from './chart';
 import { addAlert, loadChart } from '../app/app-data';
-import { el, label, logicalToTime, lToX, resetLabels, svg, timeToLogical, txt, yOf } from '../ui/overlay';
+import { curOverlay, el, label, logicalToTime, mainOverlay, resetLabels, svg, timeToLogical, txt, xOf, yOf } from '../ui/overlay';
 import { drawAnalysis } from './analysis-overlay';
 import { renderTfs } from '../app/app';
 import { calendarFeatures } from '../app/calendar-source';
 import { TXT } from './text-tools';
 import { chartHooks, onChartEvent } from './hooks';
-import { drawings, drawingsKey, saveDrawings, setDrawings } from './drawings';
-import type { DPoint, Drawing, DrawingKind, LegacyDrawing, ToolDef, ToolKind } from './types';
+import { drawings, drawingsKey, loadDrawingsFor, onDrawingsChange, onVisibilityChange, saveDrawings, setAllHidden, setDrawings } from './drawings';
+import { hiddenCount, isShown, setHidden } from '../core/drawing-ops';
+import type { DPoint, DrawDrag, Drawing, DrawingKind, LegacyDrawing, ToolDef, ToolKind } from './types';
 
 
 type N = number | null;
@@ -28,7 +30,7 @@ export interface Handle { x: number; y: number; k: number }
 export interface PosLevels { e: number; sl: number; tp: number; rr: number }
 /** a shape being drawn (preview before the last click): like a Drawing without an id */
 type Draft = Drawing;   // preview shapes get id 0 (never stored)
-interface Drag { i: number; k?: number | null; box?: { dx: number; dy: number; x0: number; y0: number }; l0?: number; p0?: number; orig?: DPoint[]; rr0?: number; moved: boolean }
+type Drag = DrawDrag;
 export interface Session { name: string; zone: string; open: string; close: string; color: string; on: boolean }
 
 // Drawing tools (TradingView-style), zoom bar, bottom bar (ranges / timezone / sessions / scale), chart settings.
@@ -92,7 +94,7 @@ function buildToolbar(): void {
   h += '<div class="sep"></div>';
   h += `<div class="tg"><button id="t-magnet" class="${S.magnet ? 'on' : ''}" title="Magnet: ดูดเข้าราคา OHLC">${ICON.svg('magnet')}</button></div>`;
   h += `<div class="tg"><button id="t-lock" class="${S.locked ? 'on' : ''}" title="ล็อกรูปวาด (กันลาก/ลบโดยไม่ตั้งใจ)">${ICON.svg(S.locked ? 'lock' : 'unlock')}</button></div>`;
-  h += `<div class="tg"><button id="t-hide" class="${S.hidden ? 'on' : ''}" title="ซ่อน/แสดงรูปวาด">${ICON.svg(S.hidden ? 'eyeOff' : 'eye')}</button></div>`;
+  h += `<div class="tg"><button id="t-hide" class="${S.hidden ? 'on' : ''}" aria-pressed="${S.hidden ? 'true' : 'false'}" title="${S.hidden ? 'แสดงรูปวาดทั้งหมด (ตอนนี้ซ่อนอยู่)' : 'ซ่อนรูปวาดทั้งหมด'}">${ICON.svg(S.hidden ? 'eyeOff' : 'eye')}</button></div>`;
   h += `<div class="tg"><button id="t-layers" title="รายการรูปวาด (Object tree)">${ICON.svg('layers')}</button></div>`;
   // menu: export / import drawings (JSON), export to TradingView — wired in drawings-transfer.ts
   h += `<div class="tg" id="t-io-g"><button id="t-io" title="ส่งออก / นำเข้าเส้น · TradingView (Export / Import drawings)" aria-haspopup="menu">${ICON.svg('file-braces')}</button></div>`;
@@ -114,9 +116,10 @@ function buildToolbar(): void {
   });
   $('t-magnet').onclick = () => { S.magnet = !S.magnet; store.set('magnet', S.magnet); $('magnet').checked = S.magnet; buildToolbar(); };
   $('t-lock').onclick = () => { S.locked = !S.locked; store.set('locked', S.locked); buildToolbar(); };
-  $('t-hide').onclick = () => { S.hidden = !S.hidden; S.selected = null; buildToolbar(); view.dirty = true; };
+  // shared with the dashboard charts: the listener below rebuilds this toolbar and the chip
+  $('t-hide').onclick = () => { S.selected = null; setAllHidden(!S.hidden); };
   $('t-layers').onclick = (e: MouseEvent) => { e.stopPropagation(); toggleLayers(); };
-  $('t-clear').onclick = () => { if (!drawings.length || S.locked) return; pushHistory(); setDrawings([]); S.selected = null; saveDrawings(); view.dirty = true; renderLayers(); };
+  $('t-clear').onclick = () => { if (!drawings.length || S.locked || pages.dash?.isActive()) return; pushHistory(); setDrawings([]); S.selected = null; saveDrawings(); view.dirty = true; renderLayers(); };
 }
 function closeFly(): void { qsa('#tools .fly').forEach((f) => f.remove()); }
 document.addEventListener('click', (e) => { const t = tgt(e) as Element; if (!t.isConnected) return;   // the click's button was re-rendered away (e.g. delete in the object tree)
@@ -124,7 +127,7 @@ document.addEventListener('click', (e) => { const t = tgt(e) as Element; if (!t.
 
 const toolListeners: ((t: ToolKind) => void)[] = [];
 /** called after every tool change (toolbar, keys, back to cursor after a drawing) — e.g. the mobile tool pill */
-function onToolChange(cb: (t: ToolKind) => void): void { toolListeners.push(cb); }
+function onToolChange(cb: (t: ToolKind) => void): () => void { toolListeners.push(cb); return () => { const i = toolListeners.indexOf(cb); if (i >= 0) toolListeners.splice(i, 1); }; }
 function setTool(t: ToolKind): void {
   S.tool = t; S.pending = null; S.pts = []; S.measure = null; TXT.close();
   const gi = GROUPS.findIndex((g) => g.includes(t)); if (gi >= 0 && groupSel[gi] !== t) { groupSel[gi] = t; store.set('groupSel', groupSel); }
@@ -145,18 +148,22 @@ function setTool(t: ToolKind): void {
 }
 
 // ---------------------------------------------------------------- geometry helpers
-const xOfT = (t: number): number | null => { const l = timeToLogical(t); return l == null ? null : lToX(chart.timeScale(), l); };
+// every geometry helper reads the current overlay (ui/overlay.ts): the main chart, or a dashboard chart inside withOverlay()
+const xOfT = (t: number): number | null => xOf(t);
 let _cw = $('chart').clientWidth, _ch = $('chart').clientHeight;   // cached: reading clientWidth every frame forces a re-layout
-const chartW = (): number => _cw - chart.priceScale('right').width();
-const paneH = (): number => (chart.panes()[0] ? chart.panes()[0].getHeight() : _ch);
+mainOverlay.width = (): number => _cw - chart.priceScale('right').width();
+mainOverlay.height = (): number => (chart.panes()[0] ? chart.panes()[0].getHeight() : _ch);
+const chartW = (): number => curOverlay().width();
+const paneH = (): number => curOverlay().height();
 function mousePos(ev: MouseEvent | PointerEvent): { x: number; y: number } { const r = $('chart').getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; }
 function pointAt(x: number, y: number, snap = true): Pt | null {
-  if (!main || !S.candles.length) return null;
-  let l = chart.timeScale().coordinateToLogical(x); if (l == null) return null;
+  const o = curOverlay(), ser = o.series(), bars = o.bars();
+  if (!ser || !bars.length) return null;
+  let l = o.ts().coordinateToLogical(x); if (l == null) return null;
   l = Math.round(l);
-  let price = main.coordinateToPrice(y); if (price == null) return null;
+  let price = ser.coordinateToPrice(y); if (price == null) return null;
   if (snap && S.magnet) {
-    const bar = S.candles[Math.max(0, Math.min(S.candles.length - 1, l))];
+    const bar = bars[Math.max(0, Math.min(bars.length - 1, l))];
     if (bar) { let best: number | null = null, bd = 18; for (const v of [bar.open, bar.high, bar.low, bar.close]) { const yv = yOf(v); if (yv == null) continue; const d = Math.abs(yv - y); if (d < bd) { bd = d; best = v; } } if (best != null) price = best; }
   }
   return { time: logicalToTime(l) as number, price, x, y, l };
@@ -192,13 +199,15 @@ function handles(d: Drawing): Handle[] {
 }
 
 // ---------------------------------------------------------------- render
+// prices in drawing labels use the digits of the chart being drawn on (main chart or a dashboard widget)
+const pfmt = (v: number | null): string => fmt(v, curOverlay().digits());
 function renderDrawing(d: Drawing | Draft, sel: boolean, W: number, H: number): void {
   const col = sel ? TC().sel : inkColor(d.color || DEFAULT_COLOR[d.type as ToolKind] || '#2962ff'), sw = sel ? 2.2 : 1.5;
   const P0 = d.pts.map((p) => ({ x: xOfT(p.time), y: yOf(p.price) }));
   const bad = P0.some((p) => p.x == null || p.y == null);
   const P = P0 as { x: number; y: number }[];   // only read where !bad (or checked)
   switch (d.type) {
-    case 'hline': { const y = P[0].y; if (y == null) return; el('line', { x1: 0, y1: y, x2: W, y2: y, stroke: col, 'stroke-width': sw }); label(W - 4, y + 4, fmt(d.pts[0].price), d.color || (DEFAULT_COLOR.hline as string), '#000', 'end'); break; }
+    case 'hline': { const y = P[0].y; if (y == null) return; el('line', { x1: 0, y1: y, x2: W, y2: y, stroke: col, 'stroke-width': sw }); label(W - 4, y + 4, pfmt(d.pts[0].price), d.color || (DEFAULT_COLOR.hline as string), '#000', 'end'); break; }
     case 'vline': { const x = P[0].x; if (x == null) return; el('line', { x1: x, y1: 0, x2: x, y2: H, stroke: col, 'stroke-width': sw, 'stroke-dasharray': '4 3' }); label(x, H - 6, fmtTime(d.pts[0].time), '#434651'); break; }
     case 'trend': if (bad) return; el('line', { x1: P[0].x, y1: P[0].y, x2: P[1].x, y2: P[1].y, stroke: col, 'stroke-width': sw }); break;
     case 'ray': { if (bad) return; const [ex, ey] = rayEnd(P[0].x, P[0].y, P[1].x, P[1].y, W); el('line', { x1: P[0].x, y1: P[0].y, x2: ex, y2: ey, stroke: col, 'stroke-width': sw }); break; }
@@ -222,7 +231,7 @@ function renderDrawing(d: Drawing | Draft, sel: boolean, W: number, H: number): 
         const y = yOf(at(k)); if (y == null) return;
         if (i < lv.length - 1) { const yn = yOf(at(lv[i + 1])); if (yn != null) el('rect', { x: L, y: Math.min(y, yn), width: R - L, height: Math.abs(yn - y), fill: fibColor(lv[i + 1]) + '14' }); }
         el('line', { x1: L, y1: y, x2: R, y2: y, stroke: sel ? TC().sel : fibColor(k), 'stroke-width': 1 });
-        txt(L + 4, y - 3, `${k} (${fmt(at(k))})`, fibColor(k));
+        txt(L + 4, y - 3, `${k} (${pfmt(at(k))})`, fibColor(k));
       });
       el('line', { x1: P[0].x, y1: P[0].y, x2: P[1].x, y2: P[1].y, stroke: '#787b86', 'stroke-width': 1, 'stroke-dasharray': '4 4' });
       break;
@@ -236,7 +245,7 @@ function renderDrawing(d: Drawing | Draft, sel: boolean, W: number, H: number): 
       [...FIBX].sort((x, y) => x - y).forEach((k: number) => {
         const y = yOf(at(k)); if (y == null) return; const big = k === 1.618 || k === 2.618;
         el('line', { x1: L, y1: y, x2: R, y2: y, stroke: sel ? TC().sel : fibColor(k), 'stroke-width': big ? 1.6 : 1, 'stroke-dasharray': k === 0 ? '3 3' : '' });
-        txt(L + 4, y - 3, `${(k * 100).toFixed(1).replace(/\.0$/, '')}% (${fmt(at(k))})${big ? ' ◎' : ''}`, fibColor(k), 'start', 11, big ? 700 : 400);
+        txt(L + 4, y - 3, `${(k * 100).toFixed(1).replace(/\.0$/, '')}% (${pfmt(at(k))})${big ? ' ◎' : ''}`, fibColor(k), 'start', 11, big ? 700 : 400);
       });
       break;
     }
@@ -255,11 +264,12 @@ function renderDrawing(d: Drawing | Draft, sel: boolean, W: number, H: number): 
       el('rect', { x: x1, y: Math.min(ye, ys), width: x2 - x1, height: Math.abs(ys - ye), fill: '#ef535033', stroke: sel ? TC().sel : '#ef535088' });
       el('line', { x1, y1: ye, x2, y2: ye, stroke: TC().fg, 'stroke-width': 1.5 });
       const pct = (p: number) => (((p - Lv.e) / Lv.e) * 100).toFixed(2) + '%';
-      const lot = ui.planner?.lot ? ui.planner.lot(Lv.e, Lv.sl) : null;
+      // the planner's lot uses the main chart's symbol (value per point), so a widget of another symbol shows no lot
+      const lot = ui.planner?.lot && curOverlay().symbol() === S.symbol ? ui.planner.lot(Lv.e, Lv.sl) : null;
       const cx = (x1 + x2) / 2;
-      label(cx, yt + (yt < ye ? -4 : 16), `Target ${fmt(Lv.tp)} (${pct(Lv.tp)}) · ${Lv.rr.toFixed(2)}R`, UP);
-      label(cx, ys + (ys > ye ? 16 : -4), `Stop ${fmt(Lv.sl)} (${pct(Lv.sl)})`, DOWN);
-      label(cx, ye + (yt < ye ? 16 : -4), `${d.type === 'long' ? 'Long' : 'Short'} ${fmt(Lv.e)}${lot ? ' · ' + lot + ' lot' : ''}`, '#434651');
+      label(cx, yt + (yt < ye ? -4 : 16), `Target ${pfmt(Lv.tp)} (${pct(Lv.tp)}) · ${Lv.rr.toFixed(2)}R`, UP);
+      label(cx, ys + (ys > ye ? 16 : -4), `Stop ${pfmt(Lv.sl)} (${pct(Lv.sl)})`, DOWN);
+      label(cx, ye + (yt < ye ? 16 : -4), `${d.type === 'long' ? 'Long' : 'Short'} ${pfmt(Lv.e)}${lot ? ' · ' + lot + ' lot' : ''}`, '#434651');
       break;
     }
   }
@@ -273,7 +283,7 @@ function measureShape(a: DPoint, b: DPoint): void {
   el('rect', { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1), fill: col + '26', stroke: col });
   const dp = b.price - a.price, pc = (dp / a.price) * 100;
   const bars = Math.round(Math.abs((timeToLogical(b.time) as number) - (timeToLogical(a.time) as number)));
-  label((x1 + x2) / 2, up ? Math.min(y1, y2) - 6 : Math.max(y1, y2) + 18, `${dp >= 0 ? '+' : ''}${fmt(dp)} (${pc >= 0 ? '+' : ''}${pc.toFixed(2)}%) · ${bars} แท่ง · ${fmtDur(bars * tf().sec)}`, col);
+  label((x1 + x2) / 2, up ? Math.min(y1, y2) - 6 : Math.max(y1, y2) + 18, `${dp >= 0 ? '+' : ''}${pfmt(dp)} (${pc >= 0 ? '+' : ''}${pc.toFixed(2)}%) · ${bars} แท่ง · ${fmtDur(bars * tf().sec)}`, col);
 }
 function fmtDur(s: number): string { const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return d ? `${d}ว ${h}ชม` : h ? `${h}ชม ${m}น` : `${m}น`; }
 
@@ -288,7 +298,7 @@ function redraw(): void {
   if (ui.mtf) ui.mtf.drawOnMain(W);
   if (ui.trust) ui.trust.draw(W, H);
   drawAnalysis(W, H);
-  if (!S.hidden) drawings.forEach((d: Drawing, i: number) => renderDrawing(d, S.selected === i, W, H));
+  drawings.forEach((d: Drawing, i: number) => { if (isShown(d, S.hidden)) renderDrawing(d, S.selected === i, W, H); });
   if (S.tool !== 'cursor' && S.pts.length && S.mouse) {
     const n = TOOLS[S.tool as ToolKind].n;
     if (S.tool === 'measure') measureShape(S.pts[0], S.mouse);
@@ -307,11 +317,14 @@ new ResizeObserver((es: ResizeObserverEntry[]) => { const r = es[0].contentRect;
 chart.timeScale().subscribeVisibleLogicalRangeChange(() => { view.dirty = true; redraw(); });
 
 // ---------------------------------------------------------------- hit test
-function hitTest(x: number, y: number): number | null {
+function hitTest(x: number, y: number): number | null { return hitTestList(drawings, x, y); }
+/** index in `list` of the shown drawing under a pixel of the current overlay */
+function hitTestList(list: Drawing[], x: number, y: number): number | null {
   if (S.hidden) return null;
   const W = chartW();
-  for (let i = drawings.length - 1; i >= 0; i--) {
-    const d = drawings[i], P = d.pts.map((p) => ({ x: xOfT(p.time), y: yOf(p.price) })) as { x: number; y: number }[];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const d = list[i]; if (d.hidden) continue;
+    const P = d.pts.map((p) => ({ x: xOfT(p.time), y: yOf(p.price) })) as { x: number; y: number }[];
     if (handles(d).some((h) => Math.hypot(h.x - x, h.y - y) < 8)) return i;
     switch (d.type) {
       case 'hline': if (P[0].y != null && Math.abs(P[0].y - y) < 6) return i; break;
@@ -343,7 +356,7 @@ function hitTest(x: number, y: number): number | null {
 // ---------------------------------------------------------------- mouse: select / drag / create
 let drag: Drag | null = null;
 $('chart-wrap').addEventListener('pointerdown', (ev: PointerEvent) => {
-  if (ev.button !== 0 || (tgt(ev) as Element).closest('#legend, #zoombar, #layers-pop, .txe, .txt-bar, #notes-pop')) return;
+  if (ev.button !== 0 || (tgt(ev) as Element).closest('#legend, #zoombar, #layers-pop, .txe, .txt-bar, #notes-pop, #draw-hidden-chip')) return;
   const { x, y } = mousePos(ev);
   if (S.tool === 'brush') {
     const p = pointAt(x, y, false); if (!p) return;
@@ -358,13 +371,36 @@ $('chart-wrap').addEventListener('pointerdown', (ev: PointerEvent) => {
   if (S.locked) return;
   ev.stopPropagation(); ev.preventDefault();   // stop the chart from panning
   chart.applyOptions({ handleScroll: false, handleScale: false });   // (touch: the chart listens to touch events, so also switch panning off)
-  const d = drawings[hit];
+  drag = startDrag(drawings, hit, x, y);
+}, true);
+/** start dragging list[i] at a pixel of the current overlay: a handle, a callout box or the whole shape */
+function startDrag(list: Drawing[], i: number, x: number, y: number): Drag | null {
+  const d = list[i]; if (!d) return null;
   const h = handles(d).find((q) => Math.hypot(q.x - x, q.y - y) < 8);
   const p = pointAt(x, y, false);
   const P0 = d.pts.map((q) => ({ x: xOfT(q.time), y: yOf(q.price) })) as { x: number; y: number }[];
-  if (!h && TXT.hitCalloutBox(d, P0, x, y)) { const o = d.off || { dx: 24, dy: -56 }; drag = { i: hit, box: { dx: o.dx, dy: o.dy, x0: x, y0: y }, moved: false }; return; }
-  drag = { i: hit, k: h ? h.k : null, l0: chart.timeScale().coordinateToLogical(x), p0: p ? p.price : 0, orig: JSON.parse(JSON.stringify(d.pts)), rr0: d.rr, moved: false };
-}, true);
+  if (!h && TXT.hitCalloutBox(d, P0, x, y)) { const o = d.off || { dx: 24, dy: -56 }; return { i, box: { dx: o.dx, dy: o.dy, x0: x, y0: y }, moved: false }; }
+  return { i, k: h ? h.k : null, l0: curOverlay().ts().coordinateToLogical(x) as number, p0: p ? p.price : 0, orig: JSON.parse(JSON.stringify(d.pts)), rr0: d.rr, moved: false };
+}
+/** apply a drag to list[drag.i] for the pointer at (x, y) on the current overlay → true when the shape changed */
+function moveDrag(list: Drawing[], drag: Drag, x: number, y: number): boolean {
+  const d = list[drag.i]; if (!d) return false;
+  drag.moved = true;
+  if (drag.box) { d.off = { dx: Math.round(drag.box.dx + x - drag.box.x0), dy: Math.round(drag.box.dy + y - drag.box.y0) }; return true; }
+  if (drag.k === -1) { const p = pointAt(x, y, false); if (p) { const e = d.pts[0].price, sl = d.pts[1].price; d.rr = Math.max(0.1, Math.abs(p.price - e) / Math.abs(e - sl)); } }
+  else if (drag.k != null) {
+    const p = pointAt(x, y, true); if (!p) return false;
+    if (d.type === 'hline') d.pts[0].price = p.price;
+    else if (d.type === 'vline') d.pts[0].time = p.time;
+    else if (d.type === 'long' || d.type === 'short') { if (drag.k === 0) d.pts[0] = { time: p.time, price: p.price }; else d.pts[1] = { time: p.time, price: p.price }; }
+    else d.pts[drag.k] = { time: p.time, price: p.price };
+  } else {
+    const o = curOverlay(), ser = o.series(), l = o.ts().coordinateToLogical(x), pr = ser ? ser.coordinateToPrice(y) : null; if (l == null || pr == null) return false;
+    const dl = Math.round(l - (drag.l0 as number)), dp = pr - (drag.p0 as number);
+    d.pts = (drag.orig as DPoint[]).map((q: DPoint) => ({ time: d.type === 'hline' ? q.time : logicalToTime((timeToLogical(q.time) as number) + dl) as number, price: d.type === 'vline' ? q.price : q.price + dp }));
+  }
+  return true;
+}
 window.addEventListener('pointermove', (ev: PointerEvent) => {
   const { x, y } = mousePos(ev);
   if (S.brush) {
@@ -372,22 +408,10 @@ window.addEventListener('pointermove', (ev: PointerEvent) => {
     return;
   }
   if (drag) {
-    const d = drawings[drag.i]; if (!d) { drag = null; return; }
-    if (!drag.moved) { pushHistory(); drag.moved = true; }
-    if (drag.box) { d.off = { dx: Math.round(drag.box.dx + x - drag.box.x0), dy: Math.round(drag.box.dy + y - drag.box.y0) }; view.dirty = true; return; }
-    if (drag.k === -1) { const p = pointAt(x, y, false); if (p) { const e = d.pts[0].price, sl = d.pts[1].price; d.rr = Math.max(0.1, Math.abs(p.price - e) / Math.abs(e - sl)); } }
-    else if (drag.k != null) {
-      const p = pointAt(x, y, true); if (!p) return;
-      if (d.type === 'hline') d.pts[0].price = p.price;
-      else if (d.type === 'vline') d.pts[0].time = p.time;
-      else if (d.type === 'long' || d.type === 'short') { if (drag.k === 0) d.pts[0] = { time: p.time, price: p.price }; else d.pts[1] = { time: p.time, price: p.price }; }
-      else d.pts[drag.k] = { time: p.time, price: p.price };
-    } else {
-      const l = chart.timeScale().coordinateToLogical(x), pr = main.coordinateToPrice(y); if (l == null || pr == null) return;
-      const dl = Math.round(l - (drag.l0 as number)), dp = pr - (drag.p0 as number);
-      d.pts = (drag.orig as DPoint[]).map((q: DPoint) => ({ time: d.type === 'hline' ? q.time : logicalToTime((timeToLogical(q.time) as number) + dl) as number, price: d.type === 'vline' ? q.price : q.price + dp }));
-    }
-    view.dirty = true; return;
+    if (!drawings[drag.i]) { drag = null; return; }
+    if (!drag.moved) pushHistory();
+    if (moveDrag(drawings, drag, x, y)) view.dirty = true;
+    return;
   }
   if (S.tool !== 'cursor' && $('chart').contains(tgt(ev) as Node)) { S.mouse = pointAt(x, y, true); if (S.pts.length) view.dirty = true; }
 });
@@ -397,7 +421,7 @@ window.addEventListener('pointerup', () => {
   if (drag) { if (drag.moved) saveDrawings(); drag = null; }
 });
 $('chart-wrap').addEventListener('click', (ev: MouseEvent) => {
-  if (S.tool === 'cursor' || S.tool === 'brush' || (tgt(ev) as Element).closest('#legend, #zoombar, #layers-pop, .txe, .txt-bar, #notes-pop')) return;
+  if (S.tool === 'cursor' || S.tool === 'brush' || (tgt(ev) as Element).closest('#legend, #zoombar, #layers-pop, .txe, .txt-bar, #notes-pop, #draw-hidden-chip')) return;
   const { x, y } = mousePos(ev);
   const p = pointAt(x, y, true); if (!p) return;
   const pt = { time: p.time, price: p.price };
@@ -410,6 +434,12 @@ $('chart-wrap').addEventListener('click', (ev: MouseEvent) => {
   const pts: DPoint[] = S.pts; S.pts = [];
   if (t === 'measure') { S.measure = { a: pts[0], b: pts[1] }; view.dirty = true; return; }
   pushHistory();
+  const d = makeDrawing(t, pts);
+  drawings.push(d); saveDrawings(); renderLayers(); view.dirty = true;
+  if (!ev.shiftKey && ['long', 'short', 'text', 'callout', 'arrowUp', 'arrowDown'].includes(t)) setTool('cursor');
+});
+/** a new drawing of tool `t` from its clicked points (long / short: a click on the TP side is mirrored to the SL side) */
+function makeDrawing(t: ToolKind, pts: DPoint[]): Drawing {
   const d: Drawing = { id: uid(), type: t as DrawingKind, pts, color: DEFAULT_COLOR[t] || '#2962ff' };
   if (t === 'long' || t === 'short') {
     d.rr = 2;
@@ -417,9 +447,8 @@ $('chart-wrap').addEventListener('click', (ev: MouseEvent) => {
       pts[1] = { ...pts[1], price: pts[0].price - (pts[1].price - pts[0].price) / 2 };
     }
   }
-  drawings.push(d); saveDrawings(); renderLayers(); view.dirty = true;
-  if (!ev.shiftKey && ['long', 'short', 'text', 'callout', 'arrowUp', 'arrowDown'].includes(t)) setTool('cursor');
-});
+  return d;
+}
 $('chart-wrap').addEventListener('dblclick', (ev: MouseEvent) => {
   if (S.tool !== 'cursor' || S.locked) return;
   const { x, y } = mousePos(ev); const i = hitTest(x, y); if (i == null) return;
@@ -435,13 +464,23 @@ function toggleLayers(): void { const p = $('layers-pop'); p.classList.toggle('h
 function renderLayers(): void {
   const p = $('layers-pop'); if (p.classList.contains('hidden')) return;
   const desc = (d: Drawing): string => d.type === 'hline' ? fmt(d.pts[0].price) : (d.type === 'text' || d.type === 'callout') ? esc(String(d.text || '').split('\n')[0]) : d.label ? esc(d.label.split('\n')[0]) : d.type === 'vline' ? fmtTime(d.pts[0].time) : d.pts[0] ? fmt(d.pts[0].price) : '';
-  p.innerHTML = `<div class="group">รูปวาดบน ${S.symbol} (${drawings.length})</div>` +
+  const nHidden = hiddenCount(drawings);
+  p.innerHTML = `<div class="group">รูปวาดบน ${S.symbol} (${drawings.length})${nHidden ? ` · ซ่อน ${nHidden} <button data-showall title="แสดงรูปวาดที่ซ่อนไว้ทั้งหมด">แสดงทั้งหมด</button>` : ''}</div>` +
     (S.locked && drawings.length ? `<div class="item lp-lock"><span>${ICON.svg('lock', 14)} รูปวาดถูกล็อกอยู่ ลบไม่ได้</span><button data-unlock>ปลดล็อก</button></div>` : '') + (drawings.map((d: Drawing, i: number) =>
-    `<div class="item ${S.selected === i ? 'sel' : ''}" data-i="${i}"><span>${ICON.svg(TOOLS[d.type as ToolKind]?.icon || 'trend', 16)} ${TOOLS[d.type as ToolKind]?.name.split(' (')[0] || d.type} <small>${desc(d)}</small></span>
-     <span><input type="color" data-c="${i}" value="${(d.color || '#2962ff').slice(0, 7)}" style="width:22px;height:18px;padding:0;border:none;background:none"> <button data-del="${i}" class="${S.locked ? 'is-locked' : ''}" aria-label="ลบ" title="${S.locked ? 'รูปวาดถูกล็อกอยู่ — กดปลดล็อกก่อน' : 'ลบรูปวาดนี้'}">${ICON.svg(S.locked ? 'lock' : 'x', 14)}</button></span></div>`).join('') || '<div class="item muted">ยังไม่มีรูปวาด</div>');
+    `<div class="item ${S.selected === i ? 'sel' : ''}${d.hidden ? ' is-hidden' : ''}" data-i="${i}"><span>${ICON.svg(TOOLS[d.type as ToolKind]?.icon || 'trend', 16)} ${TOOLS[d.type as ToolKind]?.name.split(' (')[0] || d.type} <small>${desc(d)}</small>${d.hidden ? ' <small>(ซ่อนอยู่)</small>' : ''}</span>
+     <span><input type="color" data-c="${i}" value="${(d.color || '#2962ff').slice(0, 7)}" style="width:22px;height:18px;padding:0;border:none;background:none"> <button data-vis="${i}" aria-label="${d.hidden ? 'แสดงรูปวาดนี้' : 'ซ่อนรูปวาดนี้'}" title="${d.hidden ? 'แสดงรูปวาดนี้' : 'ซ่อนรูปวาดนี้'}">${ICON.svg(d.hidden ? 'eyeOff' : 'eye', 14)}</button> <button data-del="${i}" class="${S.locked ? 'is-locked' : ''}" aria-label="ลบ" title="${S.locked ? 'รูปวาดถูกล็อกอยู่ — กดปลดล็อกก่อน' : 'ลบรูปวาดนี้'}">${ICON.svg(S.locked ? 'lock' : 'x', 14)}</button></span></div>`).join('') || '<div class="item muted">ยังไม่มีรูปวาด</div>');
   p.querySelectorAll('[data-i]').forEach((r: HTMLElement) => (r.onclick = (e) => { if ((tgt(e) as Element).closest('button, input')) return; S.selected = +(r.dataset.i as string); view.dirty = true; renderLayers(); }));
   const unlock = p.querySelector<HTMLButtonElement>('[data-unlock]');
   if (unlock) unlock.onclick = (e) => { e.stopPropagation(); S.locked = false; store.set('locked', false); buildToolbar(); renderLayers(); };
+  // hide / show one drawing: allowed while locked (it only changes the view, the drawing itself stays as it is)
+  p.querySelectorAll('[data-vis]').forEach((b: HTMLElement) => (b.onclick = (e: MouseEvent) => { e.stopPropagation();
+    const i = +(b.dataset.vis as string), d = drawings[i]; if (!d) return;
+    pushHistory(); setDrawings(setHidden(drawings, d.id, !d.hidden));
+    if (S.selected === i && drawings[i].hidden) S.selected = null;
+    saveDrawings(); view.dirty = true; renderLayers(); }));
+  const showAll = p.querySelector<HTMLButtonElement>('[data-showall]');
+  if (showAll) showAll.onclick = (e) => { e.stopPropagation(); pushHistory();
+    setDrawings(drawings.map((d) => { if (!d.hidden) return d; const { hidden: _h, ...c } = d; return c as Drawing; })); saveDrawings(); view.dirty = true; renderLayers(); };
   p.querySelectorAll('[data-del]').forEach((b: HTMLElement) => (b.onclick = (e: MouseEvent) => { e.stopPropagation();
     if (S.locked) { toast('รูปวาดถูกล็อกอยู่ — กด "ปลดล็อก" ด้านบน หรือปุ่มกุญแจในแถบเครื่องมือ แล้วค่อยลบ', 'warn'); return; } pushHistory(); drawings.splice(+(b.dataset.del as string), 1); S.selected = null; saveDrawings(); view.dirty = true; renderLayers(); }));
   p.querySelectorAll('[data-c]').forEach((c) => (c.oninput = () => { drawings[+(c.dataset.c as string)].color = c.value; saveDrawings(); view.dirty = true; }));
@@ -452,10 +491,14 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes((tgt(e) as Element).tagName)) return;
   if ([...qsa('.modal')].some((m) => !m.classList.contains('hidden'))) { if (e.key === 'Escape') qsa('.modal').forEach((m) => m.classList.add('hidden')); return; }
   const k = e.key.toLowerCase();
-  if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
-  if ((e.metaKey || e.ctrlKey) && k === 'y') { e.preventDefault(); return redo(); }
+  // the undo history belongs to the main chart's symbol: on the dashboard, after an edit on a widget of another symbol,
+  // undo / redo would silently revert an off-screen change of S.symbol, so they do nothing until S.symbol is edited again
+  const offSym = pages.dash?.isActive() && lastEditSym != null && lastEditSym !== S.symbol;
+  if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); if (offSym) return; return e.shiftKey ? redo() : undo(); }
+  if ((e.metaKey || e.ctrlKey) && k === 'y') { e.preventDefault(); if (offSym) return; return redo(); }
   if (e.key === 'Escape') { setTool('cursor'); S.selected = null; view.dirty = true; return; }
-  if ((e.key === 'Delete' || e.key === 'Backspace') && S.selected != null && !S.locked) { pushHistory(); drawings.splice(S.selected, 1); S.selected = null; saveDrawings(); renderLayers(); view.dirty = true; return; }
+  // while the dashboard is open its widgets own Delete (the main chart's selection is not on screen)
+  if ((e.key === 'Delete' || e.key === 'Backspace') && S.selected != null && !S.locked && !pages.dash?.isActive()) { pushHistory(); drawings.splice(S.selected, 1); S.selected = null; saveDrawings(); renderLayers(); view.dirty = true; return; }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const t = (Object.keys(TOOLS) as ToolKind[]).find((n) => TOOLS[n].key && (TOOLS[n].key as string).toLowerCase() === k);
   if (t) setTool(t);
@@ -668,10 +711,36 @@ $('magnet').checked = S.magnet;
 $('magnet').onchange = () => { S.magnet = $('magnet').checked; store.set('magnet', S.magnet); buildToolbar(); };
 applyChartCfg(); buildMain(); buildIndicators();
 setTool('cursor');
+// "hide all" chip on the chart: while every drawing is hidden the chart says so, one click shows them again
+const hiddenChip = mk('button'); hiddenChip.id = 'draw-hidden-chip'; hiddenChip.type = 'button'; hiddenChip.className = 'hidden';
+hiddenChip.title = 'แสดงรูปวาดทั้งหมด'; hiddenChip.textContent = 'ซ่อนรูปวาดอยู่ · กดเพื่อแสดง';
+hiddenChip.onclick = (e: MouseEvent) => { e.stopPropagation(); setAllHidden(false); };
+$('chart-wrap').appendChild(hiddenChip);
+function syncHiddenChip(): void {
+  hiddenChip.classList.toggle('hidden', !S.hidden); if (!S.hidden) return;
+  const lg = document.getElementById('legend');   // sit just below the legend, whose height depends on the indicators shown
+  hiddenChip.style.top = (lg ? lg.offsetTop + lg.offsetHeight + 4 : 40) + 'px';
+}
+onVisibilityChange(() => { buildToolbar(); syncHiddenChip(); view.dirty = true; });
+// another writer (dashboard chart, lesson pack, import) saved this symbol's drawings → reload; one undo step reverts it
+let lastEditSym: string | null = null;   // symbol of the last drawings save by anyone (read by the undo keys above)
+onDrawingsChange((sym, from) => {
+  lastEditSym = sym;
+  if (sym !== S.symbol || from === 'main') return;
+  // S.selected is an index: keep the same drawing (by id) selected, the list may have shifted (delete on a widget)
+  const selId = S.selected != null ? drawings[S.selected]?.id : null;
+  pushHistory(); setDrawings(loadDrawingsFor(sym).map(normalize));
+  const i = selId == null ? -1 : drawings.findIndex((d) => d.id === selId);
+  S.selected = i >= 0 && !drawings[i].hidden ? i : null;
+  renderLayers(); view.dirty = true;
+});
 // functions that modules loaded earlier (text-tools, chart) call at run time
 Object.assign(chartHooks, {
   applyChartCfg, redraw, setTool: (t: string) => setTool(t as ToolKind), pushHistory, renderLayers,
   xOfT, inkColor, uid, handles, posLevels, pointAt, mousePos, hitTest, reloadDrawings: () => setDrawings(loadDrawings()),
+  // the dashboard chart widgets (widget-drawings.ts) draw and edit with the same code, inside withOverlay()
+  renderDrawing, hitTestList, startDrag, moveDrag, makeDrawing: (t: string, pts: DPoint[]) => makeDrawing(t as ToolKind, pts), normalize,
+  toolPoints: (t: string) => TOOLS[t as ToolKind]?.n ?? 0, onToolChange: (cb: (t: string) => void) => onToolChange(cb),
 });
 export { onToolChange, DEFAULT_COLOR, DEFAULT_SESSIONS, GROUPS, SESSIONS_ALL, TOOLS, ZONES, _sessionWindow, applyChartCfg, handles, hitTest, inkColor, normalize, pointAt, posLevels, pushHistory, redo, redraw, renderLayers, setSessions, setTool, uid, undo, xOfT };
 

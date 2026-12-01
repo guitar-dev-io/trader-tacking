@@ -1,0 +1,11 @@
+FAIL tools section: buttons, CSV toggle and API line render
+FAIL claude: perf measurement  "timeout perf"
+FAIL smart alerts: preset button in the ราคา tab adds a Demand/Supply-zone rule  {"side":"sell","btn":true,"ru
+FAIL smart alerts: simulated candle into the zone → toast + history entry with a Thai reason  {"n":0,"toast":f
+FAIL suite crashed  "Cannot read properties of null (reading 'click') | renderer: "
+68/73 passed
+FAIL tools section: buttons, CSV toggle and API line render
+FAIL smart alerts: preset button in the ราคา tab adds a Demand/Supply-zone rule  {"side":"sell","btn":true,"ru
+FAIL smart alerts: simulated candle into the zone → toast + history entry with a Thai reason  {"n":0,"toast":f
+FAIL suite crashed  "Cannot read properties of null (reading 'click') | renderer: "
+69/73 passed

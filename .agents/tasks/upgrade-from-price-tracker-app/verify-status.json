@@ -1,0 +1,1 @@
+{"status":"OK","commit":"ac79d884b7c103f2eb6afaa89e094db96ec0732e","results":{"typecheck":"pass","test":"pass 201/201","test:ui":"202/203 passed (only known pine Copy failure)","build:core":"pass","build:renderer":"pass"},"knownFailures":["pine: modal shows a v6 script ...; Copy puts it on the clipboard"],"flakyRerun":[],"reason":""}

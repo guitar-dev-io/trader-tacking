@@ -1,0 +1,9 @@
+# Prep review: integration/upgrade-from-price-tracker-app (dede702..b7cbecb)
+Verdict: APPROVED, no blockers.
+
+- Diff touches 4 files only: build.yml (2 lines), main.ts, new settings-backup.ts, new settings-backup.test.js. None of the listed protected paths are touched. settings-migrate.ts unchanged (still pure). No version or closeOnQuit change.
+- Backup: `backupBeforeMigrate` copies with COPYFILE_EXCL, returns false if file or .bak exists. main.ts calls it only inside `r.changed && s`, in try/catch with log, before `saveSettings()`. A copy failure cannot block startup. Tests cover once/identical content, no overwrite on a second migration, and no file on first run. "No backup when nothing changes" is only a structural regex on main.ts, because loadSettings needs electron. This is weak but the guard is a single `r.changed` branch, so I accept it.
+- Workflow: `site` now `if: startsWith(github.ref,'refs/tags/v')`. `release` keeps `!contains(ref_name,'framework')`, which matches the task ("where needed"; removing it would change framework pushes beyond site publishing). Triggers: push `feat/**`, tags `v*`, workflow_dispatch.
+- Job-by-ref table checked against the `if:` lines (134, 156) and triggers: feat/price-tracker-app (site skipped, release pre-release build-N), feat/framework-migration (no site, no release), tag v2.17.0 (all jobs, full release, site), integration branch (no trigger). All four rows are correct. The report states the workflow cannot be run locally (js-yaml parse and reading only) and lists what remains for the user.
+- Test evidence from commit messages and the report: typecheck pass, npm test 201/201, test:ui 202/203 with only the known pine clipboard failure, no flaky failures. Matches the 202/203 baseline. I did not re-run the suites.
+- Nothing pushed: remote integration/upgrade-from-price-tracker-app is still at dede702 and the two prep commits exist only locally. Live branches are unchanged.

@@ -1,0 +1,23 @@
+{
+  "id": "FEAT-002",
+  "type": "feat",
+  "description": "UI: selection + bulk close + bulk TP/SL on the positions page, order-ticket panel for opening (multi-order/ladder), mandatory confirmation modal with per-order results, settings toggles (enable trading, allow live with typed phrase), README text, UI scenario test with mocked mt5Trade. Depends on FEAT-001.",
+  "status": "completed",
+  "steps": [
+    "Plan items 4-6 in plan.md: src/app/trading.ts, src/ui/trade/TradeConfirm.svelte, registry",
+    "Positions.svelte checkboxes/bulk bar/badge, OrderTicket.svelte mounted from positions.ts, Settings.svelte block, README + package.json description",
+    "tests/ui/trading-scenario.js registered in tests/ui/run.js with mocked vcg.mt5Trade"
+  ],
+  "acceptance_criteria": [
+    "Confirmation modal shown before every send; cancel sends nothing",
+    "Bulk result table shows per-order success/failure",
+    "Wrong-direction TP/SL, >10 lots, >20 orders are blocked in the UI",
+    "Trading hidden/disabled when setting is off; live account needs typed phrase",
+    "npm run test:ui passes except known 'pine' check"
+  ],
+  "verification": [
+    "cd /Users/anuwat.t/_private/trader-tacking/.worktrees/trading-actions && npm run typecheck && npm test && npm run test:ui"
+  ],
+  "blocked_reason": null,
+  "findings": "FEAT-002 done (commit on branch trading-actions). typecheck clean (0 errors/0 warnings); npm test 268/268; npm run test:ui 335 ok, only known 'pine' clipboard FAIL (incl. 'desktop: no console errors' ok). Mocked mt5-trade/trade-settings, no real order sent.\nAdded: src/app/trading.ts (ui.trading, PT.TRADING; request()->validateBatch/bindToSnapshot/checkExposure -> confirmation; LIVE_WORD='LIVE'), src/ui/trade/{trade-store.ts,TradeConfirm.svelte (confirm + per-order results + rules screen),OrderTicket.svelte (N orders, ladder step in points, TRADE_NOTICE)}, Positions.svelte (checkboxes, bulk bar: close selected/all, SL/TP abs or points-from-open, state badge), positions.ts (tradeInfo/context, mounts OrderTicket under panel), Settings 'conn' section block (enable switch with rules screen, maxExposure, live phrase), registry/app.ts, positions.css, README, package.json description, legal/setup/connect/settings texts no longer claim read-only, tests/ui/trading-scenario.js (+ run.js default handlers).\nNotes: trading UI shows only when vcg.mt5Trade+tradeSettings exist and cfg.enabled and a shown account (not in 'all accounts' view). Selection is per shown account, cleared after a send. Real account = acct.demo !== true; needs cfg.live AND typed LIVE in the window. EA .mq5 still not compiled/tested: do that on a DEMO account only."
+}

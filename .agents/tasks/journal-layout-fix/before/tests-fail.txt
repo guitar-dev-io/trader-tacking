@@ -1,0 +1,79 @@
+ok   boot: chart requested  "XAUUSD"
+ok   journal layout: fixture loads (57 trades of XAUUSDbrex., one trading day each in the daily stats)  {"page":"journal","trades":57,"days":24,"byDayNet":[120.5,-60.25,310,510.2,-95.4,1075.75,-800,-434.56,88.1,-45.3,130.25,-77.7,56.4,-210.8,340.1,-19.99,205.5,-90.1,65.4,171.15,-288.65,-30.96,944.87,-15.2]}
+Error occurred in handler for 'fetch-text': Error: offline (test)
+    at /Users/anuwat.t/_private/trader-tacking/.worktrees/journal-layout-fix/tests/ui/run.js:90:116
+    at Session.<anonymous> (node:electron/js2c/browser_init:2:112778)
+    at Session.emit (node:events:519:28)
+Error occurred in handler for 'fetch-text': Error: offline (test)
+    at /Users/anuwat.t/_private/trader-tacking/.worktrees/journal-layout-fix/tests/ui/run.js:90:116
+    at Session.<anonymous> (node:electron/js2c/browser_init:2:112778)
+    at Session.emit (node:events:519:28)
+FAIL journal layout @900: no card, table or page overflows horizontally  {"vw":900,"bad":[{"what":"monthly wrapper","el":".jr-mt-wrap","scrollWidth":685,"clientWidth":670}],"page":[752,752],"doc":900}
+ok   journal layout @900: calendar cell text fits its cell, cells stay in 5 week rows, none overlap  {"cellBad":[],"overlap":0,"rows":5,"expect":5,"calOk":true}
+FAIL journal layout @900: monthly table shows every month and the total inside its card (nothing clipped)  {"monthly":[{"y":"2569","cells":13,"last":795}],"card":800}
+FAIL journal layout @900: the page scrolls by itself (one scroller) and its header sits right under the tab bar  {"one":false,"pageTop":91,"headTop":109,"tabsBottom":73,"scrollTop":0}
+FAIL journal layout @900: the daily P/L chart draws one bar per trading day, spread over the whole plot  {"bars":{"runs":24,"cols":536,"from":0.51,"to":1},"trading":24}
+ok   journal layout @1024: no card, table or page overflows horizontally  {"vw":1024,"bad":[],"page":[876,876],"doc":1024}
+ok   journal layout @1024: calendar cell text fits its cell, cells stay in 5 week rows, none overlap  {"cellBad":[],"overlap":0,"rows":5,"expect":5,"calOk":true}
+FAIL journal layout @1024: monthly table shows every month and the total inside its card (nothing clipped)  {"monthly":[{"y":"2569","cells":13,"last":904}],"card":924}
+FAIL journal layout @1024: the page scrolls by itself (one scroller) and its header sits right under the tab bar  {"one":false,"pageTop":91,"headTop":109,"tabsBottom":73,"scrollTop":0}
+FAIL journal layout @1024: the daily P/L chart draws one bar per trading day, spread over the whole plot  {"bars":{"runs":24,"cols":536,"from":0.6,"to":1},"trading":24}
+Error occurred in handler for 'fetch-json': Error: offline (test)
+    at /Users/anuwat.t/_private/trader-tacking/.worktrees/journal-layout-fix/tests/ui/run.js:78:304
+    at Session.<anonymous> (node:electron/js2c/browser_init:2:112778)
+    at Session.emit (node:events:519:28)
+FAIL journal layout @1280: no card, table or page overflows horizontally  {"vw":1280,"bad":[{"what":"card","el":".jr-card","scrollWidth":334,"clientWidth":305},{"what":"table outside card","el":".jr-mt","t":1276.7890625,"card":1110},{"what":"cell outside card","el":".jr-mt","text":"พ.ย.","right":1117,"card":1110},{"what":"table outside card","el":".jr-tbl.sm","t":500.5859375,"card":472.6640625},{"what":"cell outside card","el":".jr-tbl.sm","text":"สุทธิ","right":501,"card":473},{"what":"monthly wrapper","el":".jr-mt-wrap","scrollWidth":685,"clientWidth":501}],"page":[992,992],"doc":1280}
+FAIL journal layout @1280: calendar cell text fits its cell, cells stay in 5 week rows, none overlap  {"cellBad":[{"day":"2026-12-01","el":"B","text":"+$88.10","x":[775,825],"cell":[783,831]},{"day":"2026-12-03","el":"B","text":"+$130.25","x":[872,930],"cell":[888,936]},{"day":"2026-12-08","el":"B","text":"+$56.40","x":[775,825],"cell":[783,831]},{"day":"2026-12-09","el":"B","text":"−$210.80","x":[827,878],"cell":[835,884]},{"day":"2026-12-10","el":"B","text":"+$340.10","x":[872,930],"cell":[888,936]},{"day":"2026-12-15","el":"B","text":"+$205.50","x":[767,825],"cell":[783,831]}],"overlap":0,"rows":5,"expect":5,"calOk":true}
+FAIL journal layout @1280: monthly table shows every month and the total inside its card (nothing clipped)  {"monthly":[{"y":"2569","cells":13,"last":1274}],"card":1110}
+FAIL journal layout @1280: the page scrolls by itself (one scroller) and its header sits right under the tab bar  {"one":false,"pageTop":91,"headTop":109,"tabsBottom":73,"scrollTop":0}
+ok   journal layout @1280: the daily P/L chart draws one bar per trading day, spread over the whole plot  {"bars":{"runs":24,"cols":535,"from":0,"to":0.99},"trading":24}
+FAIL journal layout @1440: no card, table or page overflows horizontally  {"vw":1440,"bad":[{"what":"card","el":".jr-card","scrollWidth":334,"clientWidth":305},{"what":"table outside card","el":".jr-mt","t":1356.7890625,"card":1190},{"what":"cell outside card","el":".jr-mt","text":"พ.ย.","right":1197,"card":1190},{"what":"table outside card","el":".jr-tbl.sm","t":580.5859375,"card":552.6640625},{"what":"cell outside card","el":".jr-tbl.sm","text":"สุทธิ","right":581,"card":553},{"what":"monthly wrapper","el":".jr-mt-wrap","scrollWidth":685,"clientWidth":501}],"page":[992,992],"doc":1440}
+FAIL journal layout @1440: calendar cell text fits its cell, cells stay in 5 week rows, none overlap  {"cellBad":[{"day":"2026-12-01","el":"B","text":"+$88.10","x":[855,905],"cell":[863,911]},{"day":"2026-12-03","el":"B","text":"+$130.25","x":[952,1010],"cell":[968,1016]},{"day":"2026-12-08","el":"B","text":"+$56.40","x":[855,905],"cell":[863,911]},{"day":"2026-12-09","el":"B","text":"−$210.80","x":[907,958],"cell":[915,964]},{"day":"2026-12-10","el":"B","text":"+$340.10","x":[952,1010],"cell":[968,1016]},{"day":"2026-12-15","el":"B","text":"+$205.50","x":[847,905],"cell":[863,911]}],"overlap":0,"rows":5,"expect":5,"calOk":true}
+FAIL journal layout @1440: monthly table shows every month and the total inside its card (nothing clipped)  {"monthly":[{"y":"2569","cells":13,"last":1354}],"card":1190}
+FAIL journal layout @1440: the page scrolls by itself (one scroller) and its header sits right under the tab bar  {"one":false,"pageTop":91,"headTop":109,"tabsBottom":73,"scrollTop":0}
+ok   journal layout @1440: the daily P/L chart draws one bar per trading day, spread over the whole plot  {"bars":{"runs":24,"cols":535,"from":0,"to":0.99},"trading":24}
+ok   journal layout: calendar title and monthly table use the same (Buddhist) year  {"cal":"ธ.ค. 2569","rows":["2569"]}
+ok   journal layout: the −$1,234.56 month and the +$944.87 day are shown  "{\"k\":true,\"d\":true}"
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-12-01 22:48:00.156 Electron[87110:3882844] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+FAIL journal layout (phone): no card, table or page overflows horizontally  {"vw":390,"cells":31,"bad":[{"what":"table outside card","el":".jr-mt","t":714.1953125,"card":378},{"what":"cell outside card","el":".jr-mt","text":"ก.ย.","right":402,"card":378},{"what":"monthly wrapper","el":".jr-mt-wrap","scrollWidth":685,"clientWidth":332}],"doc":390}
+FAIL journal layout (phone): calendar cell text fits its cell, no overlap  {"cellBad":[{"day":"2026-12-01","el":"B","text":"+$88.10","x":[70,115],"cell":[77,121]},{"day":"2026-12-03","el":"B","text":"+$130.25","x":[160,211],"cell":[173,217]},{"day":"2026-12-08","el":"B","text":"+$56.40","x":[70,115],"cell":[77,121]},{"day":"2026-12-09","el":"B","text":"−$210.80","x":[118,163],"cell":[125,169]},{"day":"2026-12-10","el":"B","text":"+$340.10","x":[160,211],"cell":[173,217]},{"day":"2026-12-15","el":"B","text":"+$205.50","x":[64,115],"cell":[77,121]}],"overlap":0,"rows":5,"expect":5}
+FAIL journal layout (phone): monthly table inside its card  {"monthly":[{"y":"2569","cells":13,"last":711}],"card":378}
+
+9/27 passed

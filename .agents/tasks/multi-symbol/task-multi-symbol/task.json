@@ -1,0 +1,7 @@
+{
+  "task_id": "task-multi-symbol",
+  "task_description": "Multi-symbol support for the Price Tracker desktop app (Electron + Svelte/TS, MT5 via the app's EA): the user picks any symbols their MT5 broker (Brex Capital) offers — e.g. oil, the dollar index / USD pairs, silver — from the broker's own symbol list, sees them together in the watchlist, and opens each as its own separate chart. Builds on the existing watchlist and Dashboard chart widgets; EA 1.09 adds a read-only symbol-list command. Plan: /Users/anuwat.t/_private/trader-tacking/.agents/tasks/multi-symbol/plan.md",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002"],
+  "blocked_reason": null
+}

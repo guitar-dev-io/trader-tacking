@@ -9,7 +9,7 @@ import { ICON } from '../app/icons';
 import { toast } from '../ui/toast';
 import { view } from '../state';
 import { def } from '../pt';
-import { drawings, drawingsKey, saveDrawings, setDrawings } from './drawings';
+import { drawings, drawingsKey, loadDrawingsFor, saveDrawings, saveDrawingsFor, setDrawings } from './drawings';
 import { pushHistory, renderLayers, uid } from './draw';
 import { countDrawings, fileName, forSymbol, makeFile, merge, parseFile, toChart, type DrawingsFile, type IoDrawing } from '../core/drawings-io';
 import { PINE_SUPPORTED, pinePaneScripts, toPine, type PineIndicator } from '../core/pine-export';
@@ -74,9 +74,9 @@ function applyImport(f: DrawingsFile, mode: Mode, anyway: boolean): { added: num
   // other symbols in the file are written straight to their stores (no undo for those, they aren't open)
   if (!anyway) for (const [s, list] of Object.entries(f.symbols)) {
     if (s.toUpperCase() === S.symbol.toUpperCase()) continue;
-    const key = 'drawings:' + s, cur = store.get<IoDrawing[]>(key, []);
+    const cur = loadDrawingsFor(s) as unknown as IoDrawing[];
     const add = toChart(list, TZ);
-    store.set(key, mode === 'replace' ? add.map((d) => ({ ...d, id: uid() })) : merge(cur, add, uid).list);
+    saveDrawingsFor(s, (mode === 'replace' ? add.map((d) => ({ ...d, id: uid() })) : merge(cur, add, uid).list) as unknown as Drawing[], 'io');
   }
   return { added: r.added, skipped: r.skipped };
 }

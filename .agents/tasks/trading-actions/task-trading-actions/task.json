@@ -1,0 +1,10 @@
+{
+  "task_id": "task-trading-actions",
+  "task_description": "Add bulk close / open / TP-SL trading actions to the MT5 Price Tracker app with confirmation, demo-by-default, limits 10 lots / 20 orders",
+  "status": "pending",
+  "feature_order": [
+    "FEAT-001",
+    "FEAT-002"
+  ],
+  "blocked_reason": null
+}

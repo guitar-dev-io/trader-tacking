@@ -1,6 +1,7 @@
 // see the comment below
 import { def } from '../pt';
 import { view } from '../state';
+import { toast } from '../ui/toast';
 import { ICON } from '../app/icons';
 import { $, S, TC, digits, drawings, esc, fmt, saveDrawings, store, tgt, mk } from '../app/app-core';
 import { addAlert } from '../app/app-data';
@@ -36,6 +37,7 @@ export const TXT = (() => {
     trash: '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
     bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
     hline: '<path d="M3 12h18"/><path d="M7 8h6"/>',
+    'eye-off': '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
   };
   const ic = (n: string, s = 16) => `<svg class="ico" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LI[n] || ''}</svg>`;
   // the drawing toolbar asks ICON.svg('callout') → serve it from here
@@ -233,9 +235,13 @@ export const TXT = (() => {
     const s: Partial<Style> = isText ? st(d) : { color: d.color || '#2962ff' };
     bar.innerHTML = `${isText ? `<button data-b="edit" title="แก้ข้อความ (ดับเบิลคลิก)">${ic('pencil')}<span>แก้ไข</span></button>${styleBar(s)}`
       : `<button data-b="label" title="ข้อความบนรูปวาด">${ic('type')}<span>${d.label ? 'แก้ข้อความ' : 'เพิ่มข้อความ'}</span></button>${styleBar(s, { noSize: true })}`}
+      <button data-b="hide" title="ซ่อนรูปวาดนี้ (แสดงอีกครั้งได้ที่รายการรูปวาด)">${ic('eye-off')}<span>ซ่อน</span></button>
       <button data-b="del" class="txb-del" title="ลบ (Delete)">${ic('trash')}</button>`;
     wireStyle(bar, (patch) => { if (!S.locked) applyTo(d, patch); });
     (bar.querySelector('[data-b=del]') as HTMLElement).onclick = () => { if (S.locked) return; hook.pushHistory(); drawings.splice(i, 1); S.selected = null; saveDrawings(); hook.renderLayers(); view.dirty = true; };
+    // hiding only changes the view, so it works while the drawings are locked
+    (bar.querySelector('[data-b=hide]') as HTMLElement).onclick = () => { hook.pushHistory(); d.hidden = true; S.selected = null; saveDrawings(); hook.renderLayers(); view.dirty = true;
+      toast('ซ่อนรูปวาดแล้ว — แสดงอีกครั้งได้ที่ รายการรูปวาด (Object tree)', 'info'); };
     const e = bar.querySelector<HTMLElement>('[data-b=edit]'); if (e) e.onclick = () => openEditor(i);
     const l = bar.querySelector<HTMLElement>('[data-b=label]'); if (l) l.onclick = () => openEditor(i, true);
   }
@@ -248,7 +254,7 @@ export const TXT = (() => {
   }
   function sync(): void {
     const i: number | null = S.selected, d = i != null ? drawings[i] : null;
-    const show = d && S.tool === 'cursor' && !ed && !S.hidden && (d.type === 'text' || d.type === 'callout' || LABEL_TYPES.includes(d.type));
+    const show = d && S.tool === 'cursor' && !ed && !S.hidden && !d.hidden && (d.type === 'text' || d.type === 'callout' || LABEL_TYPES.includes(d.type));
     if (!show || i == null) { if (!bar.classList.contains('hidden')) bar.classList.add('hidden'); barFor = null; return; }
     const key = i + '|' + JSON.stringify([d.size, d.color, d.bold, d.bg, d.border, d.align, d.bgOp, !!d.label]);
     if (bar.parentElement !== (mobile() ? document.body : $('chart-wrap'))) (mobile() ? document.body : $('chart-wrap')).appendChild(bar);

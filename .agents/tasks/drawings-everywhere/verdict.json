@@ -1,0 +1,10 @@
+{
+  "verdict": "APPROVED",
+  "findings": [
+    {
+      "severity": "low",
+      "file": "src/pages/dashboard/index.ts",
+      "detail": "Title-bar hit-test after rebase (possible): b9ab142 on origin/feat/v3-fixes removed the 'แดชบอร์ด' label that this branch adds back. After merging, run titlebar-scenario's 1200 px hit-test with the label present before building the release. Not blocking."
+    }
+  ]
+}

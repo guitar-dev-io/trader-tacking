@@ -1,0 +1,316 @@
+
+> price-tracker@2.16.0 test:ui
+> npm run build:renderer && npm run build:www && electron --no-sandbox tests/ui/run.js
+
+
+> price-tracker@2.16.0 build:renderer
+> vite build --mode desktop --logLevel warn
+
+
+> price-tracker@2.16.0 build:www
+> node scripts/build-www.js
+
+www/ built
+2026-11-30 15:34:04.262 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:34:04.262 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+Error occurred in handler for 'fetch-json': Error: offline (test)
+    at /Users/anuwat.t/_private/trader-tacking/.worktrees/fix-ui-tests-smart-alerts/tests/ui/run.js:61:133
+    at Session.<anonymous> (node:electron/js2c/browser_init:2:112778)
+    at Session.emit (node:events:519:28)
+ok   boot: chart requested  "XAUUSD"
+ok   globals: only PT, vcg, Capacitor are added to window  ["vcg","PT"]
+ok   boot: clean default (no analysis overlays on)
+ok   connect screen: source choices, safety note, guide link  {"shown":true,"choices":2,"safe":true,"guide":true}
+ok   desktop: no VCG anywhere in the source choices (connect screen, source menu)
+Error occurred in handler for 'fetch-text': Error: offline (test)
+    at /Users/anuwat.t/_private/trader-tacking/.worktrees/fix-ui-tests-smart-alerts/tests/ui/run.js:72:99
+    at Session.<anonymous> (node:electron/js2c/browser_init:2:112778)
+    at Session.emit (node:events:519:28)
+Error occurred in handler for 'fetch-text': Error: offline (test)
+    at /Users/anuwat.t/_private/trader-tacking/.worktrees/fix-ui-tests-smart-alerts/tests/ui/run.js:72:99
+    at Session.<anonymous> (node:electron/js2c/browser_init:2:112778)
+    at Session.emit (node:events:519:28)
+ok   icons: no emoji in connect / setup / source menu / settings nav (Lucide only)  {"connect":false,"connectSvg":6,"setup":false,"setupSvg":6,"menu":false,"menuSvg":4,"settingsNav":false,"unknown":[]}
+Error occurred in handler for 'fetch-json': Error: offline (test)
+    at /Users/anuwat.t/_private/trader-tacking/.worktrees/fix-ui-tests-smart-alerts/tests/ui/run.js:61:133
+    at Session.<anonymous> (node:electron/js2c/browser_init:2:112778)
+    at Session.emit (node:events:519:28)
+ok   connect screen hides once prices flow
+ok   settings: source tab with MT5 status, no VCG card on desktop
+ok   settings / setup: no broker brand names in examples
+ok   offline sync: titlebar pill exists, settings has the interval selector (15 min default) and the sync-now button
+ok   windows: Ctrl shortcuts in MT5 guide, install opens on Windows step  "{\"ctrl\":true,\"w\":\"ขั้นที่ 2: Windows 10 / 11\"}"
+ok   watchlist: source pill shown
+ok   panel: pill in watchlist header + source menu, no duplicate select, tools folded, read-only note  {"inHeader":true,"selVisible":false,"tools":true,"alerts":true,"positions":true,"menu":3,"legendTip":true,"ro":true}
+ok   theme: light → page + chart background white  {"bg":"rgb(255, 255, 255)","chartBg":"#ffffff","attr":"light"}
+ok   theme: high-contrast + back to dark, titlebar toggle  {"contrast":"#000000","dark":"#0f1115","btn":"<svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><circle cx=\"12\" cy=\"12\" r=\"8\"></circle><path d=\"M12 4a8 8 0 0 1 0 16z\" fill=\"currentColor\"></path></svg>"}
+ok   disclaimer: settings เกี่ยวกับ + theme picker
+Error occurred in handler for 'fetch-json': Error: offline (test)
+    at /Users/anuwat.t/_private/trader-tacking/.worktrees/fix-ui-tests-smart-alerts/tests/ui/run.js:61:133
+    at Session.<anonymous> (node:electron/js2c/browser_init:2:112778)
+    at Session.emit (node:events:519:28)
+ok   setup guide: start cards, MT5 5 steps, navigation, close  {"cards":4,"steps":5,"h":"ขั้นที่ 2: Login บัญชีโบรกเกอร์ใน MT5","vcgBtn":true,"closed":true}
+ok   chart: candles loaded
+ok   analysis: computed
+ok   bounce: zones found on both sides  {"rebuilds":0,"buy":3,"sell":4,"cards":4,"stats":true,"liq":true}
+ok   bounce: panel not rebuilt while prices stream  0
+ok   bounce: stats + liquidity sections
+ok   bounce → calculator prefill  {"ok":true,"rows":3,"slDist":1000}
+ok   calculator: split 3 entries in zone  3
+ok   calculator: SL 1000 points = 10.00 on gold  1000
+ok   practice: panel not rebuilt per tick  0
+ok   practice: triple click → one order  1
+ok   practice: bulk close losers / BE / close all  {"before":4,"afterLoss":2,"be":true,"afterAll":0}
+ok   drawing: Fibo extension shows 161.8 / 261.8  {"labels":4}
+ok   drawing: reversed Fibo targets 1.272 / 1.618 / 2 / 2.618 beyond the low  ["1.272 (3586.66)","1.618 (3581.62)","2 (3576.07)","2.618 (3567.08)"]
+ok   text: old {type:text} drawings still render  {"old":true,"multi":true,"lines":2,"hitWide":true,"dblOpens":true,"edited":true,"calloutDrag":true,"calloutDrawn":true,"label":true,"bar":true,"barSize":true,"menu":true,"menuText":true,"undo":true,"notes":true,"_shot":true}
+ok   text: multi-line styled text from the editor (size/bold/color), Thai width hit-test  {"old":true,"multi":true,"lines":2,"hitWide":true,"dblOpens":true,"edited":true,"calloutDrag":true,"calloutDrawn":true,"label":true,"bar":true,"barSize":true,"menu":true,"menuText":true,"undo":true,"notes":true,"_shot":true}
+ok   text: double-click edits the text  {"old":true,"multi":true,"lines":2,"hitWide":true,"dblOpens":true,"edited":true,"calloutDrag":true,"calloutDrawn":true,"label":true,"bar":true,"barSize":true,"menu":true,"menuText":true,"undo":true,"notes":true,"_shot":true}
+ok   text: callout — dragging the box keeps the anchor  {"old":true,"multi":true,"lines":2,"hitWide":true,"dblOpens":true,"edited":true,"calloutDrag":true,"calloutDrawn":true,"label":true,"bar":true,"barSize":true,"menu":true,"menuText":true,"undo":true,"notes":true,"_shot":true}
+ok   text: label on a trend line renders  {"old":true,"multi":true,"lines":2,"hitWide":true,"dblOpens":true,"edited":true,"calloutDrag":true,"calloutDrawn":true,"label":true,"bar":true,"barSize":true,"menu":true,"menuText":true,"undo":true,"notes":true,"_shot":true}
+ok   text: style toolbar on the selected text  {"old":true,"multi":true,"lines":2,"hitWide":true,"dblOpens":true,"edited":true,"calloutDrag":true,"calloutDrawn":true,"label":true,"bar":true,"barSize":true,"menu":true,"menuText":true,"undo":true,"notes":true,"_shot":true}
+ok   text: right-click menu adds text here + undo  {"old":true,"multi":true,"lines":2,"hitWide":true,"dblOpens":true,"edited":true,"calloutDrag":true,"calloutDrawn":true,"label":true,"bar":true,"barSize":true,"menu":true,"menuText":true,"undo":true,"notes":true,"_shot":true}
+ok   text: notes saved per symbol  {"old":true,"multi":true,"lines":2,"hitWide":true,"dblOpens":true,"edited":true,"calloutDrag":true,"calloutDrawn":true,"label":true,"bar":true,"barSize":true,"menu":true,"menuText":true,"undo":true,"notes":true,"_shot":true}
+ok   dashboard: new layout name asked inline (no prompt())  {"form":true,"saved":true}
+ok   mtf: second chart shown
+ok   replay: analysis only uses visible bars  {"n":601,"bounceOk":true}
+ok   replay bar: shown, info, step forward/back, speed + play  {"shown":true,"info":"24/10/2026 03:00 · ซ่อนอยู่ 900 แท่ง","n0":601,"n1":602,"n2":601,"playing":true}
+ok   tools section: buttons, CSV toggle and API line render
+ok   replay bar: hidden after exit
+ok   learn: no side tab, opens as its own page from the titlebar  {"noTab":true,"page":true,"cats":8,"catIds":8,"home":true,"reader":true,"nextMoved":true,"prevMarkedRead":true,"markRead":true,"keyNext":true,"search":5,"searchTotal":66,"figs":2}
+ok   learn: category list lists all categories  {"cats":8,"ids":8}
+ok   learn: reader with prev/next (button + arrow key)  {"noTab":true,"page":true,"cats":8,"catIds":8,"home":true,"reader":true,"nextMoved":true,"prevMarkedRead":true,"markRead":true,"keyNext":true,"search":5,"searchTotal":66,"figs":2}
+ok   learn: read progress (next marks read, mark-as-read button)  {"noTab":true,"page":true,"cats":8,"catIds":8,"home":true,"reader":true,"nextMoved":true,"prevMarkedRead":true,"markRead":true,"keyNext":true,"search":5,"searchTotal":66,"figs":2}
+ok   learn: search filters lessons  {"shown":5,"of":66}
+ok   learn: lesson figures in the reader  2
+ok   claude: view  {"s":"XAUUSD","tf":"1H"}
+ok   claude: candles in UTC
+ok   claude: analysis
+ok   claude: bounce zones + liquidity
+ok   claude: draw rect + label + hline  {"n":2,"labels":false}
+ok   claude: draw validates points  "rect ต้องมี 2 จุด {time?, price}"
+ok   claude: lot calculator  {"lot":0.06,"loss":-97.85999999999967,"warn":[],"inp":{"side":"buy","entry":"3586.31","sl":"3570.00","tp1":"","tp2":"","balance":"10000","risk":"1","riskMode":"pct","account":"auto"}}
+ok   claude: clear only Claude drawings  {"removed":2}
+ok   claude: open_chart switches timeframe and waits for candles  "4H"
+ok   claude: chart rect for screenshots  {"x":48,"y":113,"width":913,"height":725}
+ok   claude: perf measurement  {"symbol":"XAUUSD","timeframe":"1H","bars":1501,"lastRun":{"analyze":1,"bounce":1,"render":0,"n":1500,"at":1796027671609},"analyzeMs":1,"bounceMs":1,"redrawMs":0,"cacheReadMs":4,"frameMs":8,"memoryMB":13,"cpuCores":10}
+ok   claude: news headlines  3
+ok   claude: unknown command rejected  "ไม่รู้จักคำสั่ง rm_rf (มี: perf, news, alerts, view, open_chart, candles, analysis, bounce, draw, clear_drawings, plan, chart_rect)"
+Error occurred in handler for 'fetch-text': Error: offline (test)
+    at /Users/anuwat.t/_private/trader-tacking/.worktrees/fix-ui-tests-smart-alerts/tests/ui/run.js:72:99
+    at Session.<anonymous> (node:electron/js2c/browser_init:2:112778)
+    at Session.emit (node:events:519:28)
+Error occurred in handler for 'fetch-text': Error: offline (test)
+    at /Users/anuwat.t/_private/trader-tacking/.worktrees/fix-ui-tests-smart-alerts/tests/ui/run.js:72:99
+    at Session.<anonymous> (node:electron/js2c/browser_init:2:112778)
+    at Session.emit (node:events:519:28)
+ok   news: its own page (headlines + calendar), titlebar button, no side tab  {"page":true,"noTab":true,"cal":true,"btn":true}
+ok   news: relevant headlines for XAUUSD (gold, Fed) and not GBP/JPY  ["Gold Price Forecast: XAU/USD rebounds as Fed bets shift","Gold steadies near record as dollar slips","Federal Reserve issues FOMC statement"]
+ok   news: all sources merged, open in browser  {"rel":["Gold Price Forecast: XAU/USD rebounds as Fed bets shift","Gold steadies near record as dollar slips","Federal Reserve issues FOMC statement"],"all":4,"blank":true,"invTime":"Investing.com · Forex · 31 นาที"}
+ok   news: latest-headlines teaser stays in the ราคา tab  {"teaser":true}
+ok   news: Investing.com time parsed  "Investing.com · Forex · 31 นาที"
+ok   layout: toolbar does not overlap side panel  {"shot":562,"side":570}
+ok   news calendar: opt-in — off by default (no chart markers, no default pre-news rule)  {"on":false,"marks":0,"newsRules":0,"owns":false}
+ok   news calendar: opt-in switch names the provider and turns the features on  {"has":true,"lbl":" ใช้ปฏิทินข่าวจาก Forex Factory (แหล่งภายนอก): เส้นข่าวบนกราฟ + เตือนก่อนข่าว","on":true}
+ok   smart alerts: preset button in the ราคา tab adds a Demand/Supply-zone rule  {"side":"buy","btn":true,"rule":true,"zone":[3465.40876306693,3465.9512369330696],"mini":true,"nb":3,"ns":4}
+[60676:1130/153438.616962:ERROR:sandbox/mac/system_services.cc:35] SetApplicationIsDaemon: Error Domain=NSOSStatusErrorDomain Code=-50 "paramErr: error in user parameter list" (-50)
+ok   smart alerts: simulated candle into the zone → toast + history entry with a Thai reason  {"n":1,"kind":"zone","title":"XAUUSD เข้าโซน Buy (Demand) ★★★","reason":"ราคาเข้าโซน 3468.43–3469.05 (Swing) · SL 3467.82 · TP1 3474.59 — รอแท่งยืนยันก่อนตัดสินใจ","bar":1796025600,"toast":true,"mini":1}
+ok   smart alerts: clicking a fired alert jumps the chart to that bar  {"ok":true}
+ok   smart alerts: manager lists presets and rules (on/off, once, cooldown, delete)  {"open":true,"presets":14,"rules":1,"svg":true,"ro":true}
+ok   smart alerts: edit a rule (score, cooldown, one-shot, label) and toggle it off/on  {"r1":{"s":3,"cd":45,"once":true,"label":"โซนหลัก","desc":"XAUUSD 1H · เข้าโซน Buy ★3+"},"off":false,"on":true,"bad":"ระดับ RSI ต้องอยู่ระหว่าง 1–99","rsi":[[65,"up",14]]}
+ok   smart alerts: custom rule editor validates and adds an RSI rule  {"r1":{"s":3,"cd":45,"once":true,"label":"โซนหลัก","desc":"XAUUSD 1H · เข้าโซน Buy ★3+"},"off":false,"on":true,"bad":"ระดับ RSI ต้องอยู่ระหว่าง 1–99","rsi":[[65,"up",14]]}
+ok   news markers: USD events drawn as vertical lines, JPY skipped  {"titles":["CPI m/m","Unemployment Claims","Fed Chair Powell Speaks"],"lines":3,"x":343.6511627906977}
+ok   news markers: tooltip shows time, title, forecast/previous  {"shown":true,"text":"จ 09:00 · USDUnemployment Claimsคาดการณ์ 221K · ครั้งก่อน 218K"}
+ok   pre-news alert: 15-min then 5-min warning with a mocked clock, each once  {"a":1,"b":1,"c":2,"t5":"ข่าวแรงใน 4 นาที: USD CPI m/m","t15":"ข่าวแรงใน 12 นาที: USD CPI m/m","reason":"USD CPI m/m · คาด 0.3% · ก่อนหน้า 0.2% — ราคามักกระชาก/spread ถ่าง พิจารณาเลื่อน SL หรือรอหลังข่าว","badge":"ข่าวแรงใน 4 นาที","urgent":true,"toast":true}
+ok   header badge: "ข่าวแรงใน X นาที"  "ข่าวแรงใน 4 นาที"
+ok   claude: alerts command (read-only) lists rules and fired alerts  {"rules":2,"hist":2}
+ok   money: "no MT5 data" state (EA not connected) — explains, no money figures, no pill  {"shown":true,"why":"off","text":" ยังไม่มีข้อมูลบัญชีจาก MT5 EA ใน MT5 ยังไม่ได้เชื่อมต่อ — เปิด MT5 แล้วลาก EA PriceTrackerBridge ลงกราฟ (หรือกด \"เปิด MT5 พร้อม EA\" ในคู่มือ) Balance, Equity, กำไร/ขาดทุน และเงินที่ SL/TP จะแสดงเมื่อ EA ส่งข้อมูลบัญชีมา (ตอนนี้ไม่ใช่ 0 แต่ยังไม่รู้)","money":false,"table":false,"pill":false}
+ok   mt5 positions: read-only panel with position + pending order  {"shown":true,"rows":2,"ro":true,"eq":true,"lines":5}
+ok   mt5 positions: entry/SL/TP + order lines on the chart  5
+ok   money: per position — P/L at SL with % of balance, P/L at TP, floating P/L  {"slRow":"SL −$19.30 (−1.93%)","tpRow":"TP +$30.00","noRow":"","fl12":"+$5.30","bal":"$1,000.00","eq":"$995.30","open":"+$5.30","margin":"$40.00","level":"level 2488%","free":"$955.30","today":"+$11.30","todayAll":"รวมลอยตัว +$16.60"}
+ok   money: totals — balance, equity, open P/L, margin, free margin, realized today (deposit excluded)  {"slRow":"SL −$19.30 (−1.93%)","tpRow":"TP +$30.00","noRow":"","fl12":"+$5.30","bal":"$1,000.00","eq":"$995.30","open":"+$5.30","margin":"$40.00","level":"level 2488%","free":"$955.30","today":"+$11.30","todayAll":"รวมลอยตัว +$16.60"}
+ok   money: SL line shows the loss there (SELL 0.02, 9.65 above → −$19.30, % of balance)  "SL 3482.70 · −$19.30 (−1.9%)"
+ok   money: TP line shows the profit there (+$30.00)  "TP 3458.05 · +$30.00 (+3.0%)"
+ok   money: entry label = lots · P/L with currency · points  "SELL 0.02 · $0.00 · 0 pts"
+ok   money: several positions → one "รวม" break-even line with lots and P/L  "รวม 2 ไม้ · 0.03 lot SELL · จุดคุ้มทุน · +$5.30"
+ok   money: panel flags the position without SL, shows a per-symbol subtotal, totals and currency  {"titles":["Ask","SELL 0.02 · $0.00 · 0 pts","SL 3482.70 · −$19.30 (−1.9%)","TP 3458.05 · +$30.00 (+3.0%)","SELL 0.01 · +$5.30 · 600 pts","รวม 2 ไม้ · 0.03 lot SELL · จุดคุ้มทุน · +$5.30"],"sl":"SL 3482.70 · −$19.30 (−1.9%)","tp":"TP 3458.05 · +$30.00 (+3.0%)","agg":"รวม 2 ไม้ · 0.03 lot SELL · จุดคุ้มทุน · +$5.30","entry":"SELL 0.02 · $0.00 · 0 pts","nosl":1,"sub":1,"risk":"−$19.30","riskPct":"−1.9% ของ Balance · 1 ไม้ไม่มี SL","bal":"$1,000.00","pill":"2 ไม้ · +$5.30","pillCls":"pnl-up"}
+ok   money: header pill shows open positions and floating P/L  {"pill":"2 ไม้ · +$5.30","cls":"pnl-up"}
+ok   money: cent account shows USC and the USD equivalent  {"bal":"100,000.00 USC","eq":"≈ $1,000.00","pill":"2 ไม้ · +5.30 USC","slRow":"SL −1,930.00 USC (−1.93%)","free":"95,530.00 USC","freeEq":"≈ $955.30","slLine":"SL 3482.70 · −1,930.00 USC (−1.9%)","entry":"SELL 2 · 0.00 USC · 0 pts"}
+ok   money: cent account — SL in USC from the EA tick value, on the row and on the chart line  {"bal":"100,000.00 USC","eq":"≈ $1,000.00","pill":"2 ไม้ · +5.30 USC","slRow":"SL −1,930.00 USC (−1.93%)","free":"95,530.00 USC","freeEq":"≈ $955.30","slLine":"SL 3482.70 · −1,930.00 USC (−1.9%)","entry":"SELL 2 · 0.00 USC · 0 pts"}
+ok   planner: uses the EA tick value ($100 risk / (10.0 × 110) = 0.09 lot), typed value still wins  {"src":"ea","v":110,"rv":110,"lot":0.09,"ui":"ea","text":"จาก MT5 (tick value ของโบรกเกอร์): XAUUSD ราคาขยับ 1.0 = $110.00 ต่อ lot","manual":"manual","manualLot":0.1}
+ok   planner: MT5 cent account → USC tick value used (1,000 USC risk / 10.0 / 100 = 1.00 cent lot)  {"src":"ea","v":100,"lot":1}
+ok   risk rules: off by default — a hint to set them, no bar/badges/banner/notification  {"off":true,"bar":false,"badges":0,"banner":true,"notes":0}
+ok   risk rules: settings section with presets (conservative 1%/3%, standard 2%/5%), saved locally, all-off keeps the numbers  {"vis":true,"nav":true,"c":[true,1,3],"saved":1,"s":[2,5],"t":false,"off":[false,false,false],"keepPct":2}
+ok   risk rule per trade: #11 −$19.30 > 1% ($10.00) → violation badge; #12 without SL → violation (cannot be measured)  {"rules":["perTrade:violation","noSL:violation"],"text":"ไม้ #11 XAUUSD Sell 0.02 ถ้าโดน SL ขาดทุน $19.30 (1.93% ของ Balance) เกินความเสี่ยงต่อไม้ 1% ($10.00) ตามกฎที่คุณตั้งไว้ | ไม้ #12 XAUUSD Sell 0.01 ไม่ได้ตั้ง Stop Loss — ขาดทุนได้ไม่จำกัด และวัดกับกฎความเสี่ยงตามกฎที่คุณตั้งไว้ไม่ได้","b11":"pos-rk violation svelte-ropw8z","b12":"pos-rk violation svelte-ropw8z","meters":["open=$19.30 (1.9%)","trades=2 ไม้","pertrade=$10.00 (1%)"]}
+ok   risk rule daily loss: closed −$25 (deposit excluded) + floating +$5.30 = −$19.70 ≥ $15 → violation, suggests a break  {"rules":["dailyLoss:violation","noSL:warning"],"text":"ขาดทุนวันนี้ (ปิดแล้ว + ลอยตัว) $19.70 ถึงขีดขาดทุนต่อวัน ($15.00) ตามกฎที่คุณตั้งไว้ — อาจเป็นเวลาที่ดีที่จะพักก่อน | ไม้ #12 XAUUSD Sell 0.01 ไม่ได้ตั้ง Stop Loss — ขาดทุนได้ไม่จำกัด","b11":"","b12":"","meters":["daily=$19.70 / $15.00","open=$19.30 (1.9%)","trades=2 ไม้"]}
+ok   risk rule open risk: $19.30 at SL > 1.5% ($15.00) → violation, meter shows used / allowed  {"rules":["noSL:violation","openRisk:violation"],"text":"ไม้ #12 XAUUSD Sell 0.01 ไม่ได้ตั้ง Stop Loss — ขาดทุนได้ไม่จำกัด และวัดกับกฎความเสี่ยงตามกฎที่คุณตั้งไว้ไม่ได้ | ความเสี่ยงรวมที่เปิดอยู่ (ถ้าโดน SL ทุกไม้) $19.30 (1.93%) เกินขีด 1.5% ($15.00) ตามกฎที่คุณตั้งไว้","b11":"","b12":"pos-rk violation svelte-ropw8z","meters":["open=$19.30 / $15.00 (1.9%)","trades=2 ไม้"]}
+ok   risk rule positions per symbol: 2 open > 1 → violation on both rows  {"rules":["perSymbol:violation","noSL:warning"],"text":"XAUUSD เปิดอยู่ 2 ไม้ เกิน 1 ไม้ต่อ symbol ตามกฎที่คุณตั้งไว้ | ไม้ #12 XAUUSD Sell 0.01 ไม่ได้ตั้ง Stop Loss — ขาดทุนได้ไม่จำกัด","b11":"pos-rk violation svelte-ropw8z","b12":"pos-rk violation svelte-ropw8z","meters":["open=$19.30 (1.9%)","trades=2 ไม้"]}
+ok   risk rule trades per day: 2 opened today > 1 → violation, meter "2 / 1 ไม้"  {"rules":["tradesPerDay:violation","noSL:warning"],"text":"วันนี้เปิดไปแล้ว 2 ไม้ เกิน 1 ไม้ต่อวัน ตามกฎที่คุณตั้งไว้ | ไม้ #12 XAUUSD Sell 0.01 ไม่ได้ตั้ง Stop Loss — ขาดทุนได้ไม่จำกัด","b11":"","b12":"","meters":["open=$19.30 (1.9%)","trades=2 / 1 ไม้"]}
+ok   risk rule cool-down: 2 losses in a row → reminder with time left, no badge on positions  {"rules":["noSL:warning","coolDown:warning"],"text":"ไม้ #12 XAUUSD Sell 0.01 ไม่ได้ตั้ง Stop Loss — ขาดทุนได้ไม่จำกัด | ขาดทุนติดกัน 2 ไม้ — ตามกฎที่คุณตั้งไว้ ให้พัก 60 นาทีหลังขาดทุน 2 ไม้ติด (เหลืออีก 58 นาที)","b11":"","b12":"","meters":["open=$19.30 (1.9%)","trades=2 ไม้","streak=2 / 2 ไม้ · พักถึง 16:32"]}
+ok   risk rules: wording is non-advisory (no buy/sell/close instructions)  null
+ok   risk rules: all on → violations counted, "daily loss reached" banner + panel note suggesting a break  {"v":6,"stop":true,"state":"เกินกฎ 6 ข้อ","banner":"ขาดทุนวันนี้ $19.70 ถึงขีดขาดทุนต่อวัน $15.00 ตามกฎที่คุณตั้งไว้ — พักก่อนดีไหมข้อมูลเท่านั้น · แอปไม่ได้ปิดหรือหยุดออเดอร์ให้ซ่อนวันนี้","kind":"daily","notes":1,"first":{"t":"Price Tracker · เกินกฎความเสี่ยงที่คุณตั้งไว้","b":"ไม้ #11 XAUUSD Sell 0.02 ถ้าโดน SL ขาดทุน $19.30 (1.93% ของ Balance) เกินความเสี่ยงต่อไม้ 1% ($10.00) ตามกฎที่คุณตั้งไว้ (และอีก 6 ข้อ)\nแอปนี้อ่านอย่างเดียว ไม่ได้ปิด/แก้ออเดอร์ให้"},"toast":true}
+ok   risk rules: one desktop notification for the new breaches (+ toast), read-only note in it  {"before":0,"notes":1,"first":{"t":"Price Tracker · เกินกฎความเสี่ยงที่คุณตั้งไว้","b":"ไม้ #11 XAUUSD Sell 0.02 ถ้าโดน SL ขาดทุน $19.30 (1.93% ของ Balance) เกินความเสี่ยงต่อไม้ 1% ($10.00) ตามกฎที่คุณตั้งไว้ (และอีก 6 ข้อ)\nแอปนี้อ่านอย่างเดียว ไม่ได้ปิด/แก้ออเดอร์ให้"}}
+ok   risk rules: no repeat notification for the same breach  null
+ok   risk rules: quiet hours (smart alerts) → no desktop notification, breach still recorded  {"notes":1,"sent":7}
+ok   risk rules: banner can be hidden for today  {"hidden":true}
+ok   risk planner: 0.02 lot loses $20 at SL > 1% of the MT5 balance ($10) → warning before MT5 + max lot 0.01  {"lot":0.02,"over":true,"max":0.01,"src":"mt5","ui":"over","uiMax":"0.01","text":" ก่อนไปเปิดใน MT5:แผนนี้ถ้าโดน SL ขาดทุน $20.00 (2% ของ Balance) เกินความเสี่ยงต่อไม้ 1% ($10.00) ตามกฎที่คุณตั้งไว้ — lot สูงสุดตามกฎนี้ ≈ 0.01 วัดกับ Balance จริงใน MT5 $1,000.00 · แอปอ่านอย่างเดียว ไม่ได้ส่งออเดอร์ คำนวณใหม่ให้อยู่ในกฎ (1%)"}
+ok   risk planner: "recalculate within the rule" → 0.01 lot, within the rule; rule off → no note  {"btn":true,"lot":0.01,"ui":"ok","mode":"amt","risk":"10","off":true}
+ok   risk rules: several MT5 accounts → one bar per account ($19.30 is within 1% of $100k on a2; #12 without SL on a1)  {"n":2,"acc":["a1","a2"],"a2":[],"a1":["noSL"],"b11":""}
+ok   page tabs: Log opens as a page, side tabs still work, close docks it back  {"bar":true,"inPage":true,"chartHidden":true,"lessonsShown":true,"sideCalc":true,"learnTabFocusesPage":true,"chartBack":true,"docked":true}
+ok   about: developer credit + support section  {"dev":true,"support":true,"issues":true}
+ok   dashboard: opens as a page with the default widgets  {"active":"dashboard","n":7,"charts":4,"kinds":["chart","quotes","sessions","news"]}
+ok   dashboard: separate chart slots for several symbols (visible ones only)  ["w1:XAUUSD/3","w2:XAUUSD/2","w3:EURUSD/3","w4:BTCUSD/3"]
+ok   dashboard: chart widgets get their own candles  {"feeds":[{"sym":"XAUUSD","tf":3,"slot":"w1","n":401,"err":""},{"sym":"XAUUSD","tf":2,"slot":"w2","n":401,"err":""},{"sym":"EURUSD","tf":3,"slot":"w3","n":401,"err":""},{"sym":"BTCUSD","tf":3,"slot":"w4","n":401,"err":""}],"msgs":0,"px":["3472.55","3472.55","1.08610","96800.00"]}
+ok   dashboard: drag & drop reorders and saves the layout  {"order":"1,2,0,3,4,5,6","moved":true,"saved":true,"dom":true}
+ok   dashboard: add and remove a widget from the catalog  {"n0":7,"n1":8,"n2":7,"dom":7}
+ok   dashboard: light theme applies to widgets  {"bg":"rgb(247, 248, 250)","dash":"rgb(255, 255, 255)"}
+ok   dashboard: closing returns to the chart
+ok   accounts: status bar shows each account (connected / EA old)  [{"id":"a1","st":"connected","t":"บัญชีหลักเชื่อมต่อแล้ว"},{"id":"a2","st":"ea-old","t":"เซ็นต์EA รุ่นเก่า"}]
+ok   accounts: positions per account (cent account in USC)  {"sel":true,"opts":4,"a2rows":2,"a2usc":true,"all":true,"accRows":5,"tot":["USD รวม USD · Balance $2,000.00 · Equity $2,000.00 · ลอยตัว $0.00· 2 บัญชี (รวม USC 1 บัญชี แปลงเป็น USD)"]}
+ok   accounts: "all accounts" totals — USC converted to USD (1000 + 100000 USC = $2,000.00)  {"sel":true,"opts":4,"a2rows":2,"a2usc":true,"all":true,"accRows":5,"tot":["USD รวม USD · Balance $2,000.00 · Equity $2,000.00 · ลอยตัว $0.00· 2 บัญชี (รวม USC 1 บัญชี แปลงเป็น USD)"]}
+ok   accounts: main chart switched to account a2 → chart-request has account a2  ["a2"]
+ok   accounts: automatic again → no account in the request (main picks the first connected)
+ok   accounts: dashboard widget can choose which account feeds it  {"widget":true,"picker":true,"opts":3}
+ok   accounts: settings list both accounts, port change goes to the main process  {"st":{"rows":2,"add":true},"ops":[{"op":"update","id":"a2","patch":{"port":7799}}]}
+ok   accounts: setup "เพิ่มบัญชี MT5" helper (copy MT5, EA, next port, user logs in)  {"card":true,"btn":true,"port":true,"login":true,"mac":true}
+ok   accounts: journal account filter (all / each)  {"sel":true,"opts":3,"all":2,"a2":1,"usc":true}
+ok   accounts: EA of one account drops → reconnecting, the other stays connected  ["connected","reconnecting"]
+ok   mm: lessons category with 10+ lessons  {"cat":true,"n":12,"plan":true}
+ok   mm: plan table switches account size ($100 → cent 0.10 cent lot, $10k → 0.33 lot)  {"mounted":true,"cent100":true,"l100":"0.10","std10k":true,"l10k":"0.33"}
+ok   mm: practice opens in the learning center — wrong answer flagged, right answer accepted with worked steps  {"ok":true,"reached":true,"kind":"breakeven","bad":true,"good":true,"steps":3}
+ok   mm: calculator cent account (10,000 USC, 1%, SL 1000 pts → 0.10 cent lot = 0.0010 lot)  {"lot":0.1,"usc":true,"centLot":true,"std":true,"label":true,"tab":true}
+ok   news page: Forex Factory buttons open the site in-app  {"btns":2,"opened":"https://www.forexfactory.com/calendar"}
+ok   journal: opens with the sample account, KPIs match the trades  {"page":"journal","trades":124,"net":1507.05,"sum":1507.05,"big":"+$1,507.05","kpis":8,"days":16,"rows":15,"charts":14,"months":4,"note":true}
+ok   journal: calendar days, monthly table, charts and trade rows  {"page":"journal","trades":124,"net":1507.05,"sum":1507.05,"big":"+$1,507.05","kpis":8,"days":16,"rows":15,"charts":14,"months":4,"note":true}
+ok   journal: range switch changes the numbers  {"a":3,"all":124}
+ok   journal: calendar day filters the trades  1
+ok   journal v2: trade row opens the detail drawer (timeline, R, shots, note form)  {"open":true,"pos":"595","row":"595","tl":2,"r":"+2.44R","shots":2,"setups":12}
+ok   journal: "ดูบนกราฟ" in the drawer opens the chart with entry/exit marks  {"page":"chart","marks":2,"drawer":false,"reqs":0}
+ok   journal: light theme  "rgb(255, 255, 255)"
+ok   journal: empty state when no MT5 history
+ok   journal v2: Insights is its own tab (overview hidden, trades list kept for tagging)  {"before":false,"after":true,"kpis":0,"trades":true}
+ok   journal v2: insights per setup (n, order, small-sample flags) match the stats  {"ui":[{"k":"Pullback","n":13,"small":false,"win":"77%","exp":34.09,"r":"+1.28R"},{"k":"Fibo 0.618/OTE","n":16,"small":false,"win":"81%","exp":24.99,"r":"+1.32R"},{"k":"Liquidity sweep","n":17,"small":false,"win":"82%","exp":9.36,"r":"+1.27R"},{"k":"Demand/Supply zone","n":13,"small":false,"win":"62%","exp":10.21,"r":"+0.61R"},{"k":"News","n":15,"small":false,"win":"53%","exp":5.57,"r":"+0.45R"},{"k":"Range","n":13,"small":false,"win":"54%","exp":1.92,"r":"+0.41R"},{"k":"Breakout","n":15,"small":false,"win":"27%","exp":-1.86,"r":"-0.41R"}],"exp":[["Pullback",13],["Fibo 0.618/OTE",16],["Liquidity sweep",17],["Demand/Supply zone",13],["News",15],["Range",13],["Breakout",15]]}
+ok   journal v2: insights show win rate, expectancy and average R per setup  {"ui":[{"k":"Pullback","n":13,"small":false,"win":"77%","exp":34.09,"r":"+1.28R"},{"k":"Fibo 0.618/OTE","n":16,"small":false,"win":"81%","exp":24.99,"r":"+1.32R"},{"k":"Liquidity sweep","n":17,"small":false,"win":"82%","exp":9.36,"r":"+1.27R"}],"exp":[[0.7692307692307693,34.09,1.28],[0.8125,24.99,1.32],[0.8235294117647058,9.36,1.27]]}
+ok   journal v2: callouts best / worst setup + coverage  {"ui":{"rows":[{"k":"Pullback","n":13,"small":false,"win":"77%","exp":34.09,"r":"+1.28R"},{"k":"Fibo 0.618/OTE","n":16,"small":false,"win":"81%","exp":24.99,"r":"+1.32R"},{"k":"Liquidity sweep","n":17,"small":false,"win":"82%","exp":9.36,"r":"+1.27R"},{"k":"Demand/Supply zone","n":13,"small":false,"win":"62%","exp":10.21,"r":"+0.61R"},{"k":"News","n":15,"small":false,"win":"53%","exp":5.57,"r":"+0.45R"},{"k":"Range","n":13,"small":false,"win":"54%","exp":1.92,"r":"+0.41R"},{"k":"Breakout","n":15,"small":false,"win":"27%","exp":-1.86,"r":"-0.41R"}],"best":"Pullback","worst":"Breakout","warn":0,"cov":"บันทึกแล้ว 102 / 124 ไม้ · R เฉลี่ย +0.63R"},"best":"Pullback","worst":"Breakout"}
+ok   journal v2: insights by emotion / mistake / followed plan  {"emotion":6,"mistake":6,"plan":2}
+ok   journal v2: CSV has the annotation columns  "position,symbol,side,lots,open_time_utc,open_price,close_time_utc,close_price,profit,commission,swap,net,plan_sl,plan_tp,r_multiple,setups,reason,emotion_before,emotion_after,followed_plan,mistakes,rating,lesson"
+ok   journal v2: screenshot captured when a position opens and when it closes  {"capOpen":1,"caps":2}
+ok   journal v2: "บันทึกไม้นี้" toast after a trade closes
+ok   journal v2: toast opens the drawer of that trade with both screenshots and its R  {"page":"journal","pos":"623","imgs":2,"r":"-1.00R"}
+ok   journal v2: paste and drop an image into the drawer → saved as my pictures (text paste ignored)  {"a":1,"b":2,"c":2,"over":true,"cap":true,"page":"journal","open":"623","n":3,"local":true}
+ok   journal v2: "จับภาพกราฟตอนนี้" captures with the chart in front, then returns to the drawer  {"a":1,"b":2,"c":2,"over":true,"cap":true,"page":"journal","open":"623","n":3,"local":true,"capPage":"chart","stored":3}
+ok   journal v2: annotation saved through IPC and persists after a restart  {"setups":["OB"],"mistakes":["early"],"reason":"ราคาแตะ OB แต่ยังไม่มีแท่งยืนยัน","lesson":"รอ CHoCH ก่อนเข้า","emoBefore":"fomo","emoAfter":"calm","followed":false,"rating":2,"updated":1796027725}
+ok   journal v2: reopened drawer (after a store restart) shows the saved note and my 3 pictures; row marked; insights count it  {"ob":true,"star":2,"pics":3,"mark":true,"ins":"บันทึกแล้ว 1 / 124 ไม้ · R เฉลี่ย -1.00R"}
+ok   journal v2: deleting one of my pictures removes it from the drawer and the disk  {"n":2,"stored":["u1796027726436","u1796027727562"]}
+ok   settings: EA auto-update toggle + buttons
+ok   settings: "อัปเดต EA ตอนนี้" and "เปิด MetaEditor" buttons are wired  ["update","editor"]
+ok   settings: MT5 auto-launch toggles (on by default) are saved  {"has":true,"def":true,"saved":{"port":7788,"autoUpdateEA":true,"autoLaunch":false,"closeOnQuit":true}}
+ok   drawings io: drawing-toolbar menu has export / export-all / import / Pine (Lucide icon)  {"items":["export","export-all","import","pine"],"icon":true}
+ok   drawings io: export writes a versioned envelope with UTC times  {"name":"drawings-XAUUSD-2026-11-30.json","keys":["format","version","app","exportedAt","symbol","timeframe","tzOffset","symbols"],"tz":25200}
+ok   drawings io: import merges (duplicates skipped), adds new ones, undo removes them  {"menuClosed":true,"n1":4,"n2":5,"n3":4}
+ok   drawings io: export → replace-import round trip gives back the same drawings  {"before":"[[\"trend\",[[1795914000,3470.34],[1796040000,3472.11]]],[\"hline\",[[0,3473.05]]],[\"text\",[[1795986000,3474.59]]],[\"fib\",[[","after":"[[\"trend\",[[1795914000,3470.34],[1796040000,3472.11]]],[\"hline\",[[0,3473.05]]],[\"text\",[[1795986000,3474.59]]],[\"fib\",[["}
+ok   drawings io: dropping a .json on the chart opens the import dialog and merges  {"hl":true,"dlg":true,"n":6}
+ok   drawings io: a wrong file is refused (no dialog, drawings unchanged)
+FAIL pine: modal shows a v6 script with lines/labels + Thai/English steps; Copy puts it on the clipboard  {"open":true,"steps":7,"en":true,"head":"//@version=6\n// Generated by Price Track","copied":401}
+ok   pine: Save writes a .pine file through the save dialog  {"name":"price-tracker-XAUUSD.pine","ext":"pine"}
+ok   desktop: no console errors  []
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.412 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.437 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.437 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.887 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.887 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 15:35:35.889 Electron[59658:20840573] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+ok   mobile: boots in mobile layout  {"mobile":true,"nav":true,"platform":"web"}
+ok   mobile: dashboard in one column  {"shown":true,"w":370,"n":7}
+ok   mobile: no console errors  []
+ok   mobile (browser): starts on Demo data, no connect screen  {"source":"demo","shown":false}
+ok   android: login window opened automatically on first run  1
+ok   android: connect screen visible with login step  true
+ok   android: page has no horizontal overflow  0
+ok   android: login button opens the login window
+ok   android shell: pages fill the screen  {"market":390,"analysis":390,"practice":390,"more":390,"learnVisible":true,"reader":true,"backToList":true,"backClose":true,"navLearn":true,"chartHidden":true,"toolsSheet":true,"pill":true,"back1":true,"indSheet":true,"back2":true}
+ok   android shell: learning center list → reader → back, from More and the bottom nav; back to chart  {"market":390,"analysis":390,"practice":390,"more":390,"learnVisible":true,"reader":true,"backToList":true,"backClose":true,"navLearn":true,"chartHidden":true,"toolsSheet":true,"pill":true,"back1":true,"indSheet":true,"back2":true}
+ok   journal (phone): full-screen page with KPI cards
+ok   journal (phone): trade detail drawer fills the screen  {"open":true,"w":390,"sw":390}
+ok   android shell: drawing sheet + tool pill + back  {"market":390,"analysis":390,"practice":390,"more":390,"learnVisible":true,"reader":true,"backToList":true,"backClose":true,"navLearn":true,"chartHidden":true,"toolsSheet":true,"pill":true,"back1":true,"indSheet":true,"back2":true}
+ok   android shell: indicator sheet borrows and returns the menu  {"market":390,"analysis":390,"practice":390,"more":390,"learnVisible":true,"reader":true,"backToList":true,"backClose":true,"navLearn":true,"chartHidden":true,"toolsSheet":true,"pill":true,"back1":true,"indSheet":true,"back2":true}
+ok   android: demo button hides connect screen
+ok   mobile: text editor opens as a bottom sheet with style options  {"sheet":true,"style":true,"bottom":true,"focus":true}
+ok   icons: mobile More page uses Lucide icons, no emoji  {"emoji":false,"svg":10}
+ok   mobile: light theme (page, bottom nav, chart)  {"bg":"rgb(255, 255, 255)","nav":"rgb(247, 248, 250)","chart":"#ffffff"}
+
+189/190 passed

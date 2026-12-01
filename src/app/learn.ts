@@ -1,7 +1,7 @@
 import { def } from '../pt';
 import { view } from '../state';
 import { toast } from '../ui/toast';
-import { $, DOWN, S, TZ, UP, drawings, esc, fmt, saveDrawings, store, tf, qs, tgt, mk } from './app-core';
+import { $, DOWN, S, TZ, UP, drawings, esc, fmt, store, tf, qs, tgt, mk } from './app-core';
 import { chart } from '../chart/chart';
 import { beep, loadChart, onQuotes, pushLast, setAllData, switchSymbol } from './app-data';
 import { el, label, yOf } from '../ui/overlay';
@@ -9,7 +9,7 @@ import { renderTfs } from './app';
 import { normalize } from '../chart/draw';
 import { autoVpp, plannerLot, vpp } from './planner';
 import { ui } from '../ui/registry';
-import { setDrawings } from '../chart/drawings';
+import { saveDrawingsFor } from '../chart/drawings';
 import { showSim, tickSim, showQuiz, showLesson } from '../ui/tabs/practice-view';
 import { mountReplayBar, setReplay, replaySpeed } from '../ui/tabs/replay-view';
 
@@ -326,8 +326,9 @@ const LESSON = (() => {
     let p; try { p = JSON.parse(text); } catch (_: any) { return toast('ข้อความไม่ใช่ไฟล์บทเรียน', 'warn'); }
     if (p.app !== 'Price Tracker' || p.kind !== 'lesson') return toast('ไม่ใช่ไฟล์บทเรียนของ Price Tracker', 'warn');
     if (S.replay) REPLAY.exit();
-    store.set('drawings:' + p.symbol, (p.drawings || []).map(normalize));
-    if (p.symbol !== S.symbol) switchSymbol(p.symbol); else { setDrawings((p.drawings || []).map(normalize)); saveDrawings(); view.dirty = true; }
+    saveDrawingsFor(p.symbol, (p.drawings || []).map(normalize), 'learn');
+    // same symbol: the main chart already reloaded from saveDrawingsFor() (onDrawingsChange in draw.ts), so no second save
+    if (p.symbol !== S.symbol) switchSymbol(p.symbol); else view.dirty = true;
     if (p.tf !== S.tf) { S.tf = p.tf; store.set('tf', p.tf); renderTfs(); loadChart(); }
     if (p.replayAt) { const go = () => { const i = S.candles.findIndex((c: { time: number; }) => c.time - TZ >= p.replayAt); if (i > 0) REPLAY.start(i); }; setTimeout(go, 2500); }
     toast(`นำเข้าบทเรียน ${p.symbol}${p.note ? ': ' + p.note : ''}`, 'ok', 10000);

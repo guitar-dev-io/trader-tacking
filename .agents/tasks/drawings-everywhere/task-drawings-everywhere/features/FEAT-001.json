@@ -1,0 +1,28 @@
+{
+  "id": "FEAT-001",
+  "type": "fix",
+  "description": "BTCUSD 1H Dashboard widget shows near-zero candles and one ~96,800 candle (axis 0–100,000). Independent of FEAT-002/003. History is already filtered by valid() in src/app/app-data.ts:53, but the forming candle built from live quotes is not: src/pages/dashboard/feeds.ts tickFeeds() creates {open:high:low:close: q.bid} and does last.low = Math.min(last.low, q.bid) with no check, and app-data tickToCandle (L129) only checks q.bid == null. A quote with bid 0/NaN (e.g. a broker symbol that is not quoted / market closed) yields zero bars. Also unguarded: feed cache reuse in acquire(), upsert(), ChartBody ser.setData/ser.update. Reproduce first, then guard every path. No outlier/price-jump rule.",
+  "status": "completed",
+  "steps": [
+    "Run `npm ci` in the worktree (no node_modules yet).",
+    "Reproduce: add tests/ui/zero-bars-scenario.js (module.exports = async ({ A, check, sleep, reqs, walk }) => …) and call it from tests/ui/run.js right after `await require('./trader-scenario')(...)` (L812). It: PT.DASH.open(); removes widgets; PT.DASH.add('chart', { symbol: 'BTCUSD', tf: 3 }); answers the new w* request from `reqs` with walk(400, 3600, 96800, 0.0016, 5) scaled to end at 96,800 (copy trader-scenario feed() pattern), with 3 rows whose open/close are 0 or ''; then A.send('quotes', [{ symbol: 'BTCUSD', time: new Date().toISOString(), bid: 0, ask: 0, digits: 2 }]); waits 1.5 s (tickFeeds runs every 1 s while the dashboard is active); sends a quote with bid null, then bid 96800; checks PT.DASH.feeds() BTCUSD entry min > 80000 and n > 300, and that the widget series has no bar <= 0. Extend DASH.feeds() in src/pages/dashboard/index.ts with `min: f.candles.length ? Math.min(...f.candles.map((c) => c.low)) : null`. Remove the widget and close the dashboard at the end.",
+    "Run `npm run test:ui` BEFORE the fix; record in this FEAT's findings which input reproduced the zero bars (expected: the bid 0 quote via tickFeeds).",
+    "Add src/core/candles.ts: export isValidBar(c) (finite time and open/high/low/close finite and > 0 — same rule as app-data valid), cleanBars(arr) (filter isValidBar), validPrice(v) (typeof number, finite, > 0), mergeQuote(bars, bid, tSec, sec, tz): pure form of tickFeeds' forming-bar code (start = floor((t - tz)/sec)*sec + tz; push new bar if start > last.time, update close/high/low if equal) returning true when changed, false and untouched when !validPrice(bid) or no bars. Add 'candles' to NODE_ONLY in scripts/build-core.mjs.",
+    "Use it: src/app/app-data.ts `const valid = isValidBar` (import from '../core/candles'); tickToCandle returns early unless validPrice(q.bid). src/pages/dashboard/feeds.ts: tickFeeds uses mergeQuote (only notify on change; keep the stale/refresh branches as they are), upsert() returns early for !isValidBar(c), acquire() uses cleanBars(cache.get(key) || []). src/pages/dashboard/ChartBody.svelte update(): data = cleanBars(feed.candles.slice(-400)); skip ser.update when the last bar is not valid.",
+    "Add tests/unit/candles.test.js (node:test, require('../../gen/candles.js')): zero/negative/NaN/'' rows dropped; mergeQuote ignores bid 0/null/NaN (bars unchanged, low not pulled to 0), appends a new bar for a later period, updates the forming bar for the same period.",
+    "Commit locally: `fix(dashboard): never build or draw zero-price bars (BTCUSD widget)` + `test(ui): zero-bars scenario`."
+  ],
+  "acceptance_criteria": [
+    "zero-bars-scenario checks fail on the unfixed code and pass after the fix (recorded in findings)",
+    "`npm test` passes including tests/unit/candles.test.js",
+    "`npm run typecheck` clean",
+    "`npm run test:ui` passes (except the known pine clipboard check); existing dashboard checks unchanged"
+  ],
+  "verification": [
+    "npm run typecheck",
+    "npm test",
+    "npm run test:ui"
+  ],
+  "blocked_reason": null,
+  "findings": "Root cause: src/pages/dashboard/feeds.ts tickFeeds() folded every live quote into the forming bar without checking the price. A BTCUSD quote with bid 0 set last.low = Math.min(low, 0) = 0, which stretched the axis to 0-100,000; bid null put close=null into the series (lightweight-charts 'Uncaught Error: Value is null'). History rows were already filtered by valid(). Reproduction (tests/ui/zero-bars-scenario.js, unfixed code): history rows with open/close 0 or '' did NOT reproduce (check ok, min 93666); the bid 0 quote via tickFeeds reproduced it (feed min 0, drawn low 0, FAIL), bid null kept it at 0 and caused 3x 'Value is null' console errors ('desktop: no console errors' FAIL); suite 286/291. Fix: src/core/candles.ts (isValidBar, cleanBars, validPrice, mergeQuote) used in app-data valid/tickToCandle, feeds tickFeeds/upsert/acquire, ChartBody setData/update. After: npm run typecheck clean; npm test 239/239; npm run test:ui 291/291 (pine check also passed this run). Commits: 0fb6d3e fix(dashboard): never build or draw zero-price bars (BTCUSD widget); 669282c test(ui): zero-bars scenario."
+}

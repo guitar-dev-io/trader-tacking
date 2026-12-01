@@ -1,0 +1,120 @@
+
+> price-tracker@2.16.0 test:ui
+> npm run build:renderer && npm run build:www && electron --no-sandbox tests/ui/run.js
+
+
+> price-tracker@2.16.0 build:renderer
+> vite build --mode desktop --logLevel warn
+
+
+> price-tracker@2.16.0 build:www
+> node scripts/build-www.js
+
+www/ built
+2026-11-30 14:46:11.435 Electron[97101:20497601] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+2026-11-30 14:46:11.435 Electron[97101:20497601] representedObject is not a WeakPtrToElectronMenuModelAsNSObject
+Error occurred in handler for 'fetch-json': Error: offline (test)
+    at /Users/anuwat.t/_private/trader-tacking/.worktrees/fix-ui-tests-smart-alerts/tests/ui/run.js:61:133
+    at Session.<anonymous> (node:electron/js2c/browser_init:2:112778)
+    at Session.emit (node:events:519:28)
+ok   boot: chart requested  "XAUUSD"
+ok   globals: only PT, vcg, Capacitor are added to window  ["vcg","PT"]
+ok   boot: clean default (no analysis overlays on)
+Error occurred in handler for 'fetch-text': Error: offline (test)
+    at /Users/anuwat.t/_private/trader-tacking/.worktrees/fix-ui-tests-smart-alerts/tests/ui/run.js:72:99
+    at Session.<anonymous> (node:electron/js2c/browser_init:2:112778)
+    at Session.emit (node:events:519:28)
+Error occurred in handler for 'fetch-text': Error: offline (test)
+    at /Users/anuwat.t/_private/trader-tacking/.worktrees/fix-ui-tests-smart-alerts/tests/ui/run.js:72:99
+    at Session.<anonymous> (node:electron/js2c/browser_init:2:112778)
+    at Session.emit (node:events:519:28)
+ok   connect screen: source choices, safety note, guide link  {"shown":true,"choices":2,"safe":true,"guide":true}
+ok   desktop: no VCG anywhere in the source choices (connect screen, source menu)
+ok   icons: no emoji in connect / setup / source menu / settings nav (Lucide only)  {"connect":false,"connectSvg":6,"setup":false,"setupSvg":6,"menu":false,"menuSvg":4,"settingsNav":false,"unknown":[]}
+Error occurred in handler for 'fetch-json': Error: offline (test)
+    at /Users/anuwat.t/_private/trader-tacking/.worktrees/fix-ui-tests-smart-alerts/tests/ui/run.js:61:133
+    at Session.<anonymous> (node:electron/js2c/browser_init:2:112778)
+    at Session.emit (node:events:519:28)
+ok   connect screen hides once prices flow
+ok   settings: source tab with MT5 status, no VCG card on desktop
+ok   settings / setup: no broker brand names in examples
+ok   offline sync: titlebar pill exists, settings has the interval selector (15 min default) and the sync-now button
+ok   windows: Ctrl shortcuts in MT5 guide, install opens on Windows step  "{\"ctrl\":true,\"w\":\"ขั้นที่ 2: Windows 10 / 11\"}"
+ok   watchlist: source pill shown
+ok   panel: pill in watchlist header + source menu, no duplicate select, tools folded, read-only note  {"inHeader":true,"selVisible":false,"tools":true,"alerts":true,"positions":true,"menu":3,"legendTip":true,"ro":true}
+ok   theme: light → page + chart background white  {"bg":"rgb(255, 255, 255)","chartBg":"#ffffff","attr":"light"}
+ok   theme: high-contrast + back to dark, titlebar toggle  {"contrast":"#000000","dark":"#0f1115","btn":"<svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><circle cx=\"12\" cy=\"12\" r=\"8\"></circle><path d=\"M12 4a8 8 0 0 1 0 16z\" fill=\"currentColor\"></path></svg>"}
+ok   disclaimer: settings เกี่ยวกับ + theme picker
+Error occurred in handler for 'fetch-json': Error: offline (test)
+    at /Users/anuwat.t/_private/trader-tacking/.worktrees/fix-ui-tests-smart-alerts/tests/ui/run.js:61:133
+    at Session.<anonymous> (node:electron/js2c/browser_init:2:112778)
+    at Session.emit (node:events:519:28)
+ok   setup guide: start cards, MT5 5 steps, navigation, close  {"cards":4,"steps":5,"h":"ขั้นที่ 2: Login บัญชีโบรกเกอร์ใน MT5","vcgBtn":true,"closed":true}
+ok   chart: candles loaded
+ok   analysis: computed
+ok   bounce: zones found on both sides  {"rebuilds":0,"buy":3,"sell":4,"cards":4,"stats":true,"liq":true}
+ok   bounce: panel not rebuilt while prices stream  0
+ok   bounce: stats + liquidity sections
+ok   bounce → calculator prefill  {"ok":true,"rows":3,"slDist":1000}
+ok   calculator: split 3 entries in zone  3
+ok   calculator: SL 1000 points = 10.00 on gold  1000
+ok   practice: panel not rebuilt per tick  0
+ok   practice: triple click → one order  1
+ok   practice: bulk close losers / BE / close all  {"before":4,"afterLoss":2,"be":true,"afterAll":0}
+ok   drawing: Fibo extension shows 161.8 / 261.8  {"labels":4}
+ok   drawing: reversed Fibo targets 1.272 / 1.618 / 2 / 2.618 beyond the low  ["1.272 (3586.66)","1.618 (3581.62)","2 (3576.07)","2.618 (3567.08)"]
+ok   text: old {type:text} drawings still render  {"old":true,"multi":true,"lines":2,"hitWide":true,"dblOpens":true,"edited":true,"calloutDrag":true,"calloutDrawn":true,"label":true,"bar":true,"barSize":true,"menu":true,"menuText":true,"undo":true,"notes":true,"_shot":true}
+ok   text: multi-line styled text from the editor (size/bold/color), Thai width hit-test  {"old":true,"multi":true,"lines":2,"hitWide":true,"dblOpens":true,"edited":true,"calloutDrag":true,"calloutDrawn":true,"label":true,"bar":true,"barSize":true,"menu":true,"menuText":true,"undo":true,"notes":true,"_shot":true}
+ok   text: double-click edits the text  {"old":true,"multi":true,"lines":2,"hitWide":true,"dblOpens":true,"edited":true,"calloutDrag":true,"calloutDrawn":true,"label":true,"bar":true,"barSize":true,"menu":true,"menuText":true,"undo":true,"notes":true,"_shot":true}
+ok   text: callout — dragging the box keeps the anchor  {"old":true,"multi":true,"lines":2,"hitWide":true,"dblOpens":true,"edited":true,"calloutDrag":true,"calloutDrawn":true,"label":true,"bar":true,"barSize":true,"menu":true,"menuText":true,"undo":true,"notes":true,"_shot":true}
+ok   text: label on a trend line renders  {"old":true,"multi":true,"lines":2,"hitWide":true,"dblOpens":true,"edited":true,"calloutDrag":true,"calloutDrawn":true,"label":true,"bar":true,"barSize":true,"menu":true,"menuText":true,"undo":true,"notes":true,"_shot":true}
+ok   text: style toolbar on the selected text  {"old":true,"multi":true,"lines":2,"hitWide":true,"dblOpens":true,"edited":true,"calloutDrag":true,"calloutDrawn":true,"label":true,"bar":true,"barSize":true,"menu":true,"menuText":true,"undo":true,"notes":true,"_shot":true}
+ok   text: right-click menu adds text here + undo  {"old":true,"multi":true,"lines":2,"hitWide":true,"dblOpens":true,"edited":true,"calloutDrag":true,"calloutDrawn":true,"label":true,"bar":true,"barSize":true,"menu":true,"menuText":true,"undo":true,"notes":true,"_shot":true}
+ok   text: notes saved per symbol  {"old":true,"multi":true,"lines":2,"hitWide":true,"dblOpens":true,"edited":true,"calloutDrag":true,"calloutDrawn":true,"label":true,"bar":true,"barSize":true,"menu":true,"menuText":true,"undo":true,"notes":true,"_shot":true}
+ok   dashboard: new layout name asked inline (no prompt())  {"form":true,"saved":true}
+ok   mtf: second chart shown
+ok   replay: analysis only uses visible bars  {"n":601,"bounceOk":true}
+ok   replay bar: shown, info, step forward/back, speed + play  {"shown":true,"info":"24/10/2026 02:00 · ซ่อนอยู่ 900 แท่ง","n0":601,"n1":602,"n2":601,"playing":true}
+FAIL tools section: buttons, CSV toggle and API line render
+ok   replay bar: hidden after exit
+ok   learn: no side tab, opens as its own page from the titlebar  {"noTab":true,"page":true,"cats":8,"catIds":8,"home":true,"reader":true,"nextMoved":true,"prevMarkedRead":true,"markRead":true,"keyNext":true,"search":5,"searchTotal":66,"figs":2}
+ok   learn: category list lists all categories  {"cats":8,"ids":8}
+ok   learn: reader with prev/next (button + arrow key)  {"noTab":true,"page":true,"cats":8,"catIds":8,"home":true,"reader":true,"nextMoved":true,"prevMarkedRead":true,"markRead":true,"keyNext":true,"search":5,"searchTotal":66,"figs":2}
+ok   learn: read progress (next marks read, mark-as-read button)  {"noTab":true,"page":true,"cats":8,"catIds":8,"home":true,"reader":true,"nextMoved":true,"prevMarkedRead":true,"markRead":true,"keyNext":true,"search":5,"searchTotal":66,"figs":2}
+ok   learn: search filters lessons  {"shown":5,"of":66}
+ok   learn: lesson figures in the reader  2
+ok   claude: view  {"s":"XAUUSD","tf":"1H"}
+ok   claude: candles in UTC
+ok   claude: analysis
+ok   claude: bounce zones + liquidity
+ok   claude: draw rect + label + hline  {"n":2,"labels":false}
+ok   claude: draw validates points  "rect ต้องมี 2 จุด {time?, price}"
+ok   claude: lot calculator  {"lot":0.06,"loss":-97.85999999999967,"warn":[],"inp":{"side":"buy","entry":"3586.31","sl":"3570.00","tp1":"","tp2":"","balance":"10000","risk":"1","riskMode":"pct","account":"auto"}}
+ok   claude: clear only Claude drawings  {"removed":2}
+ok   claude: open_chart switches timeframe and waits for candles  "4H"
+ok   claude: chart rect for screenshots  {"x":48,"y":113,"width":913,"height":725}
+ok   claude: perf measurement  {"symbol":"XAUUSD","timeframe":"1H","bars":1501,"lastRun":{"analyze":1,"bounce":1,"render":0,"n":1500,"at":1796024794358},"analyzeMs":2,"bounceMs":1,"redrawMs":1,"cacheReadMs":5,"frameMs":7.9,"memoryMB":17,"cpuCores":10}
+ok   claude: news headlines  3
+ok   claude: unknown command rejected  "ไม่รู้จักคำสั่ง rm_rf (มี: perf, news, alerts, view, open_chart, candles, analysis, bounce, draw, clear_drawings, plan, chart_rect)"
+Error occurred in handler for 'fetch-text': Error: offline (test)
+    at /Users/anuwat.t/_private/trader-tacking/.worktrees/fix-ui-tests-smart-alerts/tests/ui/run.js:72:99
+    at Session.<anonymous> (node:electron/js2c/browser_init:2:112778)
+    at Session.emit (node:events:519:28)
+Error occurred in handler for 'fetch-text': Error: offline (test)
+    at /Users/anuwat.t/_private/trader-tacking/.worktrees/fix-ui-tests-smart-alerts/tests/ui/run.js:72:99
+    at Session.<anonymous> (node:electron/js2c/browser_init:2:112778)
+    at Session.emit (node:events:519:28)
+ok   news: its own page (headlines + calendar), titlebar button, no side tab  {"page":true,"noTab":true,"cal":true,"btn":true}
+ok   news: relevant headlines for XAUUSD (gold, Fed) and not GBP/JPY  ["Gold Price Forecast: XAU/USD rebounds as Fed bets shift","Gold steadies near record as dollar slips","Federal Reserve issues FOMC statement"]
+ok   news: all sources merged, open in browser  {"rel":["Gold Price Forecast: XAU/USD rebounds as Fed bets shift","Gold steadies near record as dollar slips","Federal Reserve issues FOMC statement"],"all":4,"blank":true,"invTime":"Investing.com · Forex · 30 นาที"}
+ok   news: latest-headlines teaser stays in the ราคา tab  {"teaser":true}
+ok   news: Investing.com time parsed  "Investing.com · Forex · 30 นาที"
+ok   layout: toolbar does not overlap side panel  {"shot":562,"side":570}
+ok   news calendar: opt-in — off by default (no chart markers, no default pre-news rule)  {"on":false,"marks":0,"newsRules":0,"owns":false}
+ok   news calendar: opt-in switch names the provider and turns the features on  {"has":true,"lbl":" ใช้ปฏิทินข่าวจาก Forex Factory (แหล่งภายนอก): เส้นข่าวบนกราฟ + เตือนก่อนข่าว","on":true}
+[97418:1130/144641.666382:ERROR:sandbox/mac/system_services.cc:35] SetApplicationIsDaemon: Error Domain=NSOSStatusErrorDomain Code=-50 "paramErr: error in user parameter list" (-50)
+FAIL smart alerts: preset button in the ราคา tab adds a Demand/Supply-zone rule  {"side":"sell","btn":true,"rule":true,"zone":null,"mini":true,"nb":0,"ns":0}
+FAIL smart alerts: simulated candle into the zone → toast + history entry with a Thai reason  {"n":0,"toast":false,"mini":0}
+FAIL suite crashed  "Cannot read properties of null (reading 'click') | renderer: "
+
+70/74 passed

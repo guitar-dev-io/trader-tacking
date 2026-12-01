@@ -1,0 +1,7 @@
+{
+  "task_id": "task-drawings-everywhere",
+  "task_description": "Drawings show and sync both ways on Dashboard chart widgets of the same symbol (every TF), hide/show all + per drawing (persisted, synced, allowed while locked), drag/edit drawings on widgets, discoverable layout drag/resize, and fix the BTCUSD 1H widget zero-price bars. MT5 sync unchanged; hidden drawings stay on MT5. Full plan: /Users/anuwat.t/_private/trader-tacking/.agents/tasks/drawings-everywhere/plan.md",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003"],
+  "blocked_reason": null
+}
