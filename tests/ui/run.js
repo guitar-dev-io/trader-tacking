@@ -814,6 +814,8 @@ app.whenReady().then(async () => {
     await require('./trader-scenario')({ A, check, sleep, reqs, walk, candles });
     // BTCUSD widget: no zero-price bars from broken history rows or bid 0 / null quotes (tests/ui/zero-bars-scenario.js)
     await require('./zero-bars-scenario')({ A, check, sleep, reqs, walk });
+    // drawings on dashboard chart widgets (synced with the main chart), hide/show all, layout edit hint + resize (tests/ui/drawings-scenario.js)
+    await require('./drawings-scenario').dashboard({ A, check, sleep, reqs, walk });
     // several MT5 accounts at once (after the dashboard block: the scenario opens/closes the dashboard page itself): two mocked EAs on two ports (real bridges from gen/main/mt5.js)
     await require('./accounts-scenario')({ ROOT, A, ipcMain, check, sleep, reqs });
     // upgrade from price-tracker-app v2.16.3: its localStorage + a schema:3 backup file, in windows of their own (tests/fixtures/v2.16.3)
@@ -1113,6 +1115,9 @@ app.whenReady().then(async () => {
       const dm = JSON.parse(await M.js(`JSON.stringify({ shown: !document.getElementById('dashboard').classList.contains('hidden'), w: document.querySelector('#dashboard .wd') ? Math.round(document.querySelector('#dashboard .wd').getBoundingClientRect().width) : 0, n: document.querySelectorAll('#dashboard .wd').length })`));
       await M.shot('dashboard-mobile');
       check('mobile: dashboard in one column', dm.shown && dm.n > 0 && dm.w > 340, dm);
+      const mdl = JSON.parse(await M.js(`JSON.stringify({ svg: !!document.querySelector('#dashboard .wd-cv svg.wdd-svg'), layers: PT.WDRAW.length })`));
+      const mErr = M.errs.filter((e) => !/net::|Failed to fetch|WebSocket|offline/i.test(e));
+      check('mobile: dashboard chart widgets mount the drawings layer, no console errors', mdl.svg && mdl.layers > 0 && mErr.length === 0, { ...mdl, errs: mErr.slice(0, 3) });
       await M.js(`PT.DASH.close(); true`);
       await M.shot('mobile');
       const real = M.errs.filter((e) => !/net::|Failed to fetch|WebSocket|offline/i.test(e));
