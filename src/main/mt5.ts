@@ -1,7 +1,9 @@
 // MT5 data source (desktop): a TCP server on 127.0.0.1 that the PriceTrackerBridge EA (mt5/PriceTrackerBridge.mq5)
 // connects to from a logged-in MetaTrader 5 terminal. Lines are JSON from the EA and "CMD|a|b" text to the EA.
-// Never trades: the only commands sent are WATCH / HIST / SUB / POS / DEALS / SYMS (read) and OBJ / OBJSYNC / OBJCLR (draw the
-// app's chart drawings as PTD_* objects, EA ≥ 1.07) — see src/core/mt5-protocol.ts and src/core/mt5-drawings.ts.
+// Commands sent: WATCH / HIST / SUB / POS / DEALS / SYMS (read), OBJ / OBJSYNC / OBJCLR (draw the app's chart drawings as
+// PTD_* objects, EA ≥ 1.07) and TRADE (EA ≥ 1.10: close / cancel / change SL-TP / open, `trade()` below). TRADE is the only
+// command that moves money; the caller (src/main/trade-run.ts) gates it behind the trading settings, and the EA has its own
+// off switch. See src/core/mt5-protocol.ts, src/core/mt5-drawings.ts and src/core/mt5-trade.ts.
 import * as net from 'node:net';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -11,6 +13,8 @@ import { fromWire } from '../core/symbol-catalog';
 import type { CatalogEntry, SymbolCatalog } from '../core/symbol-catalog';
 import { clearLine, signature, supportsDraw, syncLines } from '../core/mt5-drawings';
 import type { WireObj } from '../core/mt5-drawings';
+import { itemKey, supportsTrade, toWire, validateBatch } from '../core/mt5-trade';
+import type { TradeItem, TradeResult } from '../core/mt5-trade';
 import { accountFiles, accountIni, backoffMs, presetBytes } from './mt5-accounts';
 import type { Mt5Account } from './mt5-accounts';
 import type { Deal, EAMessage, EAMessageOf, WireBar } from '../core/mt5-protocol';
@@ -34,6 +38,8 @@ export interface Mt5Hooks {
 /** what the EA reports after drawing: open charts of the symbol, objects deleted; `unchanged` = nothing sent (same as last time) */
 export interface DrawAck { symbol: string; charts: number; del: number; sent: number; unchanged?: boolean }
 interface Pending { slot: string; symbol: string; o: ChartRequest; tries?: number }
+/** how long to wait for the EA's answer to one TRADE line */
+export const TRADE_TIMEOUT_MS = 10000;
 interface Waiter<T> { resolve(v: T): void; reject(e: Error): void }
 
 const TF = ['M1', 'M5', 'M15', 'H1', 'H4', 'D1', 'W1'];
@@ -51,6 +57,9 @@ export interface Bridge {
   drawSync(symbol: string, objs: WireObj[], force?: boolean): Promise<DrawAck>;
   /** remove every object the app created: of one symbol, or on all charts when omitted */
   drawClear(symbol?: string): Promise<DrawAck>;
+  /** send orders one after the other and wait for the EA's reply to each; one failure does not stop the rest. Rejects (nothing sent)
+   *  when the EA is not connected / too old or the batch is invalid. A missing reply is reported as unknown and is never retried. */
+  trade(items: TradeItem[], o?: { timeoutMs?: number }): Promise<TradeResult[]>;
   watch(symbols: string[]): void;
   getPositions(): PositionsSnapshot | null;
   info(): Mt5Info | null;
@@ -64,7 +73,7 @@ export interface Bridge {
 /** Create one bridge (one per enabled MT5 account). `id` only labels the log lines. */
 export function createBridge(id = 'a1'): Bridge {
   const st = {
-    dealWait: new Map<string, Waiter<Deal[]>>(), objWait: new Map<string, Waiter<{ charts: number; del: number }>>(), drawn: new Map<string, string>(), wantPos: false, positions: null as PositionsSnapshot | null,
+    dealWait: new Map<string, Waiter<Deal[]>>(), objWait: new Map<string, Waiter<{ charts: number; del: number }>>(), drawn: new Map<string, string>(), tradeWait: new Map<string, Waiter<{ ok: boolean; ticket?: number; msg?: string; code?: number; unknown?: boolean }>>(), tradeChain: Promise.resolve() as Promise<unknown>, wantPos: false, positions: null as PositionsSnapshot | null,
     server: null as net.Server | null, sock: null as net.Socket | null, buf: '', connected: false, info: null as Mt5Info | null,
     reqId: 0, pending: new Map<string, Pending>(), last: {} as Record<string, ChartRequest>, unknown: new Set<string>(), lastTick: 0,
     attempt: 0, backoffUntil: 0, lostAt: 0, retry: undefined as ReturnType<typeof setTimeout> | undefined, stopped: true,
@@ -96,6 +105,8 @@ export function createBridge(id = 'a1'): Bridge {
         if (st.sock !== sock) return;
         const was = st.connected;
         st.sock = null; st.connected = false; st.positions = null; if (was) st.lostAt = Date.now();
+        // an order in flight when the link dropped may or may not have been executed: report it as unknown, do not wait for the timeout
+        for (const [k, w] of [...st.tradeWait]) { st.tradeWait.delete(k); w.resolve({ ok: false, unknown: true, msg: 'EA ตัดการเชื่อมต่อ' }); }
         const k = H(); if (k.positions) k.positions(null);
         log.warn('mt5', 'EA ตัดการเชื่อมต่อ' + tag); k.status(); if (k.disconnect) k.disconnect();
       });
@@ -123,6 +134,7 @@ export function createBridge(id = 'a1'): Bridge {
   }
   function stop(): void {
     st.stopped = true; clearTimeout(st.retry); st.backoffUntil = 0;
+    for (const [k, w] of [...st.tradeWait]) { st.tradeWait.delete(k); w.resolve({ ok: false, unknown: true, msg: 'EA ตัดการเชื่อมต่อ' }); }
     if (st.sock) { try { st.sock.destroy(); } catch (_) { /* closed */ } st.sock = null; }
     if (st.server) { try { st.server.close(); } catch (_) { /* closed */ } st.server = null; }
     st.connected = false;
@@ -210,6 +222,10 @@ export function createBridge(id = 'a1'): Bridge {
         const w = st.objWait.get(String(m.id)); if (w) { st.objWait.delete(String(m.id)); w.resolve({ charts: m.charts || 0, del: m.del || 0 }); }
         break;
       }
+      case 'trade': {
+        const w = st.tradeWait.get(String(m.id)); if (w) { st.tradeWait.delete(String(m.id)); w.resolve({ ok: !!m.ok, ...(m.ticket ? { ticket: m.ticket } : {}), ...(m.msg ? { msg: m.msg } : {}), ...(m.code != null ? { code: m.code } : {}) }); }
+        break;
+      }
       case 'pong': break;
     }
   }
@@ -271,6 +287,41 @@ export function createBridge(id = 'a1'): Bridge {
     if (sym === '*') st.drawn.clear(); else st.drawn.delete(sym);
     return drawSend([clearLine(+rid, sym)], rid, sym, 0);
   }
+  const UNKNOWN_MSG = 'ไม่ทราบผล — ตรวจสอบในรายการออเดอร์';
+  /** one TRADE line → the EA's reply; a timeout resolves as unknown (never retried: a second send could open a second order) */
+  function tradeOne(it: TradeItem, timeoutMs: number): Promise<{ ok: boolean; ticket?: number; msg?: string; code?: number; unknown?: boolean }> {
+    const rid = String(++st.reqId);
+    return new Promise((ok) => {
+      const t = setTimeout(() => { if (st.tradeWait.delete(rid)) ok({ ok: false, unknown: true, msg: UNKNOWN_MSG }); }, timeoutMs);
+      st.tradeWait.set(rid, { resolve: (v) => { clearTimeout(t); ok(v); }, reject: () => { /* never rejected */ } });
+      if (!send(toWire(rid, it))) { clearTimeout(t); st.tradeWait.delete(rid); ok({ ok: false, msg: 'ไม่ได้ส่ง: EA ไม่ได้เชื่อมต่อ' }); }
+    });
+  }
+  function trade(items: TradeItem[], o: { timeoutMs?: number } = {}): Promise<TradeResult[]> {
+    if (!st.connected || !st.info) return Promise.reject(new Error('EA ยังไม่ได้เชื่อมต่อ'));
+    if (!supportsTrade(st.info.caps)) return Promise.reject(new Error('EA รุ่นเก่า — อัปเดต EA เป็น 1.10 ขึ้นไปก่อนจึงจะสั่งออเดอร์ได้'));
+    const check = validateBatch(items);
+    if (!check.ok) return Promise.reject(new Error(check.errors.find(Boolean) || check.error || 'ออเดอร์ไม่ถูกต้อง'));
+    const timeoutMs = o.timeoutMs ?? TRADE_TIMEOUT_MS;
+    // one batch at a time per account: two windows / double clicks must not interleave their orders
+    const run = async (): Promise<TradeResult[]> => {
+      const out: TradeResult[] = [];
+      for (const [i, it] of items.entries()) {
+        const key = itemKey(it, i);
+        log.info('mt5', `สั่งออเดอร์ ${it.op}${'symbol' in it ? ' ' + it.symbol : ''}${'ticket' in it ? ' #' + it.ticket : ''}${'vol' in it && it.vol ? ' ' + it.vol + ' lot' : ''}${tag}`);  
+        const r = await tradeOne(it, timeoutMs);
+        if (r.ok) out.push({ key, ok: true, ...(r.ticket ? { ticket: r.ticket } : {}) });
+        else {
+          log.warn('mt5', `ออเดอร์ไม่สำเร็จ ${it.op}: ${r.msg || 'code ' + r.code}${tag}`);
+          out.push({ key, ok: false, error: r.msg || (r.code != null ? 'โบรกเกอร์ปฏิเสธ (code ' + r.code + ')' : 'ไม่สำเร็จ'), ...(r.unknown ? { unknown: true } : {}) });
+        }
+      }
+      return out;
+    };
+    const p = st.tradeChain.then(run, run);
+    st.tradeChain = p.catch(() => undefined);
+    return p;
+  }
   function watch(symbols: string[]): void {
     alias.clear();
     const out: string[] = [];
@@ -293,7 +344,7 @@ export function createBridge(id = 'a1'): Bridge {
     catalog: st.catalog.length });
   const symbols = (): SymbolCatalog => st.catalog.length ? { from: 'broker', list: st.catalog }
     : st.connected && st.info && st.info.symbols.length ? { from: 'marketwatch', list: st.info.symbols.map((s) => ({ s })) } : { from: 'none', list: [] };
-  return { id, start, stop, request, positions, deals, drawSync, drawClear, watch, getPositions: () => st.positions, info: () => st.info, symbols, status,
+  return { id, start, stop, request, positions, deals, drawSync, drawClear, trade, watch, getPositions: () => st.positions, info: () => st.info, symbols, status,
     link: () => ({ backoffUntil: st.backoffUntil, lostAt: st.lostAt, attempt: st.attempt }) };
 }
 

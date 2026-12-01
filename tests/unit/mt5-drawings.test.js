@@ -89,11 +89,14 @@ test('prefs: off by default, normalized', () => {
   assert.deepEqual(D.normalizeDrawPrefs({ on: true, acc: 'a2' }), { on: true, acc: 'a2' });
   assert.equal(D.supportsDraw(['pos', 'draw']), true); assert.equal(D.supportsDraw(['pos']), false); assert.equal(D.supportsDraw(undefined), false);
 });
-test('protocol: objs reply parses; the EA build bundled with the app has the draw capability and no trading calls', () => {
+test('protocol: objs reply parses; the EA build bundled with the app has the draw and trade capabilities; trading is off by default and every order is checked first', () => {
   assert.equal(P.parseEAMessage('{"t":"objs","id":4,"s":"X","charts":1,"del":0}').t, 'objs');
   const src = fs.readFileSync(path.join(__dirname, '../../mt5/PriceTrackerBridge.mq5'), 'utf8');
-  assert.equal(V.bundledBuild(src), 109); assert.match(src, /\\"build\\":109/); assert.match(src, /\\"draw\\"/); assert.match(src, /\\"syms\\"/);
-  assert.ok(!/\b(OrderSend|OrderSendAsync|CTrade|OrderModify|PositionClose|TradeRequest)\b/.test(src), 'the EA must not contain any trading call');
+  assert.equal(V.bundledBuild(src), 110); assert.match(src, /\\"build\\":110/); assert.match(src, /\\"draw\\"/); assert.match(src, /\\"syms\\"/);
+  assert.match(src, /\\"trade\\"/);
+  assert.match(src, /input bool\s+InpAllowTrading\s*=\s*false;/, 'trading off by default'); assert.match(src, /input bool\s+InpAllowLive\s*=\s*false;/, 'real accounts off by default');
+  assert.ok(!/\b(OrderSendAsync|CTrade|OrderModify)\b/.test(src), 'only the checked OrderSend path');
+  assert.equal(src.match(/\bOrderSend\(/g).length, 1, 'a single place sends orders'); assert.ok(src.indexOf('OrderCheck(rq') < src.indexOf('OrderSend(rq'), 'every order is checked before it is sent');
   for (const c of ['OBJ|', 'OBJSYNC|', 'OBJCLR|']) assert.ok(src.includes(`f[0] == "${c.slice(0, -1)}"`), c);
   assert.ok(src.includes('#define  PT_PREFIX "PTD_"') && D.OBJ_PREFIX === 'PTD_', 'prefix agrees on both sides');
   assert.ok(V.shouldUpdate({ info: { v: 3, build: 105 }, bundled: 107 }).ok, 'an EA 1.05 gets redeployed');

@@ -3,7 +3,7 @@
 // and subscribes through on(). A channel name or payload that doesn't match is a compile error on both sides.
 import type {
   AccountStatus, AppStatus, ApiCmd, ApiCmdResult, ChartMsg, ChartRequest, ClaudeSetupResult, ClaudeStatus, EaUpdateEvent, LogEntry,
-  LogLevel, NetReport, Quote, SettingsPatch, SettingsView, StepsResult,
+  LogLevel, NetReport, Quote, SettingsPatch, SettingsView, StepsResult, TradingPatch, TradingSettings,
 } from './types';
 import type { Mt5Account } from './mt5-accounts';
 import type { Account, Deal, PendingOrder, Position } from '../core/mt5-protocol';
@@ -12,6 +12,7 @@ import type { NotesView } from './journal-notes';
 import type { ImportProgress } from './journal-import';
 import type { WireObj } from '../core/mt5-drawings';
 import type { SymbolCatalog } from '../core/symbol-catalog';
+import type { TradeItem, TradeResult } from '../core/mt5-trade';
 
 export interface PositionsSnapshot { at: number; acct: Account; positions: Position[]; orders: PendingOrder[] }
 export interface JournalStatus { state: 'idle' | 'ready' | 'old-ea' | 'backfill' | 'ok' | 'error' | 'offline'; msg: string }
@@ -38,6 +39,14 @@ export type DrawOp =
   | { op: 'clear'; symbol?: string; account?: string };
 export interface DrawAccountResult { id: string; nickname: string; ok: boolean; charts?: number; del?: number; sent?: number; unchanged?: boolean; error?: string }
 export interface DrawResult { accounts: DrawAccountResult[] }
+/** orders → MT5 (app → EA ≥ 1.10): `accounts` must name every target explicitly (tickets belong to one account; there is no "all accounts") */
+export interface TradeRequest { items: TradeItem[]; accounts: string[] }
+export interface TradeAccountResult {
+  id: string; nickname: string; ok: boolean; /** the account was a demo account (unknown counts as real) */ demo?: boolean;
+  /** why nothing was sent for this account (trading off, real account refused, EA too old, invalid batch…) */
+  error?: string; results: TradeResult[];
+}
+export interface TradeReply { accounts: TradeAccountResult[] }
 export interface Mt5EaInfo { bundled: number | null; running: number | null; auto: boolean }
 export interface SaveFileOptions { title: string; defaultName: string; content: string; ext: string; filterName: string }
 export interface OpenFileOptions { title: string; ext: string; filterName: string }
@@ -89,6 +98,10 @@ export interface InvokeMap {
   /** save a text file through the OS save dialog → the chosen path, or null when cancelled */
   'mt5-positions': [[on: boolean], PositionsSnapshot | null];
   'mt5-draw': [[op: DrawOp], DrawResult];
+  /** send one or many orders; the main process re-validates every item and refuses unless trading is enabled (and live for a real account) */
+  'mt5-trade': [[req: TradeRequest], TradeReply];
+  /** trading switches: no argument = read, a patch = change (enabled needs the accepted rules, live needs enabled) */
+  'trade-settings': [[patch?: TradingPatch], TradingSettings];
   'mt5-deals': [[from: number, to?: number, account?: string], Deal[]];
   /** every symbol the MT5 account offers (EA ≥ 1.09), else its Market Watch names */
   'mt5-symbols': [[account?: string], SymbolCatalog];

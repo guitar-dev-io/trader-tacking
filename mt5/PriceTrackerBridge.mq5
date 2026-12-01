@@ -5,7 +5,8 @@
 //|                                                                   |
 //| Setup (once):                                                     |
 //|  1. Tools > Options > Expert Advisors:                            |
-//|       - Allow algorithmic trading is NOT needed (read-only EA)    |
+//|       - Allow algorithmic trading is needed ONLY if you want to   |
+//|         send orders from Price Tracker (see v1.10 below)         |
 //|       - Allow WebRequest for listed URL: add 127.0.0.1            |
 //|  2. In Price Tracker choose data source "MT5"                     |
 //|  3. Drag this EA onto any chart (keep that chart open)            |
@@ -15,24 +16,39 @@
 //| (7788, 7789, ...). Price Tracker sets it for you when it starts   |
 //| the terminal (MQL5/Presets/PriceTrackerBridge-<account>.set).     |
 //|                                                                   |
-//| The EA never places or changes orders. It READS prices and (when  |
-//| asked) your own positions, pending orders and deal history, and   |
+//| By default the EA never places or changes orders. It READS prices |
+//| and (when asked) your own positions, pending orders and deal      |
+//| history, and                                                      |
 //| (v1.07, only if you turn it on in Price Tracker) it draws the     |
 //| lines you drew in the app as chart objects named PTD_<id>. It     |
 //| creates / updates / deletes only objects with that prefix and     |
-//| never touches your own objects. No trading permission is needed.  |
+//| never touches your own objects.                                   |
 //| Objects live in this terminal only (MT5 mobile does not show them).|
 //| v1.09: on request it also lists the symbol names this account     |
 //| offers (name, description, path), read-only; listing does not add |
 //| anything to Market Watch.                                         |
+//| v1.10: TRADE commands (close / cancel / change SL-TP / open, one  |
+//| order per line). OFF by default: nothing is sent to the broker    |
+//| unless you set InpAllowTrading = true AND allow algo trading in   |
+//| the terminal. Real-money accounts additionally need InpAllowLive. |
+//| Price Tracker is only a tool that executes YOUR decisions; it     |
+//| gives no advice or signals and you alone are responsible for      |
+//| every order and loss. The EA re-checks every order itself (it     |
+//| never trusts the app): max 10 lots per order, the symbol's min /  |
+//| max / step, free margin, SL/TP on the right side of the price,    |
+//| optional total exposure, and at most 20 orders per 10 seconds.    |
+//| An order over a limit is REJECTED with the reason, never changed. |
 //+------------------------------------------------------------------+
 #property copyright "Price Tracker"
-#property version   "1.09"   // keep in sync with "build" in the hello message (1.09 -> 109)
-#property description "Sends ticks and candles to Price Tracker (127.0.0.1). Never trades. Can draw the app's lines as PTD_ chart objects."
+#property version   "1.10"   // keep in sync with "build" in the hello message (1.10 -> 110)
+#property description "Sends ticks and candles to Price Tracker (127.0.0.1). Can draw the app's lines as PTD_ chart objects. Trading is OFF unless InpAllowTrading = true."
 
 input string InpHost    = "127.0.0.1"; // Price Tracker address
 input int    InpPort    = 7788;        // Price Tracker MT5 port (one port per MT5 account / terminal)
 input int    InpTimerMs = 100;         // How often to send prices (ms)
+input bool   InpAllowTrading  = false; // Let Price Tracker send orders (OFF = every TRADE command is rejected). Also needs "Allow algorithmic trading"
+input bool   InpAllowLive     = false; // ...also on REAL-money accounts (OFF = demo / contest accounts only)
+input double InpMaxTotalLots  = 0;     // Optional: most lots open at once (positions + pending orders, all symbols). 0 = no limit
 
 struct SubInfo
   {
@@ -56,6 +72,11 @@ datetime g_lastTry = 0;
 bool     g_warned4014 = false;
 #define  PT_PREFIX "PTD_"        // every chart object this EA creates starts with this; it never touches any other object
 #define  PT_TIP    "Price Tracker: "   // tooltip = PT_TIP + symbol (to find objects left behind when a chart changes symbol)
+#define  PT_MAX_LOTS    10.0     // hard limit per order, whatever the app sends
+#define  PT_MAX_RATE    20       // at most this many TRADE lines per PT_RATE_SECS (a bulk call is 20 orders at most)
+#define  PT_RATE_SECS   10
+#define  PT_TAG         "PT"     // order comment of the orders this EA closes
+datetime g_tradeAt[];            // times of the latest TRADE lines (rate limit)
 bool     g_posSub = false;       // app wants positions/orders pushed when they change
 string   g_posLast = "";
 uint     g_posAt = 0;
@@ -85,11 +106,13 @@ void   DrawObj(const string &f[], int n);
 void   ApplyObj(long cid, string name, string kind, ENUM_OBJECT ot, int np, datetime &tm[], double &pr[], color clr, int width, int style, int size, string text, string sym);
 void   DrawSync(string id, string sym, string keysCsv);
 void   DrawClear(string id, string sym);
+void   TradeCommand(const string &f[], int n);
 //+------------------------------------------------------------------+
 int OnInit()
   {
    EventSetMillisecondTimer((int)MathMax(20, InpTimerMs));
    Print("PriceTrackerBridge: started, connecting to ", InpHost, ":", InpPort);
+   Print("PriceTrackerBridge: trading ", InpAllowTrading ? "ENABLED (InpAllowTrading)" : "OFF (read-only)", InpAllowTrading && InpAllowLive ? ", real accounts allowed" : "");
    return(INIT_SUCCEEDED);
   }
 //+------------------------------------------------------------------+
@@ -207,7 +230,7 @@ bool EnsureConnected()
    string server   = AccountInfoString(ACCOUNT_SERVER);
    string currency = AccountInfoString(ACCOUNT_CURRENCY);
    long   login    = (long)AccountInfoInteger(ACCOUNT_LOGIN);
-   string hello = StringFormat("{\"t\":\"hello\",\"v\":3,\"build\":109,\"caps\":[\"pos\",\"deals\",\"balance\",\"acct\",\"draw\",\"syms\"],\"broker\":\"%s\",\"company\":\"%s\",\"server\":\"%s\",\"login\":%I64d,\"currency\":\"%s\",\"port\":%d,\"offset\":%I64d,\"symbols\":[%s]}",
+   string hello = StringFormat("{\"t\":\"hello\",\"v\":3,\"build\":110,\"caps\":[\"pos\",\"deals\",\"balance\",\"acct\",\"draw\",\"syms\",\"trade\"],\"broker\":\"%s\",\"company\":\"%s\",\"server\":\"%s\",\"login\":%I64d,\"currency\":\"%s\",\"port\":%d,\"offset\":%I64d,\"symbols\":[%s]}",
                                Esc(company), Esc(company), Esc(server), login, Esc(currency), (int)InpPort, g_offset, MarketWatchJson());
    return SendLine(hello);
   }
@@ -262,6 +285,11 @@ void ReadCommands()
 //|   DEALS|id|fromUnix|toUnix      my deal history (UTC, read-only)   |
 //|   PING                                                             |
 //|   SYMS|id   every symbol of this account: name, description, path (1.09, read-only)|
+//| Trading (v1.10; rejected unless InpAllowTrading; one reply per line):|
+//|   TRADE|id|CLOSE|ticket|vol            close a position (vol 0 = all)|
+//|   TRADE|id|CANCEL|ticket               delete a pending order       |
+//|   TRADE|id|MODIFY|ticket|sl|tp         change SL / TP (0 = clear)   |
+//|   TRADE|id|OPEN|sym|side|type|vol|price|sl|tp|comment  (type market/limit/stop)|
 //| Drawing (v1.07, chart objects named PTD_* only; times are UTC):   |
 //|   OBJ|sym|key|KIND|t1|p1|t2|p2|t3|p3|color|width|style|size|text  |
 //|   OBJSYNC|id|sym|key1,key2   delete my objects of sym not listed   |
@@ -332,6 +360,11 @@ void HandleCommand(string line)
    if(f[0] == "OBJCLR" && n >= 3)
      {
       DrawClear(f[1], PtDec(f[2]));
+      return;
+     }
+   if(f[0] == "TRADE")
+     {
+      TradeCommand(f, n);
       return;
      }
    if(f[0] == "SYMS" && n >= 2)
@@ -746,5 +779,471 @@ void DrawClear(string id, string sym)
       ChartRedraw(cid);
      }
    SendLine(StringFormat("{\"t\":\"objs\",\"id\":%I64d,\"s\":\"%s\",\"charts\":%d,\"del\":%d}", StringToInteger(id), Esc(sym), charts, del));
+  }
+//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
+//| Trading (v1.10). Everything below runs only for a TRADE line and   |
+//| only after TradeGate() said yes. Orders are rejected, never        |
+//| changed: a volume that is not exactly valid is not rounded.        |
+//+------------------------------------------------------------------+
+void TradeReply(string id, bool ok, ulong ticket, uint code, string msg)
+  {
+   SendLine(StringFormat("{\"t\":\"trade\",\"id\":%I64d,\"ok\":%s,\"ticket\":%I64u,\"code\":%u,\"msg\":\"%s\"}",
+                         StringToInteger(id), ok ? "true" : "false", ticket, code, EscTxt(msg)));
+  }
+//+------------------------------------------------------------------+
+// Master switch, account type, terminal permission and rate limit. Replies (and returns false) when the order must not go on.
+bool TradeGate(string id)
+  {
+   if(!InpAllowTrading)
+     {
+      TradeReply(id, false, 0, 0, "trading is OFF in the EA (input InpAllowTrading = false)");
+      return false;
+     }
+   if(AccountInfoInteger(ACCOUNT_TRADE_MODE) == ACCOUNT_TRADE_MODE_REAL && !InpAllowLive)
+     {
+      TradeReply(id, false, 0, 0, "real-money account: set the EA input InpAllowLive = true to allow it");
+      return false;
+     }
+   if(!TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) || !MQLInfoInteger(MQL_TRADE_ALLOWED))
+     {
+      TradeReply(id, false, 0, 0, "algorithmic trading is not allowed in the terminal / for this EA");
+      return false;
+     }
+   if(!AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) || !AccountInfoInteger(ACCOUNT_TRADE_EXPERT))
+     {
+      TradeReply(id, false, 0, 0, "the account does not allow trading by EAs");
+      return false;
+     }
+   // a bulk call is 20 orders at most: more than 20 lines in 10 seconds is refused (the EA cannot see the app's batches)
+   datetime now = TimeLocal();
+   int keep = 0, total = ArraySize(g_tradeAt);
+   for(int i = 0; i < total; i++)
+      if(now - g_tradeAt[i] < PT_RATE_SECS)
+         g_tradeAt[keep++] = g_tradeAt[i];
+   ArrayResize(g_tradeAt, keep);
+   if(keep >= PT_MAX_RATE)
+     {
+      TradeReply(id, false, 0, 0, "too many orders: at most 20 per 10 seconds, wait and send the rest again");
+      return false;
+     }
+   ArrayResize(g_tradeAt, keep + 1);
+   g_tradeAt[keep] = now;
+   return true;
+  }
+//+------------------------------------------------------------------+
+// The volume must already be valid for the symbol (min / max / step) and within the 10 lot limit. No rounding, no splitting.
+bool TradeVolume(string sym, double v, string &err)
+  {
+   double mn = SymbolInfoDouble(sym, SYMBOL_VOLUME_MIN), mx = SymbolInfoDouble(sym, SYMBOL_VOLUME_MAX), st = SymbolInfoDouble(sym, SYMBOL_VOLUME_STEP);
+   if(!MathIsValidNumber(v) || v <= 0)
+     {
+      err = "volume must be above 0";
+      return false;
+     }
+   if(v > PT_MAX_LOTS + 1e-9)
+     {
+      err = "volume is above the 10 lot limit per order";
+      return false;
+     }
+   if(st <= 0)
+      st = 0.01;
+   if(v < mn - 1e-9)
+     {
+      err = StringFormat("volume is below the symbol minimum (%s)", DoubleToString(mn, 2));
+      return false;
+     }
+   if(mx > 0 && v > mx + 1e-9)
+     {
+      err = StringFormat("volume is above the symbol maximum (%s); the EA does not split orders", DoubleToString(mx, 2));
+      return false;
+     }
+   double nv = NormalizeDouble(mn + MathRound((v - mn) / st) * st, 8);
+   if(MathAbs(nv - v) > st * 1e-4)
+     {
+      err = StringFormat("volume is not a multiple of the symbol lot step (%s)", DoubleToString(st, 2));
+      return false;
+     }
+   return true;
+  }
+//+------------------------------------------------------------------+
+// SL / TP against the reference price (buy: SL below, TP above; sell: the opposite) and the broker's stops level. 0 = not set.
+bool TradeSltp(string sym, bool buy, double ref, double sl, double tp, string &err)
+  {
+   double pt = SymbolInfoDouble(sym, SYMBOL_POINT);
+   double lvl = (double)SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL) * pt;
+   if(!MathIsValidNumber(sl) || !MathIsValidNumber(tp) || sl < 0 || tp < 0)
+     {
+      err = "SL / TP must be prices (0 = not set)";
+      return false;
+     }
+   if(buy)
+     {
+      if(sl > 0 && sl > ref - lvl)
+        {
+         err = "BUY: SL must be below the price (and outside the broker's stops level)";
+         return false;
+        }
+      if(tp > 0 && tp < ref + lvl)
+        {
+         err = "BUY: TP must be above the price (and outside the broker's stops level)";
+         return false;
+        }
+     }
+   else
+     {
+      if(sl > 0 && sl < ref + lvl)
+        {
+         err = "SELL: SL must be above the price (and outside the broker's stops level)";
+         return false;
+        }
+      if(tp > 0 && tp > ref - lvl)
+        {
+         err = "SELL: TP must be below the price (and outside the broker's stops level)";
+         return false;
+        }
+     }
+   return true;
+  }
+//+------------------------------------------------------------------+
+// true when a price is inside the broker's freeze level around `price` (the order / position cannot be touched then)
+bool TradeFrozen(string sym, double price, double a, double b)
+  {
+   double fz = (double)SymbolInfoInteger(sym, SYMBOL_TRADE_FREEZE_LEVEL) * SymbolInfoDouble(sym, SYMBOL_POINT);
+   if(fz <= 0)
+      return false;
+   return (a > 0 && MathAbs(a - price) <= fz) || (b > 0 && MathAbs(b - price) <= fz);
+  }
+//+------------------------------------------------------------------+
+double TradeOpenLots()
+  {
+   double t = 0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+      if(PositionGetTicket(i) > 0)
+         t += PositionGetDouble(POSITION_VOLUME);
+   for(int i = OrdersTotal() - 1; i >= 0; i--)
+      if(OrderGetTicket(i) > 0)
+         t += OrderGetDouble(ORDER_VOLUME_CURRENT);
+   return t;
+  }
+//+------------------------------------------------------------------+
+ENUM_ORDER_TYPE_FILLING TradeFilling(string sym)
+  {
+   long m = SymbolInfoInteger(sym, SYMBOL_FILLING_MODE);
+   if((m & SYMBOL_FILLING_FOK) != 0)
+      return ORDER_FILLING_FOK;      // all or nothing: never a surprise partial fill
+   if((m & SYMBOL_FILLING_IOC) != 0)
+      return ORDER_FILLING_IOC;
+   return ORDER_FILLING_RETURN;
+  }
+//+------------------------------------------------------------------+
+// OrderCheck first (broker rules, margin), OrderSend only when the check passed. `ticket` = what to report for close / modify.
+void TradeExec(string id, MqlTradeRequest &rq, ulong ticket)
+  {
+   MqlTradeCheckResult ck;
+   ZeroMemory(ck);
+   ResetLastError();
+   bool chk = OrderCheck(rq, ck);
+   if(ck.retcode == TRADE_RETCODE_NO_CHANGES)
+     {
+      TradeReply(id, true, ticket, ck.retcode, "no change (already set)");
+      return;
+     }
+   if(!chk || (ck.retcode != 0 && ck.retcode != TRADE_RETCODE_DONE))
+     {
+      TradeReply(id, false, 0, (ck.retcode != 0 ? ck.retcode : (uint)GetLastError()), "rejected by the check: " + ck.comment);
+      return;
+     }
+   MqlTradeResult rs;
+   ZeroMemory(rs);
+   ResetLastError();
+   bool sent = OrderSend(rq, rs);
+   bool good = sent && (rs.retcode == TRADE_RETCODE_DONE || rs.retcode == TRADE_RETCODE_PLACED || rs.retcode == TRADE_RETCODE_DONE_PARTIAL);
+   ulong tk = (ticket > 0) ? ticket : (rs.order > 0 ? rs.order : rs.deal);
+   string msg = rs.comment;
+   if(good && rs.retcode == TRADE_RETCODE_DONE_PARTIAL)
+      msg = "partly filled: " + DoubleToString(rs.volume, 2) + " lot";
+   // log only what was done, never anything about the account
+   PrintFormat("PriceTrackerBridge: %s %s ticket %I64u vol %s -> %s (%u)", EnumToString(rq.action), rq.symbol, tk, DoubleToString(rq.volume, 2), good ? "ok" : "failed", rs.retcode);
+   TradeReply(id, good, good ? tk : 0, rs.retcode, msg);
+  }
+//+------------------------------------------------------------------+
+// Free margin and total exposure for a NEW order of `vol` lots. Returns false (after replying) when it must not be sent.
+bool TradeRisk(string id, string sym, ENUM_ORDER_TYPE ot, double vol, double price)
+  {
+   if(InpMaxTotalLots > 0 && TradeOpenLots() + vol > InpMaxTotalLots + 1e-9)
+     {
+      TradeReply(id, false, 0, 0, StringFormat("total exposure would exceed the limit of %s lot (InpMaxTotalLots)", DoubleToString(InpMaxTotalLots, 2)));
+      return false;
+     }
+   double need = 0;
+   if(OrderCalcMargin(ot, sym, vol, price, need) && need > AccountInfoDouble(ACCOUNT_MARGIN_FREE))
+     {
+      TradeReply(id, false, 0, 0, StringFormat("not enough free margin: needs %s, free %s", DoubleToString(need, 2), DoubleToString(AccountInfoDouble(ACCOUNT_MARGIN_FREE), 2)));
+      return false;
+     }
+   return true;
+  }
+//+------------------------------------------------------------------+
+void TradeOpen(string id, const string &f[], int n)
+  {
+   // TRADE|id|OPEN|sym|side|type|vol|price|sl|tp|comment
+   if(n < 10)
+     {
+      TradeReply(id, false, 0, 0, "OPEN needs symbol, side, type, volume, price, sl, tp");
+      return;
+     }
+   string sym = PtDec(f[3]), side = f[4], type = f[5], err = "";
+   double vol = StringToDouble(f[6]), price = StringToDouble(f[7]), sl = StringToDouble(f[8]), tp = StringToDouble(f[9]);
+   string cmt = (n >= 11) ? PtDec(f[10]) : "";
+   if(StringLen(cmt) > 31)
+      cmt = StringSubstr(cmt, 0, 31);
+   if((side != "buy" && side != "sell") || (type != "market" && type != "limit" && type != "stop"))
+     {
+      TradeReply(id, false, 0, 0, "unknown side or order type");
+      return;
+     }
+   if(!SymbolSelect(sym, true))
+     {
+      TradeReply(id, false, 0, 0, "unknown symbol " + sym);
+      return;
+     }
+   if(!TradeVolume(sym, vol, err))
+     {
+      TradeReply(id, false, 0, 0, err);
+      return;
+     }
+   bool buy = (side == "buy");
+   int dg = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+   double bid = SymbolInfoDouble(sym, SYMBOL_BID), ask = SymbolInfoDouble(sym, SYMBOL_ASK);
+   if(bid <= 0 || ask <= 0)
+     {
+      TradeReply(id, false, 0, 0, "no price for " + sym);
+      return;
+     }
+   MqlTradeRequest rq;
+   ZeroMemory(rq);
+   rq.symbol = sym;
+   rq.volume = vol;
+   rq.deviation = 20;
+   rq.comment = cmt;
+   rq.type_filling = TradeFilling(sym);
+   double entry, ref;               // entry = price the order is placed at, ref = price SL / TP are compared with
+   if(type == "market")
+     {
+      rq.action = TRADE_ACTION_DEAL;
+      rq.type = buy ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
+      entry = buy ? ask : bid;
+      ref = buy ? bid : ask;
+     }
+   else
+     {
+      double lvl = (double)SymbolInfoInteger(sym, SYMBOL_TRADE_STOPS_LEVEL) * SymbolInfoDouble(sym, SYMBOL_POINT);
+      if(!MathIsValidNumber(price) || price <= 0)
+        {
+         TradeReply(id, false, 0, 0, "a pending order needs a price");
+         return;
+        }
+      price = NormalizeDouble(price, dg);
+      bool below = (buy == (type == "limit"));        // buy limit and sell stop wait below the market
+      double mk = buy ? ask : bid;
+      if((below && price > mk - lvl) || (!below && price < mk + lvl))
+        {
+         TradeReply(id, false, 0, 0, below ? "pending price must be below the market (and outside the broker's stops level)" : "pending price must be above the market (and outside the broker's stops level)");
+         return;
+        }
+      rq.action = TRADE_ACTION_PENDING;
+      rq.type = buy ? (type == "limit" ? ORDER_TYPE_BUY_LIMIT : ORDER_TYPE_BUY_STOP) : (type == "limit" ? ORDER_TYPE_SELL_LIMIT : ORDER_TYPE_SELL_STOP);
+      rq.type_time = ORDER_TIME_GTC;
+      rq.type_filling = ORDER_FILLING_RETURN;
+      entry = price;
+      ref = price;
+      rq.price = price;
+     }
+   if(!TradeSltp(sym, buy, ref, sl, tp, err))
+     {
+      TradeReply(id, false, 0, 0, err);
+      return;
+     }
+   if(type == "market")
+      rq.price = entry;
+   rq.sl = (sl > 0) ? NormalizeDouble(sl, dg) : 0;
+   rq.tp = (tp > 0) ? NormalizeDouble(tp, dg) : 0;
+   if(!TradeRisk(id, sym, rq.type, vol, entry))
+      return;
+   TradeExec(id, rq, 0);
+  }
+//+------------------------------------------------------------------+
+void TradeClose(string id, const string &f[], int n)
+  {
+   // TRADE|id|CLOSE|ticket|vol   (vol 0 = the whole position)
+   if(n < 5)
+     {
+      TradeReply(id, false, 0, 0, "CLOSE needs ticket and volume");
+      return;
+     }
+   ulong tk = (ulong)StringToInteger(f[3]);
+   double v = StringToDouble(f[4]);
+   string err = "";
+   if(tk == 0 || !PositionSelectByTicket(tk))
+     {
+      TradeReply(id, false, 0, 0, "position not found (already closed?)");
+      return;
+     }
+   string sym = PositionGetString(POSITION_SYMBOL);
+   double pv = PositionGetDouble(POSITION_VOLUME);
+   bool buy = (PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY);
+   double vol = (v <= 0) ? pv : v;
+   if(vol > pv + 1e-9)
+     {
+      TradeReply(id, false, 0, 0, "volume is larger than the position");
+      return;
+     }
+   if(v <= 0 && pv > PT_MAX_LOTS + 1e-9)
+     {
+      TradeReply(id, false, 0, 0, "position is above 10 lot: close it in parts of at most 10 lot");
+      return;
+     }
+   if(!TradeVolume(sym, vol, err))
+     {
+      TradeReply(id, false, 0, 0, err);
+      return;
+     }
+   double bid = SymbolInfoDouble(sym, SYMBOL_BID), ask = SymbolInfoDouble(sym, SYMBOL_ASK);
+   if(TradeFrozen(sym, buy ? bid : ask, PositionGetDouble(POSITION_SL), PositionGetDouble(POSITION_TP)))
+     {
+      TradeReply(id, false, 0, 0, "the position's SL / TP is inside the broker's freeze level: it cannot be closed right now");
+      return;
+     }
+   MqlTradeRequest rq;
+   ZeroMemory(rq);
+   rq.action = TRADE_ACTION_DEAL;
+   rq.position = tk;
+   rq.symbol = sym;
+   rq.volume = vol;
+   rq.type = buy ? ORDER_TYPE_SELL : ORDER_TYPE_BUY;
+   rq.price = buy ? bid : ask;
+   rq.deviation = 20;
+   rq.comment = PT_TAG;
+   rq.type_filling = TradeFilling(sym);
+   TradeExec(id, rq, tk);
+  }
+//+------------------------------------------------------------------+
+void TradeCancel(string id, const string &f[], int n)
+  {
+   // TRADE|id|CANCEL|ticket
+   if(n < 4)
+     {
+      TradeReply(id, false, 0, 0, "CANCEL needs a ticket");
+      return;
+     }
+   ulong tk = (ulong)StringToInteger(f[3]);
+   if(tk == 0 || !OrderSelect(tk))
+     {
+      TradeReply(id, false, 0, 0, "pending order not found (already filled or deleted?)");
+      return;
+     }
+   string sym = OrderGetString(ORDER_SYMBOL);
+   bool buy = (StringFind(EnumToString((ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE)), "BUY") >= 0);
+   if(TradeFrozen(sym, buy ? SymbolInfoDouble(sym, SYMBOL_ASK) : SymbolInfoDouble(sym, SYMBOL_BID), OrderGetDouble(ORDER_PRICE_OPEN), 0))
+     {
+      TradeReply(id, false, 0, 0, "the order is inside the broker's freeze level: it cannot be deleted right now");
+      return;
+     }
+   MqlTradeRequest rq;
+   ZeroMemory(rq);
+   rq.action = TRADE_ACTION_REMOVE;
+   rq.order = tk;
+   TradeExec(id, rq, tk);
+  }
+//+------------------------------------------------------------------+
+void TradeModify(string id, const string &f[], int n)
+  {
+   // TRADE|id|MODIFY|ticket|sl|tp   (0 = clear)
+   if(n < 6)
+     {
+      TradeReply(id, false, 0, 0, "MODIFY needs ticket, sl and tp");
+      return;
+     }
+   ulong tk = (ulong)StringToInteger(f[3]);
+   double sl = StringToDouble(f[4]), tp = StringToDouble(f[5]);
+   string err = "";
+   MqlTradeRequest rq;
+   ZeroMemory(rq);
+   if(tk > 0 && PositionSelectByTicket(tk))
+     {
+      string sym = PositionGetString(POSITION_SYMBOL);
+      int dg = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+      bool buy = (PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY);
+      double px = buy ? SymbolInfoDouble(sym, SYMBOL_BID) : SymbolInfoDouble(sym, SYMBOL_ASK);
+      if(!TradeSltp(sym, buy, px, sl, tp, err))
+        {
+         TradeReply(id, false, 0, 0, err);
+         return;
+        }
+      if(TradeFrozen(sym, px, PositionGetDouble(POSITION_SL), PositionGetDouble(POSITION_TP)))
+        {
+         TradeReply(id, false, 0, 0, "the position's SL / TP is inside the broker's freeze level: it cannot be changed right now");
+         return;
+        }
+      rq.action = TRADE_ACTION_SLTP;
+      rq.position = tk;
+      rq.symbol = sym;
+      rq.sl = (sl > 0) ? NormalizeDouble(sl, dg) : 0;
+      rq.tp = (tp > 0) ? NormalizeDouble(tp, dg) : 0;
+      TradeExec(id, rq, tk);
+      return;
+     }
+   if(tk > 0 && OrderSelect(tk))
+     {
+      string sym = OrderGetString(ORDER_SYMBOL);
+      int dg = (int)SymbolInfoInteger(sym, SYMBOL_DIGITS);
+      bool buy = (StringFind(EnumToString((ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE)), "BUY") >= 0);
+      double pr = OrderGetDouble(ORDER_PRICE_OPEN);
+      if(!TradeSltp(sym, buy, pr, sl, tp, err))
+        {
+         TradeReply(id, false, 0, 0, err);
+         return;
+        }
+      if(TradeFrozen(sym, buy ? SymbolInfoDouble(sym, SYMBOL_ASK) : SymbolInfoDouble(sym, SYMBOL_BID), pr, 0))
+        {
+         TradeReply(id, false, 0, 0, "the order is inside the broker's freeze level: it cannot be changed right now");
+         return;
+        }
+      rq.action = TRADE_ACTION_MODIFY;
+      rq.order = tk;
+      rq.symbol = sym;
+      rq.price = pr;
+      rq.stoplimit = OrderGetDouble(ORDER_PRICE_STOPLIMIT);
+      rq.type_time = (ENUM_ORDER_TYPE_TIME)OrderGetInteger(ORDER_TYPE_TIME);
+      rq.expiration = (datetime)OrderGetInteger(ORDER_TIME_EXPIRATION);
+      rq.sl = (sl > 0) ? NormalizeDouble(sl, dg) : 0;
+      rq.tp = (tp > 0) ? NormalizeDouble(tp, dg) : 0;
+      TradeExec(id, rq, tk);
+      return;
+     }
+   TradeReply(id, false, 0, 0, "ticket not found (closed, filled or deleted?)");
+  }
+//+------------------------------------------------------------------+
+void TradeCommand(const string &f[], int n)
+  {
+   if(n < 3)
+      return;
+   string id = f[1];
+   if(!TradeGate(id))
+      return;
+   if(f[2] == "OPEN")
+      TradeOpen(id, f, n);
+   else
+      if(f[2] == "CLOSE")
+         TradeClose(id, f, n);
+      else
+         if(f[2] == "CANCEL")
+            TradeCancel(id, f, n);
+         else
+            if(f[2] == "MODIFY")
+               TradeModify(id, f, n);
+            else
+               TradeReply(id, false, 0, 0, "unknown trade operation");
   }
 //+------------------------------------------------------------------+

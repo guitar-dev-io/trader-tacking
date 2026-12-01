@@ -1,5 +1,6 @@
-// Messages between the read-only MT5 EA (mt5/PriceTrackerBridge.mq5) and the app (mt5.js), one JSON object per line.
-// Times are UTC unix seconds unless the name says ms. Nothing in this protocol can place, change or close an order.
+// Messages between the MT5 EA (mt5/PriceTrackerBridge.mq5) and the app (mt5.js), one JSON object per line.
+// Times are UTC unix seconds unless the name says ms. Only the TRADE command (EA ≥ 1.10, cap 'trade', see src/core/mt5-trade.ts)
+// can place, change or close an order, and the EA refuses it unless the user switched trading on in the EA inputs.
 // EA ≥ 1.07 can also draw chart objects for the app (OBJ / OBJSYNC / OBJCLR, see src/core/mt5-drawings.ts); older EAs ignore those lines.
 // EA ≥ 1.09 (cap 'syms') lists every symbol the account offers on SYMS (read-only, see src/core/symbol-catalog.ts).
 
@@ -75,14 +76,16 @@ export type EAMessage =
   /** EA ≥ 1.09: answer to SYMS — every symbol of the account as [name, description, path] rows, sent in chunks
    *  (n = total, done = 1 on the last chunk); parse the rows with fromWire (src/core/symbol-catalog.ts) */
   | { t: 'syms'; id: number | string; n?: number; done?: number; list: unknown[] }
+  /** EA ≥ 1.10: the answer to ONE TRADE line (see src/core/mt5-trade.ts): ok + the order / position ticket, or the broker's retcode and a message */
+  | { t: 'trade'; id: number | string; ok: boolean; ticket?: number; code?: number; msg?: string }
   | { t: 'pong' };
 
 export type EAMessageOf<T extends EAMessage['t']> = Extract<EAMessage, { t: T }>;
 
-/** app → EA: the only commands the EA understands. None can trade: the first group reads data, OBJ* only draws / removes
- *  chart objects named PTD_* (EA ≥ 1.07). */
-export type EACommand = 'WATCH' | 'HIST' | 'SUB' | 'POS' | 'DEALS' | 'PING' | 'SYMS' | 'OBJ' | 'OBJSYNC' | 'OBJCLR';
-export const EA_COMMANDS: readonly EACommand[] = ['WATCH', 'HIST', 'SUB', 'POS', 'DEALS', 'PING', 'SYMS', 'OBJ', 'OBJSYNC', 'OBJCLR'];
+/** app → EA: the only commands the EA understands. The first group reads data, OBJ* only draws / removes chart objects
+ *  named PTD_* (EA ≥ 1.07). TRADE (EA ≥ 1.10) is the only one that can trade. */
+export type EACommand = 'WATCH' | 'HIST' | 'SUB' | 'POS' | 'DEALS' | 'PING' | 'SYMS' | 'OBJ' | 'OBJSYNC' | 'OBJCLR' | 'TRADE';
+export const EA_COMMANDS: readonly EACommand[] = ['WATCH', 'HIST', 'SUB', 'POS', 'DEALS', 'PING', 'SYMS', 'OBJ', 'OBJSYNC', 'OBJCLR', 'TRADE'];
 
 /** Parse one line from the EA; null when it is not a known message. */
 export function parseEAMessage(line: string): EAMessage | null {
@@ -90,10 +93,10 @@ export function parseEAMessage(line: string): EAMessage | null {
   try { m = JSON.parse(line); } catch { return null; }
   if (!m || typeof m !== 'object') return null;
   const t = (m as { t?: unknown }).t;
-  return typeof t === 'string' && ['hello', 'tick', 'bars', 'bar', 'pos', 'deals', 'err', 'unknown', 'objs', 'syms', 'pong'].includes(t) ? (m as EAMessage) : null;
+  return typeof t === 'string' && ['hello', 'tick', 'bars', 'bar', 'pos', 'deals', 'err', 'unknown', 'objs', 'syms', 'trade', 'pong'].includes(t) ? (m as EAMessage) : null;
 }
 
-/** True when a command line sent to the EA is one of the known non-trading commands (data reads, chart objects). */
-export const isReadOnlyCommand = (line: string): boolean => EA_COMMANDS.includes(line.split('|')[0] as EACommand);
+/** True when a command line sent to the EA is one of the known non-trading commands (data reads, chart objects): false for TRADE and for anything unknown. */
+export const isReadOnlyCommand = (line: string): boolean => { const c = line.split('|')[0] as EACommand; return c !== 'TRADE' && EA_COMMANDS.includes(c); };
 /** EA ≥ 1.09 answers SYMS with the account's full symbol list */
 export const supportsSymbols = (caps: readonly string[] | null | undefined): boolean => !!caps && caps.includes('syms');
