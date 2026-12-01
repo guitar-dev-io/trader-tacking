@@ -6,6 +6,7 @@
   import About from '../about/About.svelte';
   import LegalLinks from '../legal/LegalLinks.svelte';
   import RiskRules from '../risk/RiskRules.svelte';
+  import RefPriceToggle from './RefPriceToggle.svelte';
   import AccountsPanel from '../accounts/AccountsPanel.svelte';
   import { HAS_VCG } from '../../platform/flags';
   import { S, store, THEME, setMainCfg } from '../../state';
@@ -307,6 +308,7 @@
             <div class="ea-auto"><label class="chk"><input type="checkbox" id="st-ea-auto" bind:checked={f.eaAuto} disabled={!hasEA}> อัปเดต EA อัตโนมัติ</label><span id="st-ea-ver" class="muted">{eaVer}</span>
               <span class="btns"><button id="st-ea-update" disabled={!hasEA || eaBusy} onclick={updateEA}><Icon name="refresh-cw" />อัปเดต EA ตอนนี้</button><button id="st-ea-editor" disabled={!hasEA} onclick={openEditor}><Icon name="file-text" />เปิด MetaEditor</button></span></div>
             <p class="muted ea-auto-note">เมื่อแอปมี EA รุ่นใหม่ แอปจะคัดลอกและ compile ให้เอง โดยไม่ต้องเปิด MetaEditor — EA บนกราฟโหลดรุ่นใหม่เอง</p>
+            {#if caps.mt5}<RefPriceToggle />{/if}
             <details><summary>ขั้นสูง: ติดตั้ง EA เอง / เปลี่ยนพอร์ต</summary>
               <div class="row"><label for="st-mt5-port">พอร์ต MT5{caps.accounts ? ' (บัญชีแรก)' : ''}</label><input id="st-mt5-port" type="number" min="1024" max="65535" bind:value={f.mt5port}><button id="st-save-ea" disabled={!vcg.saveEA} onclick={saveEA}><Icon name="download" />บันทึกไฟล์ EA</button></div>
               <div class="btns" style="margin:6px 0"><button id="st-install-ea" disabled={!hasInstall} onclick={installEA}>ติดตั้ง EA ลง MT5</button><button id="st-copy-ea" disabled={!hasInstall} onclick={copyEA}>คัดลอกโค้ด EA</button></div>

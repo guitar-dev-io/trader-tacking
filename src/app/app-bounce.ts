@@ -18,7 +18,7 @@ ui.bounce = { run: () => runBounce(), checkNewSignal: () => checkNewSignal() };
 // ---------------------------------------------------------------- bounce finder (จุดเด้ง)
 function runBounce() {
   const closed = S.candles.slice(0, -1);
-  const q = !S.replay && S.quotes[S.symbol], live = S.candles[S.candles.length - 1];
+  const q = !S.replay && !S.refShown && S.quotes[S.symbol], live = S.candles[S.candles.length - 1];   // reference candles: not the stale MT5 quote
   S.B = S.A ? BOUNCE.find(closed, S.A, { F: fmt, price: q ? (q.bid + q.ask) / 2 : live ? live.close : undefined, slBuf: +S.prefs.slBuf, rr1: +S.prefs.rr1, rr2: +S.prefs.rr2, maxBars: +S.prefs.maxBars }) : null;
   renderBounce(); checkBounce();
 }
@@ -88,7 +88,7 @@ function bounceTick() { // re-evaluate status as the live price moves (throttled
   bounceTimer = setTimeout(() => { bounceTimer = 0; if (S.A) { runBounce(); view.dirty = true; } }, 1500);
 }
 function checkBounce() {
-  const B = S.B; if (!B || !S.an.notify) return;
+  const B = S.B; if (!B || !S.an.notify || S.refShown) return;   // no alerts from reference prices (ref-feed.ts)
   for (const sd of ['buy', 'sell']) {
     const z = B[sd][0]; if (!z || z.stars < 3 || z.status === 'wait') continue;
     const key = `bn|${S.symbol}|${tf().label}|${sd}|${fmt(z.entry)}|${z.status}`;

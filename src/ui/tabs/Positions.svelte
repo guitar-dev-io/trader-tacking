@@ -4,6 +4,7 @@
   // into `posView`. Nothing here can place, change or close an order.
   import Icon from '../Icon.svelte';
   import { posView } from './positions-view';
+  import { conn } from '../../state';
   import { fmtMoney, creditOf, realEquity, usdEquivalent, fmtPct, signCls } from '../../core/money';
   import RiskBar from '../risk/RiskBar.svelte';
 
@@ -58,6 +59,7 @@
   {@const t = v.m && v.m.t}
   {@const cr = creditOf(a)}
   {@const fl = t ? t.floating : (a.equity || 0) - (a.balance || 0) - cr}
+  {#if $conn.mt5 && $conn.mt5.connected === false}<div class="pos-stale" role="status" data-stale="1" title="ตัวเลขเงิน ความเสี่ยง และการแจ้งเตือนใช้ข้อมูลล่าสุดจาก MT5 เท่านั้น — ไม่ใช้ราคาอ้างอิง"><Icon name="triangle-alert" size={13} /> ข้อมูลล่าสุดจาก MT5 (ค้าง) — MT5 ไม่ได้เชื่อมต่อ</div>{/if}
   <div class="pos-acct"><span>Balance<b>{money(a.balance, false)}</b>{#if eq(a.balance, false)}<small>{eq(a.balance, false)}</small>{/if}</span><span>Equity<b>{money(a.equity, false)}</b>{#if eq(a.equity, false)}<small>{eq(a.equity, false)}</small>{/if}</span><span title={FL_TIP}>ลอยตัว<b class={cls(fl)}>{money(fl)}</b>{#if eq(fl)}<small>{eq(fl)}</small>{/if}</span>{#if cr}<span class="pos-credit" title={CR_TIP + ' · เงินจริง (Equity − เครดิต) = ' + money(realEquity(a), false)}>เครดิต/โบนัส<b>{money(cr, false)}</b><small>ถอนไม่ได้{eq(cr, false) ? ' · ' + eq(cr, false) : ''}</small></span>{/if}<small class="pos-cur">{C}{a.leverage ? ' · 1:' + a.leverage : ''}</small></div>
   {#if t}<div class="pos-risk">
     <span class="pos-margin" title="Margin ที่ใช้อยู่ · Margin level = Equity ÷ Margin">Margin<b>{money(t.margin, false)}</b><small>{t.marginLevel != null ? 'level ' + t.marginLevel.toFixed(0) + '%' : 'ไม่มีไม้เปิด'}</small></span>

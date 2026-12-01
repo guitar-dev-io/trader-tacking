@@ -73,7 +73,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('set-settings', (_e, v) => { globalThis.__savedSettings = v; return true; });
   ipcMain.handle('mt5-update-ea', () => { globalThis.__eaCalls = (globalThis.__eaCalls || []).concat('update'); return { ok: true, steps: [] }; }); ipcMain.handle('mt5-open-editor', () => { globalThis.__eaCalls = (globalThis.__eaCalls || []).concat('editor'); return true; }); ipcMain.handle('notify', () => 0); ipcMain.handle('sign-out', () => true);
   globalThis.__calFetches = 0;   // Forex Factory calendar requests (opt-in: none until the user turns it on)
-  ipcMain.handle('fetch-json', (_e, url) => { if (/faireconomy/.test(url || '')) { globalThis.__calFetches++; if (globalThis.__cal) return globalThis.__cal; } throw new Error('offline (test)'); });   // __cal: economic-calendar fixture (smart alerts)
+  ipcMain.handle('fetch-json', (_e, url) => { if (/binance\.vision\/api\/v3\/klines/.test(url || '') && globalThis.__klines) { globalThis.__refUrl = url; return globalThis.__klines; } if (/faireconomy/.test(url || '')) { globalThis.__calFetches++; if (globalThis.__cal) return globalThis.__cal; } throw new Error('offline (test)'); });   // __cal: economic-calendar fixture (smart alerts); __klines: Binance reference candles (ref-scenario)
   // RSS fixtures are built when they are fetched, so "5 / 30 min ago" holds however long the suite has been running
   const iso = (m) => new Date(Date.now() - m * 60000);
   const RSS = () => ({
@@ -1086,6 +1086,8 @@ app.whenReady().then(async () => {
     }
     // indicator library on the chart: picker, settings, panes, legend, one list for all symbols, migration
     await require('./indicators-scenario')({ A, ipcMain, check, sleep });
+    // reference prices while MT5 is closed (opt-in): crypto from Binance, badged; money/alerts keep MT5
+    await require('./ref-scenario')({ A, check, reqs });
     check('desktop: no console errors', A.errs.length === 0, A.errs.slice(0, 3));
     A.w.destroy();
 

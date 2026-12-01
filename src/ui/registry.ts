@@ -20,6 +20,8 @@ export const ui: {
   /** news/calendar (extras.ts NEWS) and headlines (news.ts) */
   news?: { render: () => void; [k: string]: any };
   headlines?: { render: () => void; [k: string]: any };
+  /** reference prices while MT5 is closed (ref-feed.ts, opt-in): Binance for crypto, chart only */
+  ref?: { requestChart: (req: any, handler?: (m: any) => void) => unknown; handles: (sym: unknown) => boolean; active: () => boolean; [k: string]: any };
   /** demo data source + chart cache + source switch (extras.ts) */
   demo?: { requestChart: (req: any, handler?: (m: any) => void) => unknown; connect: () => void; [k: string]: any };
   cache?: { restore: () => void; save: () => void; list: () => Promise<{ key: string; saved: number }[]>; putFor: (source: string, symbol: string, tfType: number, candles: any[]) => Promise<void>; savedAt: (symbol: string, tfType: number) => Promise<number>; [k: string]: any };

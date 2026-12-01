@@ -21,13 +21,15 @@ import { chartAccount, chartOnOtherAccount, onChartAccount } from './accounts';
 def({ loadChart: [() => loadChart], onChartMsg: [() => onChartMsg], onQuotesMsg: [() => onQuotesMsg], renderConnect: [() => renderConnect], desktopNotify: [() => desktopNotify], beep: [() => beep] });
 // Price Tracker renderer · data: chart loading, live quotes/watchlist, status, price alerts
 // ---------------------------------------------------------------- data loading
+// who answers the main chart's requests: Demo (Binance), the reference feed while MT5 is closed (ref-feed.ts, opt-in), or MT5
+const chartReq = () => (S.source === 'demo' ? ui.demo!.requestChart : ui.ref && ui.ref.handles(S.symbol) ? ui.ref.requestChart : vcg.requestChart);
 let loadTimeout: ReturnType<typeof setTimeout> | undefined = undefined;
 function loadChart() {
   S.candles = []; S.pendingHistory = true; S.loadingMore = false; S.noMore = false; S.A = null;
   if (main) main.setData([]);
   updateIndicators(); renderAnalysis();
   $('loading').textContent = 'กำลังโหลดกราฟ…'; $('loading').classList.remove('hidden');
-  (S.source === 'demo' ? ui.demo!.requestChart : vcg.requestChart)({ symbol: S.symbol, candleType: tf().type, to: new Date().toISOString(), inclusive: true, limit: Math.max(200, Math.min(5000, +S.prefs.historyBars || 1500)), account: chartAccount() });
+  chartReq()({ symbol: S.symbol, candleType: tf().type, to: new Date().toISOString(), inclusive: true, limit: Math.max(200, Math.min(5000, +S.prefs.historyBars || 1500)), account: chartAccount() });
   if (ui.cache) ui.cache.restore();
   clearTimeout(loadTimeout);
   loadTimeout = setTimeout(() => { if (S.pendingHistory) { $('loading').textContent = HAS_VCG && S.source === 'vcg' ? 'ยังไม่ได้ข้อมูลกราฟ — ตรวจสอบว่า login แล้ว (เปิด WebTrader) หรือกด "เชื่อมต่อใหม่" · ดูรายละเอียดในแท็บ Log' : 'ยังไม่ได้ข้อมูลกราฟ — ตรวจสอบว่า MT5 เปิดอยู่และ EA เชื่อมต่อแล้ว หรือกด "เชื่อมต่อใหม่" · ดูรายละเอียดในแท็บ Log'; vcg.log('warn', `ยังไม่ได้แท่งเทียน ${S.symbol} ${tf().label} หลัง 12 วินาที`, null, 'chart'); } }, 12000);
@@ -38,7 +40,7 @@ function loadMore() {
   if (S.loadingMore || S.noMore || S.pendingHistory || !S.candles.length) return;
   S.loadingMore = true;
   const to = new Date((S.candles[0].time - TZ) * 1000 - 1000).toISOString();
-  (S.source === 'demo' ? ui.demo!.requestChart : vcg.requestChart)({ symbol: S.symbol, candleType: tf().type, to, inclusive: false, limit: 1000, account: chartAccount() });
+  chartReq()({ symbol: S.symbol, candleType: tf().type, to, inclusive: false, limit: 1000, account: chartAccount() });
   setTimeout(() => { S.loadingMore = false; }, 8000);
 }
 const num = (v: { value: any; scale: any; }|null) => (v == null ? null : typeof v === 'object' ? ('value' in v ? Number(v.value) / 10 ** (v.scale || 0) : null) : Number(v));
@@ -61,6 +63,7 @@ function setAllData() {
 let pushChartTimer: ReturnType<typeof setTimeout> | undefined = undefined;
 function pushChartData() {
   clearTimeout(pushChartTimer);
+  if (S.refShown) return;   // reference prices (ref-feed.ts) are chart-only: not cached, not pushed to the API / Claude
   pushChartTimer = setTimeout(() => (ui.cache && ui.cache.save(), vcg.pushChart({ symbol: S.symbol, timeframe: tf().label,
     candles: S.candles.map((c: { time: number; open: any; high: any; low: any; close: any; }) => ({ time: c.time - TZ, open: c.open, high: c.high, low: c.low, close: c.close })) })), 500);
 }

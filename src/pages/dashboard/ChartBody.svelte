@@ -17,7 +17,7 @@
   let { w, onhead }: { w: WidgetCfg; onhead: (px: number | null, ch: number | null) => void } = $props();
 
   let host: HTMLElement;
-  let msg = $state('กำลังโหลด…'), msgHidden = $state(false);
+  let msg = $state('กำลังโหลด…'), msgHidden = $state(false), refOn = $state(false);
 
   onMount(() => {
     const o = w.opts, dg = () => guessDigits(o.symbol);
@@ -35,7 +35,7 @@
     }, 10);
     ser.attachPrimitive(cd);
     function head(feed: Feed) {
-      const a = feed.candles, last = a[a.length - 1], q = quote(o.symbol);
+      const a = feed.candles, last = a[a.length - 1], q = feed.src === 'ref' ? null : quote(o.symbol);
       const px = q ? q.bid : last && last.close;
       let c2: number | null = q && q.changePct != null ? q.changePct : null;
       if (c2 == null && a.length > 1) { const dayStart = a.find((c) => c.time >= Math.floor((last.time - TZ) / 86400) * 86400 + TZ) || a[0]; c2 = ((last.close - dayStart.open) / dayStart.open) * 100; }
@@ -45,7 +45,8 @@
       if (!alive) return;
       if (feed.err && !feed.candles.length) { msg = feed.err; msgHidden = false; return; }
       if (!feed.candles.length) return;
-      feedNow = feed; msgHidden = true;
+      feedNow = feed; refOn = feed.src === 'ref';
+      msgHidden = true;
       if (full || !shown) { const data = feed.candles.slice(-400); ser.setData(data as CandlestickData<UTCTimestamp>[]); shownTimes = data.map((c) => c.time); shown = feed.candles.length; ch.timeScale().scrollToRealTime(); }
       else { const last = feed.candles[feed.candles.length - 1]; ser.update(last as CandlestickData<UTCTimestamp>); if (last && last.time !== shownTimes[shownTimes.length - 1]) shownTimes = [...shownTimes, last.time]; }
       head(feed);
@@ -81,4 +82,4 @@
   });
 </script>
 
-<div class="wd-cv" bind:this={host}></div><div class="wd-msg" class:hidden={msgHidden}>{msg}</div>
+<div class="wd-cv" bind:this={host}></div><div class="wd-msg" class:hidden={msgHidden}>{msg}</div>{#if refOn}<div class="wd-ref" role="status" title="MT5 ปิดอยู่ — แสดงราคาอ้างอิงจาก Binance (ตั้งค่า → แหล่งราคา)">ราคาอ้างอิง (Binance) — ไม่ใช่ราคาโบรกเกอร์</div>{/if}

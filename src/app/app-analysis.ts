@@ -54,9 +54,8 @@ function runAnalysis() {
   renderAnalysis();
   Object.assign(PERF, { analyze: Math.round(t1 - t0), bounce: Math.round(t2 - t1), render: Math.round(performance.now() - t2), n: closed.length, at: Date.now() });
   if (performance.now() - t0 > 400) vcg.log('warn', `วิเคราะห์ช้า: ${Math.round(performance.now() - t0)} ms (${closed.length} แท่ง · โครงสร้าง ${PERF.analyze} · จุดเด้ง ${PERF.bounce} · แสดงผล ${PERF.render} ms)`, null, 'perf');
-  pushAnalysis();
-  ui.bounce?.checkNewSignal();
-  ui.alerts?.onBar();
+  // reference prices (ref-feed.ts): analysis on screen only — no push to the API, no signal / bar alerts
+  if (!S.refShown) { pushAnalysis(); ui.bounce?.checkNewSignal(); ui.alerts?.onBar(); }
   view.dirty = true;
 }
 function activeSignal() {

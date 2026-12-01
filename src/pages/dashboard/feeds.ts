@@ -4,6 +4,7 @@ import { S } from '../../state';
 import { TZ } from '../../app/app-core';
 import { dedupe, toCandle, valid } from '../../app/app-data';
 import { DEMO } from '../../app/extras';
+import { ui } from '../../ui/registry';
 import { MAX, base, quote, tfOf } from './model.svelte';
 import { primaryId } from '../../app/accounts';
 
@@ -17,10 +18,12 @@ const cache = new Map<string, Candle[]>();
 const views = new Map<string, View>();             // widget id → its feed callback
 
 const freeSlot = () => { const used = new Set([...feeds.values()].map((f) => f.slot)); for (let i = 1; i <= MAX; i++) if (!used.has('w' + i)) return 'w' + i; return null; };
+const srcOf = (f: { sym: string }): string => (S.source === 'mt5' && ui.ref && ui.ref.handles(f.sym) ? 'ref' : S.source);
 function request(f: Feed) {
-  f.pending = true; f.err = ''; f.src = S.source; f.at = Date.now();
+  // MT5 closed + opt-in (ref-feed.ts): a crypto widget shows reference prices (Binance), badged; src 'ref' re-requests on change
+  f.pending = true; f.err = ''; f.src = srcOf(f); f.at = Date.now();
   const req = { symbol: f.sym, candleType: f.tf, to: new Date().toISOString(), inclusive: true, limit: 400, slot: f.slot, account: (S.source === 'mt5' && f.acc) || undefined };
-  try { if (S.source === 'demo') DEMO.requestChart(req); else (window as any).vcg.requestChart(req); } catch (e) { f.err = (e as Error).message; }
+  try { if (f.src === 'ref') ui.ref!.requestChart(req); else if (S.source === 'demo') DEMO.requestChart(req); else (window as any).vcg.requestChart(req); } catch (e) { f.err = (e as Error).message; }
 }
 export function acquire(sym: string, tf: number, wid: string, view: View, acc = ''): Feed | null {
   const key = sym + '|' + tf + (acc ? '|' + acc : '');
@@ -61,15 +64,15 @@ function upsert(f: Feed, c: Candle) {
 /** build the forming candle from live quotes; re-request stale feeds (every second while the dashboard is shown) */
 export function tickFeeds() {
   for (const f of feeds.values()) {
-    if (f.src !== S.source) { request(f); continue; }
+    if (f.src !== srcOf(f)) { request(f); continue; }
     // live quotes come from the primary MT5 account: a widget fed by another account keeps its own bars only
-    const q = f.acc && S.source === 'mt5' && f.acc !== primaryId() ? null : quote(f.sym), a = f.candles;
+    const q = f.src === 'ref' || (f.acc && S.source === 'mt5' && f.acc !== primaryId()) ? null : quote(f.sym), a = f.candles;   // reference bars: never the stale MT5 quote
     if (q && a.length && !f.pending) {
       const sec = tfOf(f.tf).sec, t = Math.floor(Date.parse(q.time) / 1000) + TZ, start = Math.floor((t - TZ) / sec) * sec + TZ, last = a[a.length - 1];
       if (start > last.time) upsert(f, { time: start, open: q.bid, high: q.bid, low: q.bid, close: q.bid });
       else if (start === last.time) { last.close = q.bid; last.high = Math.max(last.high, q.bid); last.low = Math.min(last.low, q.bid); }
       notify(f);
-    } else if (!f.pending && Date.now() - f.at > 60000) request(f);     // no live quote for this symbol: refresh every minute
+    } else if (!f.pending && Date.now() - f.at > (f.src === 'ref' ? 15000 : 60000)) request(f);     // no live quote for this symbol: refresh every minute (reference: 15 s)
     else if (f.pending && Date.now() - f.at > 20000 && !f.err) { f.err = 'ยังไม่ได้ข้อมูล — กำลังลองใหม่'; notify(f); request(f); }
   }
 }

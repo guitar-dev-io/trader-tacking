@@ -62,7 +62,7 @@ import type { Drawing } from '../chart/types';
   }
   function candles({ limit = 200 } = {}) {
     const n = Math.max(1, Math.min(2000, +limit || 200));
-    return { symbol: S.symbol, timeframe: tf().label, note: 'แท่งสุดท้ายคือแท่งที่ยังไม่ปิด', candles: S.candles.slice(-n).map(bar) };
+    return { symbol: S.symbol, timeframe: tf().label, note: 'แท่งสุดท้ายคือแท่งที่ยังไม่ปิด' + (S.refShown ? ' · ราคาอ้างอิง (Binance) — ไม่ใช่ราคาโบรกเกอร์ (MT5 ปิดอยู่)' : ''), candles: S.candles.slice(-n).map(bar) };
   }
   function analysis() {
     const A = S.A; if (!A) return { note: 'ยังไม่มีข้อมูลกราฟพอสำหรับวิเคราะห์' };

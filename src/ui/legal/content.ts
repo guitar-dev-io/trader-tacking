@@ -33,7 +33,7 @@ export const LEGAL: Record<LegalDoc, string> = {
 <ul>
   <li><b>VCG Markets WebTrader</b> — เฉพาะแอป Android เมื่อคุณเลือก VCG เป็นแหล่งราคาและ login เอง (แอปบนคอม Mac / Windows ไม่มีการเชื่อมต่อนี้)</li>
   <li><b>MetaTrader 5 ของโบรกเกอร์คุณ</b> — MT5 ต่อกับเซิร์ฟเวอร์โบรกเกอร์เอง แอปแค่อ่านจาก MT5 ในเครื่อง</li>
-  <li><b>ราคา Demo:</b> Binance public market data (data-api.binance.vision)</li>
+  <li><b>ราคา Demo และราคาอ้างอิงเมื่อ MT5 ปิด (เฉพาะเมื่อคุณเปิดเอง ค่าเริ่มต้นปิด):</b> Binance public market data (data-api.binance.vision)</li>
   <li><b>ข่าวและปฏิทิน:</b> FXStreet, Investing.com, Federal Reserve, ECB, BLS (RSS) และ Forex Factory (หน้าเว็บเมื่อคุณกดเปิด · ปฏิทินรายสัปดาห์ในแอปจะดึงเฉพาะเมื่อคุณเลือกเปิดใช้เอง ค่าเริ่มต้นปิด)</li>
   <li><b>ตรวจเวอร์ชันใหม่:</b> GitHub (api.github.com)</li>
 </ul>
@@ -42,6 +42,7 @@ export const LEGAL: Record<LegalDoc, string> = {
 <ul>
   <li><b>Local API / Claude:</b> เปิดให้โปรแกรมในเครื่องเดียวกัน (เช่น Claude Desktop) อ่านข้อมูลจากแอปได้ ถ้าคุณใช้ Claude ข้อมูลที่ Claude อ่านจะถูกส่งไปประมวลผลตามนโยบายของ Anthropic เฉพาะตอนที่คุณถาม Claude เท่านั้น เช่น ราคา ผลวิเคราะห์ สถิติการเทรด และ 30 เทรดล่าสุดพร้อมแท็กและโน้ตที่คุณเขียนใน journal (รูปภาพใน journal ไม่ถูกส่ง) แอปไม่ส่งข้อมูลเหล่านี้ออกไปเอง · ถ้าเปิดตัวเลือก "ใช้ใน LAN" อุปกรณ์อื่นในเครือข่ายเดียวกันที่มี token จะเข้าถึงได้ — เปิดเฉพาะในเครือข่ายที่ไว้ใจ</li>
   <li><b>Webhook / Telegram:</b> ส่งข้อความแจ้งเตือนไปยังปลายทางที่คุณตั้งเอง</li>
+  <li><b>ราคาอ้างอิงเมื่อ MT5 ปิด:</b> เมื่อ MT5 ไม่ได้เชื่อมต่อ กราฟคริปโตจะดึงราคาสาธารณะจาก Binance (data-api.binance.vision / data-stream.binance.vision) มาแสดงพร้อมป้ายว่าไม่ใช่ราคาโบรกเกอร์ แอปไม่ส่งข้อมูลบัญชีหรือออเดอร์ของคุณไปที่ Binance</li>
 </ul>
 
 <h2>5. เด็กและเยาวชน</h2>

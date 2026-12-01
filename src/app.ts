@@ -23,6 +23,7 @@ import './chart/drawings-transfer';
 import './app/planner';
 import './ui/settings/index';
 import './app/extras';
+import './app/ref-feed';
 import './app/learn';
 import './app/news';
 import './ui/setup/index';
