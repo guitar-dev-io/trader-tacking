@@ -618,3 +618,7 @@ body.mobile .io-modal .modal-box { width: 100%; max-height: 100%; border-radius:
 .bt-costs { margin: 6px 0; font-size: 12px; } .bt-costs summary { cursor: pointer; color: var(--muted); }
 .bt-in { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; } .bt-in label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; } .bt-in input { width: 90px; }
 .bt-note { font-size: 11px; margin: 4px 0; } .wr-ci { font-size: 10px; color: var(--muted); }
+/* link groups (A/B/C) + HTF overlay toggle */
+#htf-btn.active { background: #6a1b9a; color: #fff; border-color: #6a1b9a; }
+.link-chip b { min-width: 10px; font-size: 11px; }
+.link-chip.active { border-color: var(--lk); color: var(--lk); box-shadow: inset 0 0 0 1px var(--lk); }

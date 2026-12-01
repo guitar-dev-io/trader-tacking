@@ -5,25 +5,28 @@ import { view } from '../state';
 import { ICON } from '../app/icons';
 import { AN } from '../legacy/core';
 import { $, DOWN, S, TC, TFS, THEME, TZ, UP, digits, fmt, store, tf, mk } from '../app/app-core';
-import { chart, chartThemeOptions } from './chart';
-import { dedupe, onQuotes, toCandle, valid } from '../app/app-data';
+import { chart, chartThemeOptions, main } from './chart';
+import { dedupe, onQuotes, switchSymbol, toCandle, valid } from '../app/app-data';
 import { onChartEvent } from './hooks';
 import { ui } from '../ui/registry';
 import { el, label, lToX, txt, yOf } from '../ui/overlay';
 import { xOfT } from './draw';
 import { DEMO } from '../app/extras';
 import type { Candle } from '../core/types';
+import { hub, linkChart, chipInfo } from './link';
+import { LINK_COLORS, defaultOverlayTfs, htfOverlay, nextGroup, normGroup, type HtfOverlay, type LinkGroup } from '../core/mtf-link';
+import { acquire, release, type Feed } from '../pages/dashboard/feeds';
 import { chartAccount } from '../app/accounts';
 
 type Tf = { label: string; type: number; sec: number };
 type Analysis = ReturnType<typeof AN.analyze>;
-export interface MtfConfig { on: boolean; tf: 'auto' | number; zones: boolean; levels: boolean }
+export interface MtfConfig { on: boolean; tf: 'auto' | number; zones: boolean; levels: boolean; /** faded HTF zones/structure on the main chart (no pane needed) */ overlay: boolean }
 
 // Multi-timeframe (top-down) view: a higher-timeframe chart beside the main chart, its structure and zones
 // drawn onto the main chart, a band showing what the main chart is looking at, and both trends in the header.
 export const MTF = (() => {
   const AUTO: Record<number, number> = { 0: 2, 1: 3, 2: 4, 3: 4, 4: 5, 5: 6, 6: 6 };   // 1m→15m, 5m→1H, 15m→4H, 1H→4H, 4H→1D, 1D→1W
-  const cfg: MtfConfig = { on: false, tf: 'auto', zones: true, levels: true, ...store.get('mtf', {}) };
+  const cfg: MtfConfig = { on: false, tf: 'auto', zones: true, levels: true, overlay: false, ...store.get('mtf', {}) };
   const save = () => store.set('mtf', cfg);
   const activeType = (): number | null => (cfg.on ? (cfg.tf === 'auto' ? AUTO[S.tf] : +cfg.tf) : null);
   const tfo = (): Tf => TFS.find((t) => t.type === activeType()) || TFS[4];
@@ -43,6 +46,8 @@ export const MTF = (() => {
   row.appendChild(pane);
   $('an-btn').closest('.dropdown').insertAdjacentHTML('afterend', `<button id="mtf-btn" class="tb-btn" title="ดูหลาย Timeframe (top-down)"><i>${ICON.svg('layers', 16)}</i>MTF</button>`);
   $('trend-badge').insertAdjacentHTML('afterend', '<span id="mtf-badge"></span>');
+  $('mtf-btn').insertAdjacentHTML('afterend', `<button id="htf-btn" class="tb-btn" title="โซน/โครงสร้างของ TF ใหญ่ (เช่น 4H + 1D บนกราฟ 15m) แสดงจาง ๆ บนกราฟนี้ พร้อมป้าย TF"><i>${ICON.svg('layers', 16)}</i>HTF</button>`
+    + `<button id="link-btn" class="tb-btn link-chip"><i>${ICON.svg('link', 16)}</i><b id="link-g"></b></button>`);
 
   const mch: any = LightweightCharts.createChart($('mtf-chart'), {
     autoSize: true,
@@ -128,7 +133,7 @@ export const MTF = (() => {
     } else if (bars.length) ms.update(bars[bars.length - 1]);
     mdirty = true; view.dirty = true;
   }
-  const replaySync = () => { if (cfg.on) refresh(true); };
+  const replaySync = () => { if (cfg.on) refresh(true); for (const o of ovs) if (o.feed) { o.key = ''; ovCompute(o, o.feed); } };
 
   // ---------------- header / badges
   function renderBadges(): void {
@@ -203,6 +208,7 @@ export const MTF = (() => {
 
   // ---------------- HTF levels drawn on the main chart (called from draw.js redraw)
   function drawOnMain(W: number): void {
+    drawOverlay(W);
     if (!cfg.on || !A || !bars.length) return;
     const L = tfo().label, col = '#ce93d8';
     if (cfg.zones) for (const z of A.zones) {
@@ -221,6 +227,83 @@ export const MTF = (() => {
     }
   }
 
+  // ---------------- HTF overlay: zones / structure of the higher timeframes, faded, on the main chart
+  // Data: the dashboard's shared chart feeds (one per symbol + timeframe, src/pages/dashboard/feeds.ts). Only CLOSED
+  // HTF bars are analysed, and during Bar Replay only those closed by the replay time (no look-ahead).
+  type Ov = { tf: Tf; wid: string; feed: Feed | null; data: HtfOverlay | null; key: string };
+  let ovs: Ov[] = [];
+  function ovCompute(o: Ov, f: Feed): void {
+    const sec = o.tf.sec; let hb: Candle[] = f.candles;
+    if (S.replay && S.candles.length) { const rt = S.candles[S.candles.length - 1].time + tf().sec; hb = hb.filter((c) => c.time + sec <= rt); }
+    else hb = hb.slice(0, -1);                          // the forming HTF bar is not analysed
+    const lastB = hb[hb.length - 1];
+    const key = lastB ? `${hb.length}:${lastB.time}:${lastB.close}:${S.an.swingLen}` : '';
+    if (key === o.key) return; o.key = key;
+    const HA = hb.length >= 50 ? AN.analyze(hb, { swingLen: S.an.swingLen, digits: digits(), rr1: +S.prefs.rr1, rr2: +S.prefs.rr2, slBuf: +S.prefs.slBuf }) : null;
+    o.data = HA ? htfOverlay(HA, hb, o.tf.label) : null;
+    view.dirty = true;
+  }
+  function ovTeardown(): void { for (const o of ovs) release(o.wid); ovs = []; }
+  function ovSetup(): void {
+    ovTeardown();
+    if (!cfg.overlay || !S.symbol) return;
+    ovs = (defaultOverlayTfs(TFS, tf().sec) as Tf[]).map((t, k) => {
+      const o: Ov = { tf: t, wid: 'main-htf' + k, feed: null, data: null, key: '' };
+      o.feed = acquire(S.symbol, t.type, o.wid, { update: (f) => ovCompute(o, f) });
+      if (o.feed && o.feed.candles.length) ovCompute(o, o.feed);
+      return o;
+    });
+    if (ovs.some((o) => !o.feed)) vcg.log('warn', 'HTF overlay: ช่องโหลดกราฟเต็ม (ใช้ร่วมกับแดชบอร์ด สูงสุด 6) — บาง TF ไม่แสดง', null, 'chart');
+  }
+  function drawOverlay(W: number): void {
+    if (!cfg.overlay) return;
+    for (const o of ovs) {
+      const D = o.data; if (!D) continue;
+      if (cfg.on && o.tf.type === activeType()) continue;          // the MTF pane already draws this timeframe
+      for (const z of D.zones) {
+        const yt = yOf(z.top), yb = yOf(z.bottom); if (yt == null || yb == null) continue;
+        const x0 = Math.max(0, xOfT(z.from) ?? 0), zc = z.kind === 'support' ? UP : DOWN;
+        el('rect', { x: x0, y: Math.min(yt, yb), width: Math.max(0, W - x0), height: Math.max(2, Math.abs(yb - yt)), fill: zc + '0f', stroke: zc, 'stroke-opacity': 0.35, 'stroke-dasharray': '4 4', class: 'htf-zone' });
+        txt(Math.max(x0, 0) + 6, Math.min(yt, yb) - 3, `HTF ${z.label}`, zc, 'start', 9.5, 600).setAttribute('opacity', '0.7');
+      }
+      for (const l of D.levels) {
+        const y = yOf(l.price); if (y == null) continue;
+        const x0 = Math.max(0, xOfT(l.from) ?? 0), c = l.kind === 'event' ? '#ce93d8' : TC().muted;
+        el('line', { x1: x0, y1: y, x2: W, y2: y, stroke: c, 'stroke-width': 1, 'stroke-opacity': 0.45, 'stroke-dasharray': '6 5', class: 'htf-level' });
+        txt(W - 6, y - 3, `${l.label} ${fmt(l.price)}`, c, 'end', 9.5, 500).setAttribute('opacity', '0.7');
+      }
+    }
+  }
+  function setOverlay(v: boolean): void {
+    cfg.overlay = v; save(); $('htf-btn').classList.toggle('active', v);
+    ovSetup(); view.dirty = true;
+  }
+  $('htf-btn').onclick = () => setOverlay(!cfg.overlay);
+  $('htf-btn').classList.toggle('active', cfg.overlay);
+
+  // ---------------- link group of the main chart (A/B/C): symbol, time range and crosshair follow the group
+  let linkG: LinkGroup | null = normGroup(store.get('link.main', null)), lastSym = S.symbol as string;
+  let tKey = '', tCache: number[] = [];
+  const mainTimes = (): number[] => {
+    const c = S.candles as Candle[], k = `${c.length}:${c[0]?.time}:${c[c.length - 1]?.time}`;
+    if (k !== tKey) { tKey = k; tCache = c.map((x) => x.time); }
+    return tCache;
+  };
+  linkChart({ id: 'main', group: () => linkG, chart, series: () => main, sec: () => tf().sec, times: mainTimes, offset: () => TZ,
+    setSymbol: (sym) => { if (sym && sym !== S.symbol) { lastSym = sym; switchSymbol(sym); } } });
+  function renderChip(): void {
+    const b = $('link-btn'), info = chipInfo(linkG);
+    $('link-g').textContent = info.text; b.title = info.title; b.classList.toggle('active', !!linkG);
+    b.style.setProperty('--lk', linkG ? LINK_COLORS[linkG] : '');
+    b.dataset.g = linkG || '';
+  }
+  function setLink(g: LinkGroup | null): void {
+    linkG = g; store.set('link.main', g); renderChip();
+    if (g) hub.publish('main', { kind: 'symbol', symbol: S.symbol });   // the chart you just linked leads: the group takes its symbol
+  }
+  $('link-btn').onclick = () => setLink(nextGroup(linkG));
+  renderChip();
+
   // ---------------- toggles
   function setOn(v: boolean): void {
     cfg.on = v; save();
@@ -237,14 +320,18 @@ export const MTF = (() => {
   $('mtf-levels').checked = cfg.levels; $('mtf-levels').onchange = () => { cfg.levels = $('mtf-levels').checked; save(); view.dirty = true; };
 
   // reload the HTF whenever the main chart reloads (symbol / timeframe / source / timezone change)
-  onChartEvent('load', () => { if (cfg.on) { buildSeries(); load(); } });
+  onChartEvent('load', () => {
+    if (cfg.on) { buildSeries(); load(); }
+    if (cfg.overlay) ovSetup();
+    if (S.symbol !== lastSym) { lastSym = S.symbol; hub.publish('main', { kind: 'symbol', symbol: S.symbol }); }   // dropped while a link delivery is running
+  });
   onQuotes((list: any[]) => { for (const q of list) onQuote(q); });
 
   // Phones: a normal single chart (switch timeframe by tapping) — the split view is a desktop feature.
   const isMobile = () => document.body.classList.contains('mobile');
-  if (isMobile()) $('mtf-btn').classList.add('hidden');
-  setTimeout(() => setOn(cfg.on && !isMobile()), 0);
-  return { onMsg, drawOnMain, replaySync, activeType, setOn, get A() { return A; } };
+  if (isMobile()) { $('mtf-btn').classList.add('hidden'); $('htf-btn').classList.add('hidden'); $('link-btn').classList.add('hidden'); }
+  setTimeout(() => { setOn(cfg.on && !isMobile()); if (cfg.overlay && !isMobile()) ovSetup(); }, 0);
+  return { onMsg, drawOnMain, replaySync, activeType, setOn, setOverlay, setLink, link: () => linkG, overlays: () => ovs.map((o) => ({ tf: o.tf.label, n: o.feed ? o.feed.candles.length : 0, zones: o.data ? o.data.zones.length : 0, levels: o.data ? o.data.levels.length : 0 })), get A() { return A; } };
 })();
 
 ui.mtf = MTF;
