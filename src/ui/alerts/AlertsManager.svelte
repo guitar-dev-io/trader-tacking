@@ -110,7 +110,7 @@
         <label class="chk"><input type="checkbox" checked={v.cfg.quiet.on} onchange={(e) => api.setCfg({ quiet: { ...v.cfg.quiet, on: e.currentTarget.checked } })}> เปิดช่วงเงียบ</label>
         <div class="row"><label for="sa-qf">ตั้งแต่</label><input id="sa-qf" type="time" value={v.cfg.quiet.from} onchange={(e) => api.setCfg({ quiet: { ...v.cfg.quiet, from: e.currentTarget.value } })}>
           <label for="sa-qt">ถึง</label><input id="sa-qt" type="time" value={v.cfg.quiet.to} onchange={(e) => api.setCfg({ quiet: { ...v.cfg.quiet, to: e.currentTarget.value } })}></div>
-        <p class="muted">เวลาตามเครื่อง · การแจ้งเตือนเป็นข้อมูลประกอบการตัดสินใจเท่านั้น แอปไม่ส่งคำสั่งซื้อขาย</p>
+        <p class="muted">เวลาตามเครื่อง · การแจ้งเตือนเป็นข้อมูลประกอบการตัดสินใจเท่านั้น การแจ้งเตือนไม่ส่งคำสั่งซื้อขายให้เอง</p>
       {/if}
     </div>
   </div>

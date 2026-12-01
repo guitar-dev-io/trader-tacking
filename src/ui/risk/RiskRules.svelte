@@ -1,6 +1,6 @@
 <script lang="ts">
   // การตั้งค่า → กฎความเสี่ยง: the user's own risk rules (src/core/risk-rules.ts). Saved locally as soon as they change.
-  // They only drive warnings/information — the app is read-only and never places, changes or closes an order.
+  // They only drive warnings/information — the rules never place, change or close an order (orders are sent only by the user through the confirmation window, when trading is switched on).
   import { get } from 'svelte/store';
   import { riskRules, setRiskRules } from './risk-store';
   import { PRESETS, normalizeRules, anyOn } from '../../core/risk-rules';
@@ -20,7 +20,7 @@
 </script>
 
 <div class="risk-rules" data-risk-rules>
-  <p class="muted">กฎส่วนตัวของคุณ ใช้เตือนและแสดงข้อมูลในแผง "ออเดอร์ของฉัน (MT5)" และเครื่องคำนวณ — <b>แอปอ่านอย่างเดียว ไม่ได้ส่ง/แก้/ปิดออเดอร์ให้</b> · ปิดไว้ทั้งหมดเป็นค่าเริ่มต้น · บันทึกในเครื่องนี้ทันที</p>
+  <p class="muted">กฎส่วนตัวของคุณ ใช้เตือนและแสดงข้อมูลในแผง "ออเดอร์ของฉัน (MT5)" และเครื่องคำนวณ — <b>กฎนี้ใช้เตือนเท่านั้น ไม่ได้ส่ง/แก้/ปิดออเดอร์ให้เอง</b> · ปิดไว้ทั้งหมดเป็นค่าเริ่มต้น · บันทึกในเครื่องนี้ทันที</p>
   <div class="btns risk-presets">
     {#each PRESETS as p (p.id)}<button type="button" data-risk-preset={p.id} class:primary={active === p.id} onclick={() => preset(p.id)}>{p.name} <small>{p.desc}</small></button>{/each}
     <button type="button" data-risk-preset="off" class:primary={active === 'off'} onclick={allOff}>ปิดทั้งหมด</button>

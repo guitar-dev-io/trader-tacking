@@ -112,7 +112,7 @@
   <div class="pl-rule {v.r.rule.over ? 'over' : 'ok'}" data-risk-plan={v.r.rule.over ? 'over' : 'ok'} data-max-lot={v.r.rule.maxLot ?? ''}>
     <Icon name={v.r.rule.over ? 'shield' : 'shield-check'} size={14} />
     <div>{#if v.r.rule.over}<b>ก่อนไปเปิดใน MT5:</b> {/if}{v.r.rule.msg}
-      <small>{v.r.rule.src === 'mt5' ? 'วัดกับ Balance จริงใน MT5' : 'วัดกับทุนที่ใส่ในเครื่องคำนวณ'} {api.money(v.r.rule.bal)} · แอปอ่านอย่างเดียว ไม่ได้ส่งออเดอร์</small>
+      <small>{v.r.rule.src === 'mt5' ? 'วัดกับ Balance จริงใน MT5' : 'วัดกับทุนที่ใส่ในเครื่องคำนวณ'} {api.money(v.r.rule.bal)} · กฎนี้ใช้เตือนเท่านั้น ไม่ได้ส่งออเดอร์ให้เอง</small>
       {#if v.r.rule.over}<button type="button" data-risk-fit onclick={fitRule}>คำนวณใหม่ให้อยู่ในกฎ ({v.r.rule.pct}%)</button>{/if}</div>
   </div>
 {/if}

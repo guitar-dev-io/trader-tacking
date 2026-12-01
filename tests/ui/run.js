@@ -150,7 +150,7 @@ app.whenReady().then(async () => {
       const tools = tab.querySelector('details[data-fold=tools]'), alerts = tab.querySelector('details[data-fold=alerts]');
       PT.$('src-pill').click(); const menu = document.querySelectorAll('#src-menu [data-src]').length; document.body.click(); document.getElementById('src-menu')?.remove();
       return JSON.stringify({ inHeader: !!tab.querySelector('.wl-h #src-pill'), selVisible, tools: !!tools && !tools.open, alerts: !!alerts, positions: !!PT.$('positions-panel'), menu,
-        legendTip: /ดาว/.test(tab.querySelector('.wl-tip').title), ro: /ไม่ส่งคำสั่งซื้อขาย/.test(tab.textContent) }); })()`));
+        legendTip: /ดาว/.test(tab.querySelector('.wl-tip').title), ro: /ส่งคำสั่งซื้อขายได้เมื่อคุณเปิดเองเท่านั้น/.test(tab.textContent) }); })()`));
     check('panel: pill in watchlist header + source menu, no duplicate select, tools folded, read-only note', pnl.inHeader && !pnl.selVisible && pnl.tools && pnl.alerts && pnl.positions && pnl.menu >= 3 && pnl.legendTip && pnl.ro, pnl);
     await js(`PT.THEME.set('dark')`); await new Promise((r) => setTimeout(r, 200)); await shot('panel-dark');
     // themes: light switches CSS variables and the chart background; dark restores
@@ -161,7 +161,7 @@ app.whenReady().then(async () => {
     await js(`PT.SETUP.open()`); await new Promise((r) => setTimeout(r, 300)); await shot('theme-light-setup'); await js(`PT.SETUP.close(true)`);
     const th2 = JSON.parse(await js(`(() => { PT.THEME.set('contrast'); const c = PT.chart.options().layout.background.color; PT.THEME.set('dark'); return JSON.stringify({ contrast: c, dark: PT.chart.options().layout.background.color, btn: PT.$('theme-btn').innerHTML }); })()`));
     check('theme: high-contrast + back to dark, titlebar toggle', th2.contrast === '#000000' && th2.dark === '#0f1115' && /svg/.test(th2.btn), th2);
-    const ab = await js(`(() => { PT.$('modal-settings').classList.remove('hidden'); document.querySelector('.st-nav [data-st=about]').click(); const t = document.querySelector('[data-sec=about]').textContent; return /ไม่ส่งคำสั่งซื้อขาย/.test(t) && /ไม่ใช่คำแนะนำการลงทุน/.test(t) && !!document.querySelector('#st-theme [data-theme-v=light]'); })()`);
+    const ab = await js(`(() => { PT.$('modal-settings').classList.remove('hidden'); document.querySelector('.st-nav [data-st=about]').click(); const t = document.querySelector('[data-sec=about]').textContent; return /ส่งคำสั่งซื้อขายได้เมื่อคุณเปิดเองเท่านั้น/.test(t) && /ไม่ใช่คำแนะนำการลงทุน/.test(t) && !!document.querySelector('#st-theme [data-theme-v=light]'); })()`);
     await new Promise((r) => setTimeout(r, 400)); await shot('settings-about');
     await js(`document.querySelector('.st-nav [data-st=general]').click(); PT.$('modal-settings').classList.add('hidden')`);
     check('disclaimer: settings เกี่ยวกับ + theme picker', ab);

@@ -17,7 +17,7 @@
 {/snippet}
 {#snippet foot()}
   <div class="cn-links"><button class="cn-link" data-cn="guide" onclick={() => act('guide')}><Icon name="book-open" size={14} />คู่มือเริ่มต้น</button><span>·</span><button class="cn-link" data-cn="log" onclick={() => act('log')}>ดู Log</button></div>
-  <p class="cn-ro"><Icon name="shield-check" size={14} />อ่านและแสดงราคาเท่านั้น · ไม่ส่งคำสั่งซื้อขาย · ไม่ใช่คำแนะนำการลงทุน</p>
+  <p class="cn-ro"><Icon name="shield-check" size={14} />อ่านและแสดงราคาเป็นค่าเริ่มต้น · ส่งคำสั่งซื้อขายได้เมื่อคุณเปิดเองเท่านั้น · ไม่ใช่คำแนะนำการลงทุน</p>
 {/snippet}
 {#snippet li(i: number, t: string, sub: string)}
   <li class={i < (m?.step ?? 1) ? 'done' : i === m?.step ? 'now' : ''}><b>{#if i < (m?.step ?? 1)}<Icon name="check" size={14} bare />{:else}{i + 1}{/if}</b><span>{t}{#if sub}<small>{sub}</small>{/if}</span></li>
