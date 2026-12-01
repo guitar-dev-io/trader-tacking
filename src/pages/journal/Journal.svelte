@@ -5,7 +5,7 @@
   import type { Trade } from '../../core/journal';
   import { JOURNAL } from '../../legacy/core';
   import { POSITIONS } from '../../app/positions';
-  import { jr, TH_MON, TH_WD, SESS, RANGES, money, pct, cls, dur, tz, compute, cur, setRange, setAcc, jrAccounts, type Computed } from './model.svelte';
+  import { jr, TH_MON, TH_WD, SESS, RANGES, money, moneyC, pct, cls, dur, tz, compute, cur, setRange, setAcc, jrAccounts, type Computed } from './model.svelte';
   import { drawCharts } from './charts';
   import { untrack } from 'svelte';
   import TradeDrawer from './TradeDrawer.svelte';
@@ -175,11 +175,11 @@
         {#if cal}<div class="jr-card jr-cal"><div class="jr-ch"><b><Icon name="calendar-days" size={15} />ปฏิทินกำไร/ขาดทุน</b>
         <div class="jr-mnav"><button data-cm="-1" aria-label="เดือนก่อน" onclick={() => monthStep(-1)}><Icon name="chevron-left" size={16} /></button><span>{TH_MON[cal.m]} {cal.y + 543}</span><button data-cm="1" aria-label="เดือนถัดไป" onclick={() => monthStep(1)}><Icon name="chevron-right" size={16} /></button></div>
         <span class="jr-csum {cls(cal.tot)}">{money(cal.tot)} · {cal.n} เทรด</span></div>
-      <div class="jr-cgrid">{#each TH_WD as w}<div class="jr-wd">{w}</div>{/each}{#each { length: cal.lead } as _}<div class="jr-cd blank"></div>{/each}{#each cal.cells as c}{#if c.g}<button class="jr-cd {c.g.net >= 0 ? 'pos' : 'neg'} {jr.dayFilter === c.key ? 'sel' : ''}" data-day={c.key} style="--a:{c.a.toFixed(2)}" onclick={() => pickDay(c.key)}>
-        <i>{c.dd}</i><b>{money(c.g.net)}</b><small>{c.g.n} เทรด</small></button>{:else}<button class="jr-cd  {jr.dayFilter === c.key ? 'sel' : ''}" data-day={c.key} disabled>
+      <div class="jr-cgrid">{#each TH_WD as w}<div class="jr-wd">{w}</div>{/each}{#each { length: cal.lead } as _}<div class="jr-cd blank"></div>{/each}{#each cal.cells as c}{#if c.g}<button class="jr-cd {c.g.net >= 0 ? 'pos' : 'neg'} {jr.dayFilter === c.key ? 'sel' : ''}" data-day={c.key} style="--a:{c.a.toFixed(2)}" title="{money(c.g.net)} · {c.g.n} เทรด" onclick={() => pickDay(c.key)}>
+        <i>{c.dd}</i><b><span class="f">{money(c.g.net)}</span><span class="c">{moneyC(c.g.net)}</span></b><small>{c.g.n} เทรด</small></button>{:else}<button class="jr-cd  {jr.dayFilter === c.key ? 'sel' : ''}" data-day={c.key} disabled>
         <i>{c.dd}</i></button>{/if}{/each}</div></div>{/if}</div>
       <div class="jr-row2b"><div class="jr-card"><div class="jr-ch"><b><Icon name="chart-column" size={15} />กำไร/ขาดทุนรายวัน</b></div><div class="jr-chart sm" id="jr-daily" bind:this={dayEl}></div></div>{#if monthly}<div class="jr-card jr-monthly"><div class="jr-ch"><b><Icon name="table-2" size={15} />รายเดือน</b></div><div class="jr-mt-wrap"><table class="jr-mt"><thead><tr><th></th>{#each TH_MON as x}<th>{x}</th>{/each}<th>รวม</th></tr></thead><tbody>
-      {#each monthly as row}<tr><th>{+row.y + 543}</th>{#each row.cells as g}{#if g}<td class={cls(g.net)} style="--a:{(0.1 + 0.55 * Math.min(1, Math.abs(g.net) / row.mx)).toFixed(2)}" title="{g.n} เทรด · win {pct(g.winRate, 0)}">{money(g.net)}</td>{:else}<td class="none">—</td>{/if}{/each}<td class="tot {cls(row.tot)}">{money(row.tot)}</td></tr>{/each}
+      {#each monthly as row}<tr><th>{+row.y + 543}</th>{#each row.cells as g}{#if g}<td class={cls(g.net)} style="--a:{(0.1 + 0.55 * Math.min(1, Math.abs(g.net) / row.mx)).toFixed(2)}" title="{money(g.net)} · {g.n} เทรด · win {pct(g.winRate, 0)}">{moneyC(g.net)}</td>{:else}<td class="none">—</td>{/if}{/each}<td class="tot {cls(row.tot)}">{money(row.tot)}</td></tr>{/each}
       </tbody></table></div></div>{/if}</div>
       {#if bd}<div class="jr-row3"><div class="jr-card"><div class="jr-ch"><b><Icon name="coins" size={15} />ตาม Symbol</b></div><table class="jr-tbl sm"><thead><tr><th>Symbol</th><th>เทรด</th><th>Win</th><th>Lot</th><th>สุทธิ</th></tr></thead><tbody>
       {#each bd.s.bySymbol as g}<tr data-sym={g.key} onclick={() => symRow(g.key)}><td><b>{g.key}</b></td><td>{g.n}</td><td>{pct(g.winRate, 0)}</td><td>{g.lots.toFixed(2)}</td><td class={cls(g.net)}>{money(g.net)}</td></tr>{:else}<tr><td colspan="5" class="muted">—</td></tr>{/each}</tbody></table></div><div class="jr-card"><div class="jr-ch"><b><Icon name="arrow-up-down" size={15} />Buy vs Sell</b></div>

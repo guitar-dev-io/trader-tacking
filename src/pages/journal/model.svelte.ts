@@ -39,6 +39,13 @@ export function money(v: number | null | undefined, sign = true): string {
   const s = v > 0 && sign ? '+' : v < 0 ? '−' : '';
   return c === 'USD' ? `${s}$${a}` : `${s}${a} ${c}`;
 }
+/** short form for tight cells (calendar days, monthly table): +$945, −$1.2k — the full value goes in the tooltip */
+export function moneyC(v: number | null | undefined): string {
+  if (v == null || !isFinite(v)) return '—';
+  const a = Math.abs(v), sym = cur() === 'USD' ? '$' : '', s = v > 0 ? '+' : v < 0 ? '−' : '';
+  const body = a >= 100000 ? Math.round(a / 1000) + 'k' : a >= 1000 ? (a / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : a >= 1 || a === 0 ? String(Math.round(a)) : a.toFixed(2);
+  return `${s}${sym}${body}`;
+}
 export const pct = (v: number | null | undefined, d = 1) => (v == null || !isFinite(v) ? '—' : (v * 100).toFixed(d) + '%');
 export const cls = (v: number) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
 export const dur = (s: number | null | undefined) => (s == null ? '—' : s < 3600 ? Math.round(s / 60) + ' นาที' : s < 86400 ? (s / 3600).toFixed(1) + ' ชม.' : (s / 86400).toFixed(1) + ' วัน');
