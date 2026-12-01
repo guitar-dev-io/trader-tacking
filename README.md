@@ -11,7 +11,7 @@
 - **ราคาสด** bid/ask ทุก tick, watchlist, ราคาบนแถบเมนู macOS, บันทึก CSV
 - **กราฟ** (TradingView Lightweight Charts): แท่งเทียน / Heikin Ashi / Bars / Line / Area, 1m–1W, โหลดย้อนหลังอัตโนมัติ
 - **อินดิเคเตอร์**: SMA, EMA, WMA, Bollinger, Donchian, Keltner, RSI, MACD, Stochastic, ATR, CCI + **เขียน indicator เองด้วย JavaScript**
-- **เครื่องมือวาด**: Trend, Ray, H/V line, Parallel channel, Fibonacci, Rectangle, Brush, Long/Short position, Text, Arrow, Measure — ลาก/แก้ไข, ล็อก, ซ่อน, Object tree, Undo/Redo
+- **เครื่องมือวาด**: Trend, Ray, H/V line, Parallel channel, Fibonacci, Rectangle, Brush, Long/Short position, Text, Arrow, Measure — ลาก/แก้ไข, ล็อก, ซ่อน, Object tree, Undo/Redo · รูปวาดแสดง/แก้ไขได้บนกราฟในแดชบอร์ด (symbol เดียวกัน ทุก TF, ซิงก์สองทาง) · ซ่อนทีละชิ้นได้จากรายการรูปวาด
 - **วิเคราะห์อัตโนมัติ**: Swing (HH/HL/LH/LL + จำนวนแท่งต่อขา), BOS/CHoCH, แนวรับ/ต้าน, แพทเทิร์นแท่งเทียน, TD Sequential, สัญญาณ Entry/SL/TP พร้อมเหตุผล
 - **ออฟไลน์ + ซิงก์เป็นรอบ**: เก็บแคชกราฟ (symbol ปัจจุบัน + watchlist สูงสุด 5 ตัว), ปฏิทินข่าว และ Journal ไว้ดูตอนไม่มีเน็ต; อัปเดตแคชอัตโนมัติทุก 15 นาที (ตั้งได้ใน ตั้งค่า → เน็ต / ความเสถียร) และแสดงป้าย "ออฟไลน์ · ข้อมูลจากแคช" ที่แถบบน
 - **โหมดเรียนรู้**: ทดสอบย้อนหลังแบบ walk-forward (ไม่มี look-ahead) แยกสถิติตาม setup × แพทเทิร์น
