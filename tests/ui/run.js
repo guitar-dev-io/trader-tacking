@@ -107,6 +107,8 @@ app.whenReady().then(async () => {
     }
     if (process.env.DASHDEL_ONLY) {
       await require('./dashboard-delete-scenario').desktop({ A, check, sleep });
+      const M0 = await open(path.join(ROOT, 'www', 'index.html'), { width: 390, height: 844, preload: false }); await sleep(1500);
+      await require('./dashboard-delete-scenario').phone({ M: M0, check, sleep });
       fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2)); console.log(`\n${results.length - failed}/${results.length} passed`); app.exit(failed ? 1 : 0); return;
     }
     // Phase 2: the app adds no globals of its own — everything is reached through window.PT
@@ -1156,6 +1158,8 @@ app.whenReady().then(async () => {
       check('mobile: no console errors', real.length === 0, real.slice(0, 3));
       const card = JSON.parse(await M.js(`JSON.stringify({ source: PT.S.source, shown: !document.getElementById('connect').classList.contains('hidden') })`));
       check('mobile (browser): starts on Demo data, no connect screen', card.source === 'demo' && !card.shown, card);
+      // removing dashboard widgets on the phone layout with real clicks (✕ in edit mode, ⚙ → ลบ), persistence after a reload (tests/ui/dashboard-delete-scenario.js)
+      await require('./dashboard-delete-scenario').phone({ M, check, sleep });
       M.w.destroy();
 
       // Android app path (Capacitor mock): not logged in → login window opens by itself, connect screen guides the user
