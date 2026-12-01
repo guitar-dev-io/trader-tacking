@@ -80,3 +80,15 @@ export interface ToolDef {
   /** points to click (-1 = free-hand) */ n: number
   key?: string
 }
+/** a drag in progress on a drawing (draw.ts startDrag / moveDrag; k = handle point, -1 = position TP, null = whole shape) */
+export interface DrawDrag {
+  i: number
+  k?: number | null
+  /** callout: dragging the text box (offset from the anchor) */
+  box?: { dx: number; dy: number; x0: number; y0: number }
+  l0?: number
+  p0?: number
+  orig?: DPoint[]
+  rr0?: number
+  moved: boolean
+}

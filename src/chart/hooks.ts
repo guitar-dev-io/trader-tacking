@@ -1,7 +1,7 @@
 // Late-bound hooks between chart modules. Modules evaluate in the old script order; a module loaded EARLY that
 // needs a function owned by a module loaded LATER calls it through here (the later module registers it).
 // Typed, internal replacement for the old window.PT lookups.
-import type { DPoint, Drawing } from './types';
+import type { DPoint, DrawDrag, Drawing, LegacyDrawing } from './types';
 
 export interface ChartHooks {
   /** draw.ts: re-apply the user's chart settings (grid…) after a theme change */
@@ -32,11 +32,30 @@ export interface ChartHooks {
   mousePos: (e: MouseEvent | PointerEvent) => { x: number; y: number };
   /** draw.ts: index of the drawing under a pixel */
   hitTest: (x: number, y: number) => number | null;
+  // shared with the dashboard chart widgets (widget-drawings.ts): all of these read the current overlay (withOverlay)
+  /** draw.ts: draw one drawing into the current overlay's SVG */
+  renderDrawing: (d: Drawing, sel: boolean, W: number, H: number) => void;
+  /** draw.ts: index in `list` of the shown drawing under a pixel */
+  hitTestList: (list: Drawing[], x: number, y: number) => number | null;
+  /** draw.ts: start dragging list[i] (handle / callout box / whole shape) */
+  startDrag: (list: Drawing[], i: number, x: number, y: number) => DrawDrag | null;
+  /** draw.ts: apply a drag for the pointer at (x, y) → true when the shape changed */
+  moveDrag: (list: Drawing[], drag: DrawDrag, x: number, y: number) => boolean;
+  /** draw.ts: a new drawing of a tool from its clicked points */
+  makeDrawing: (tool: string, pts: DPoint[]) => Drawing;
+  /** draw.ts: upgrade an old stored drawing */
+  normalize: (d: Drawing | LegacyDrawing) => Drawing;
+  /** draw.ts: points a tool needs (-1 = free-hand, 0 = none) */
+  toolPoints: (tool: string) => number;
+  /** draw.ts: called after every tool change → unsubscribe */
+  onToolChange: (cb: (tool: string) => void) => () => void;
 }
 const missing = (n: string) => () => { throw new Error(`chart hook ${n} used before draw.ts registered it`); };
 export const chartHooks: ChartHooks = {
   uid: missing('uid'), handles: missing('handles'), pointAt: missing('pointAt'), mousePos: missing('mousePos'), hitTest: missing('hitTest'),
   setTool: missing('setTool'), pushHistory: missing('pushHistory'), renderLayers: missing('renderLayers'), xOfT: missing('xOfT'), inkColor: missing('inkColor'),
+  renderDrawing: missing('renderDrawing'), hitTestList: missing('hitTestList'), startDrag: missing('startDrag'), moveDrag: missing('moveDrag'),
+  makeDrawing: missing('makeDrawing'), normalize: missing('normalize'), toolPoints: missing('toolPoints'), onToolChange: missing('onToolChange'),
 };
 
 // ------------------------------------------------------------ chart load events (Phase 5a)

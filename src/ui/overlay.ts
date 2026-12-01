@@ -14,9 +14,29 @@ export const svg: SVGSVGElement = document.createElementNS(NS, 'svg');
 svg.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:3;overflow:hidden';
 $('chart-wrap').appendChild(svg);
 
-export function period(): number { return tf().sec; }
+/** what the coordinate helpers below read: the main chart by default, a dashboard chart inside withOverlay() */
+export interface OverlayCtx {
+  svg: SVGSVGElement;
+  ts(): { logicalToCoordinate(l: number): number | null; coordinateToLogical(x: number): number | null };
+  series(): { priceToCoordinate(p: number): number | null; coordinateToPrice(y: number): number | null } | null;
+  bars(): { time: number; open: number; high: number; low: number; close: number }[];
+  sec(): number;
+  width(): number;
+  height(): number;
+}
+// width / height are set by draw.ts (it caches the chart size from a ResizeObserver)
+export const mainOverlay: OverlayCtx = { svg, ts: () => chart.timeScale(), series: () => main, bars: () => S.candles, sec: () => tf().sec, width: () => 0, height: () => 0 };
+let cur: OverlayCtx = mainOverlay;
+/** the overlay the helpers currently draw on / map coordinates for */
+export const curOverlay = (): OverlayCtx => cur;
+/** run fn with every helper here (and the drawing code built on them) pointed at another chart */
+export function withOverlay<T>(ctx: OverlayCtx, fn: () => T): T {
+  const prev = cur; cur = ctx;
+  try { return fn(); } finally { cur = prev; }
+}
+export function period(): number { return cur.sec(); }
 export function timeToLogical(t: number): number | null {
-  const c = S.candles, n = c.length; if (!n) return null;
+  const c = cur.bars(), n = c.length; if (!n) return null;
   if (t <= c[0].time) return (t - c[0].time) / period();
   if (t >= c[n - 1].time) return n - 1 + (t - c[n - 1].time) / period();
   let lo = 0, hi = n - 1;
@@ -24,7 +44,7 @@ export function timeToLogical(t: number): number | null {
   return lo + (t - c[lo].time) / (c[hi].time - c[lo].time);
 }
 export function logicalToTime(l: number): number | null {
-  const c = S.candles, n = c.length; if (!n) return null;
+  const c = cur.bars(), n = c.length; if (!n) return null;
   if (l <= 0) return c[0].time + l * period();
   if (l >= n - 1) return c[n - 1].time + (l - (n - 1)) * period();
   const i = Math.floor(l); return c[i].time + (l - i) * (c[i + 1].time - c[i].time);
@@ -37,14 +57,14 @@ export function lToX(ts: TimeScaleLike, l: number | null | undefined): number | 
   const b = ts.logicalToCoordinate(f + 1);
   return b == null ? a : a + (b - a) * (l - f);
 }
-export const xOf = (t: number): number | null => { const l = timeToLogical(t); return l == null ? null : lToX(chart.timeScale(), l); };
-export const xIdx = (i: number): number | null => chart.timeScale().logicalToCoordinate(i);
-export const yOf = (p: number): number | null => (main ? main.priceToCoordinate(p) : null);
+export const xOf = (t: number): number | null => { const l = timeToLogical(t); return l == null ? null : lToX(cur.ts(), l); };
+export const xIdx = (i: number): number | null => cur.ts().logicalToCoordinate(i);
+export const yOf = (p: number): number | null => { const s = cur.series(); return s ? s.priceToCoordinate(p) : null; };
 
 export function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Attrs, parent?: Element): SVGElementTagNameMap[K] {
   const e = document.createElementNS(NS, tag);
   for (const k in attrs) e.setAttribute(k, String(attrs[k]));
-  (parent || svg).appendChild(e); return e;
+  (parent || cur.svg).appendChild(e); return e;
 }
 export function txt(x: number, y: number, s: string, color: string, anchor: Anchor = 'start', size = 11, weight = 400): SVGTextElement {
   const t = el('text', { x, y, fill: color, 'font-size': size, 'font-weight': weight, 'text-anchor': anchor, 'font-family': '-apple-system, sans-serif' });

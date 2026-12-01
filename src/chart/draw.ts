@@ -8,9 +8,9 @@ import { view } from '../state';
 import { toast } from '../ui/toast';
 import { ICON } from '../app/icons';
 import { $, DOWN, FIB, FIBX, FIBX_DEF, FIB_DEF, FIB_PRESETS, FIB_PRESET_REVERSE, FIB_REVERSE, S, TC, THEME, TZ, UP, digits, esc, fibColor, fmt, store, tf, zoneOffsetSec, setFib, setFibX, setFibReverse, setCandleColors, setTZ, qs, qsa, tgt, mk } from '../app/app-core';
-import { buildIndicators, buildMain, chart, countdown, main } from './chart';
+import { buildIndicators, buildMain, chart, countdown } from './chart';
 import { addAlert, loadChart } from '../app/app-data';
-import { el, label, logicalToTime, lToX, resetLabels, svg, timeToLogical, txt, yOf } from '../ui/overlay';
+import { curOverlay, el, label, logicalToTime, mainOverlay, resetLabels, svg, timeToLogical, txt, xOf, yOf } from '../ui/overlay';
 import { drawAnalysis } from './analysis-overlay';
 import { renderTfs } from '../app/app';
 import { calendarFeatures } from '../app/calendar-source';
@@ -18,7 +18,7 @@ import { TXT } from './text-tools';
 import { chartHooks, onChartEvent } from './hooks';
 import { drawings, drawingsKey, loadDrawingsFor, onDrawingsChange, onVisibilityChange, saveDrawings, setAllHidden, setDrawings } from './drawings';
 import { hiddenCount, isShown, setHidden } from '../core/drawing-ops';
-import type { DPoint, Drawing, DrawingKind, LegacyDrawing, ToolDef, ToolKind } from './types';
+import type { DPoint, DrawDrag, Drawing, DrawingKind, LegacyDrawing, ToolDef, ToolKind } from './types';
 
 
 type N = number | null;
@@ -29,7 +29,7 @@ export interface Handle { x: number; y: number; k: number }
 export interface PosLevels { e: number; sl: number; tp: number; rr: number }
 /** a shape being drawn (preview before the last click): like a Drawing without an id */
 type Draft = Drawing;   // preview shapes get id 0 (never stored)
-interface Drag { i: number; k?: number | null; box?: { dx: number; dy: number; x0: number; y0: number }; l0?: number; p0?: number; orig?: DPoint[]; rr0?: number; moved: boolean }
+type Drag = DrawDrag;
 export interface Session { name: string; zone: string; open: string; close: string; color: string; on: boolean }
 
 // Drawing tools (TradingView-style), zoom bar, bottom bar (ranges / timezone / sessions / scale), chart settings.
@@ -126,7 +126,7 @@ document.addEventListener('click', (e) => { const t = tgt(e) as Element; if (!t.
 
 const toolListeners: ((t: ToolKind) => void)[] = [];
 /** called after every tool change (toolbar, keys, back to cursor after a drawing) — e.g. the mobile tool pill */
-function onToolChange(cb: (t: ToolKind) => void): void { toolListeners.push(cb); }
+function onToolChange(cb: (t: ToolKind) => void): () => void { toolListeners.push(cb); return () => { const i = toolListeners.indexOf(cb); if (i >= 0) toolListeners.splice(i, 1); }; }
 function setTool(t: ToolKind): void {
   S.tool = t; S.pending = null; S.pts = []; S.measure = null; TXT.close();
   const gi = GROUPS.findIndex((g) => g.includes(t)); if (gi >= 0 && groupSel[gi] !== t) { groupSel[gi] = t; store.set('groupSel', groupSel); }
@@ -147,18 +147,22 @@ function setTool(t: ToolKind): void {
 }
 
 // ---------------------------------------------------------------- geometry helpers
-const xOfT = (t: number): number | null => { const l = timeToLogical(t); return l == null ? null : lToX(chart.timeScale(), l); };
+// every geometry helper reads the current overlay (ui/overlay.ts): the main chart, or a dashboard chart inside withOverlay()
+const xOfT = (t: number): number | null => xOf(t);
 let _cw = $('chart').clientWidth, _ch = $('chart').clientHeight;   // cached: reading clientWidth every frame forces a re-layout
-const chartW = (): number => _cw - chart.priceScale('right').width();
-const paneH = (): number => (chart.panes()[0] ? chart.panes()[0].getHeight() : _ch);
+mainOverlay.width = (): number => _cw - chart.priceScale('right').width();
+mainOverlay.height = (): number => (chart.panes()[0] ? chart.panes()[0].getHeight() : _ch);
+const chartW = (): number => curOverlay().width();
+const paneH = (): number => curOverlay().height();
 function mousePos(ev: MouseEvent | PointerEvent): { x: number; y: number } { const r = $('chart').getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; }
 function pointAt(x: number, y: number, snap = true): Pt | null {
-  if (!main || !S.candles.length) return null;
-  let l = chart.timeScale().coordinateToLogical(x); if (l == null) return null;
+  const o = curOverlay(), ser = o.series(), bars = o.bars();
+  if (!ser || !bars.length) return null;
+  let l = o.ts().coordinateToLogical(x); if (l == null) return null;
   l = Math.round(l);
-  let price = main.coordinateToPrice(y); if (price == null) return null;
+  let price = ser.coordinateToPrice(y); if (price == null) return null;
   if (snap && S.magnet) {
-    const bar = S.candles[Math.max(0, Math.min(S.candles.length - 1, l))];
+    const bar = bars[Math.max(0, Math.min(bars.length - 1, l))];
     if (bar) { let best: number | null = null, bd = 18; for (const v of [bar.open, bar.high, bar.low, bar.close]) { const yv = yOf(v); if (yv == null) continue; const d = Math.abs(yv - y); if (d < bd) { bd = d; best = v; } } if (best != null) price = best; }
   }
   return { time: logicalToTime(l) as number, price, x, y, l };
@@ -309,11 +313,13 @@ new ResizeObserver((es: ResizeObserverEntry[]) => { const r = es[0].contentRect;
 chart.timeScale().subscribeVisibleLogicalRangeChange(() => { view.dirty = true; redraw(); });
 
 // ---------------------------------------------------------------- hit test
-function hitTest(x: number, y: number): number | null {
+function hitTest(x: number, y: number): number | null { return hitTestList(drawings, x, y); }
+/** index in `list` of the shown drawing under a pixel of the current overlay */
+function hitTestList(list: Drawing[], x: number, y: number): number | null {
   if (S.hidden) return null;
   const W = chartW();
-  for (let i = drawings.length - 1; i >= 0; i--) {
-    const d = drawings[i]; if (d.hidden) continue;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const d = list[i]; if (d.hidden) continue;
     const P = d.pts.map((p) => ({ x: xOfT(p.time), y: yOf(p.price) })) as { x: number; y: number }[];
     if (handles(d).some((h) => Math.hypot(h.x - x, h.y - y) < 8)) return i;
     switch (d.type) {
@@ -361,13 +367,36 @@ $('chart-wrap').addEventListener('pointerdown', (ev: PointerEvent) => {
   if (S.locked) return;
   ev.stopPropagation(); ev.preventDefault();   // stop the chart from panning
   chart.applyOptions({ handleScroll: false, handleScale: false });   // (touch: the chart listens to touch events, so also switch panning off)
-  const d = drawings[hit];
+  drag = startDrag(drawings, hit, x, y);
+}, true);
+/** start dragging list[i] at a pixel of the current overlay: a handle, a callout box or the whole shape */
+function startDrag(list: Drawing[], i: number, x: number, y: number): Drag | null {
+  const d = list[i]; if (!d) return null;
   const h = handles(d).find((q) => Math.hypot(q.x - x, q.y - y) < 8);
   const p = pointAt(x, y, false);
   const P0 = d.pts.map((q) => ({ x: xOfT(q.time), y: yOf(q.price) })) as { x: number; y: number }[];
-  if (!h && TXT.hitCalloutBox(d, P0, x, y)) { const o = d.off || { dx: 24, dy: -56 }; drag = { i: hit, box: { dx: o.dx, dy: o.dy, x0: x, y0: y }, moved: false }; return; }
-  drag = { i: hit, k: h ? h.k : null, l0: chart.timeScale().coordinateToLogical(x), p0: p ? p.price : 0, orig: JSON.parse(JSON.stringify(d.pts)), rr0: d.rr, moved: false };
-}, true);
+  if (!h && TXT.hitCalloutBox(d, P0, x, y)) { const o = d.off || { dx: 24, dy: -56 }; return { i, box: { dx: o.dx, dy: o.dy, x0: x, y0: y }, moved: false }; }
+  return { i, k: h ? h.k : null, l0: curOverlay().ts().coordinateToLogical(x) as number, p0: p ? p.price : 0, orig: JSON.parse(JSON.stringify(d.pts)), rr0: d.rr, moved: false };
+}
+/** apply a drag to list[drag.i] for the pointer at (x, y) on the current overlay → true when the shape changed */
+function moveDrag(list: Drawing[], drag: Drag, x: number, y: number): boolean {
+  const d = list[drag.i]; if (!d) return false;
+  drag.moved = true;
+  if (drag.box) { d.off = { dx: Math.round(drag.box.dx + x - drag.box.x0), dy: Math.round(drag.box.dy + y - drag.box.y0) }; return true; }
+  if (drag.k === -1) { const p = pointAt(x, y, false); if (p) { const e = d.pts[0].price, sl = d.pts[1].price; d.rr = Math.max(0.1, Math.abs(p.price - e) / Math.abs(e - sl)); } }
+  else if (drag.k != null) {
+    const p = pointAt(x, y, true); if (!p) return false;
+    if (d.type === 'hline') d.pts[0].price = p.price;
+    else if (d.type === 'vline') d.pts[0].time = p.time;
+    else if (d.type === 'long' || d.type === 'short') { if (drag.k === 0) d.pts[0] = { time: p.time, price: p.price }; else d.pts[1] = { time: p.time, price: p.price }; }
+    else d.pts[drag.k] = { time: p.time, price: p.price };
+  } else {
+    const o = curOverlay(), ser = o.series(), l = o.ts().coordinateToLogical(x), pr = ser ? ser.coordinateToPrice(y) : null; if (l == null || pr == null) return false;
+    const dl = Math.round(l - (drag.l0 as number)), dp = pr - (drag.p0 as number);
+    d.pts = (drag.orig as DPoint[]).map((q: DPoint) => ({ time: d.type === 'hline' ? q.time : logicalToTime((timeToLogical(q.time) as number) + dl) as number, price: d.type === 'vline' ? q.price : q.price + dp }));
+  }
+  return true;
+}
 window.addEventListener('pointermove', (ev: PointerEvent) => {
   const { x, y } = mousePos(ev);
   if (S.brush) {
@@ -375,22 +404,10 @@ window.addEventListener('pointermove', (ev: PointerEvent) => {
     return;
   }
   if (drag) {
-    const d = drawings[drag.i]; if (!d) { drag = null; return; }
-    if (!drag.moved) { pushHistory(); drag.moved = true; }
-    if (drag.box) { d.off = { dx: Math.round(drag.box.dx + x - drag.box.x0), dy: Math.round(drag.box.dy + y - drag.box.y0) }; view.dirty = true; return; }
-    if (drag.k === -1) { const p = pointAt(x, y, false); if (p) { const e = d.pts[0].price, sl = d.pts[1].price; d.rr = Math.max(0.1, Math.abs(p.price - e) / Math.abs(e - sl)); } }
-    else if (drag.k != null) {
-      const p = pointAt(x, y, true); if (!p) return;
-      if (d.type === 'hline') d.pts[0].price = p.price;
-      else if (d.type === 'vline') d.pts[0].time = p.time;
-      else if (d.type === 'long' || d.type === 'short') { if (drag.k === 0) d.pts[0] = { time: p.time, price: p.price }; else d.pts[1] = { time: p.time, price: p.price }; }
-      else d.pts[drag.k] = { time: p.time, price: p.price };
-    } else {
-      const l = chart.timeScale().coordinateToLogical(x), pr = main.coordinateToPrice(y); if (l == null || pr == null) return;
-      const dl = Math.round(l - (drag.l0 as number)), dp = pr - (drag.p0 as number);
-      d.pts = (drag.orig as DPoint[]).map((q: DPoint) => ({ time: d.type === 'hline' ? q.time : logicalToTime((timeToLogical(q.time) as number) + dl) as number, price: d.type === 'vline' ? q.price : q.price + dp }));
-    }
-    view.dirty = true; return;
+    if (!drawings[drag.i]) { drag = null; return; }
+    if (!drag.moved) pushHistory();
+    if (moveDrag(drawings, drag, x, y)) view.dirty = true;
+    return;
   }
   if (S.tool !== 'cursor' && $('chart').contains(tgt(ev) as Node)) { S.mouse = pointAt(x, y, true); if (S.pts.length) view.dirty = true; }
 });
@@ -413,6 +430,12 @@ $('chart-wrap').addEventListener('click', (ev: MouseEvent) => {
   const pts: DPoint[] = S.pts; S.pts = [];
   if (t === 'measure') { S.measure = { a: pts[0], b: pts[1] }; view.dirty = true; return; }
   pushHistory();
+  const d = makeDrawing(t, pts);
+  drawings.push(d); saveDrawings(); renderLayers(); view.dirty = true;
+  if (!ev.shiftKey && ['long', 'short', 'text', 'callout', 'arrowUp', 'arrowDown'].includes(t)) setTool('cursor');
+});
+/** a new drawing of tool `t` from its clicked points (long / short: a click on the TP side is mirrored to the SL side) */
+function makeDrawing(t: ToolKind, pts: DPoint[]): Drawing {
   const d: Drawing = { id: uid(), type: t as DrawingKind, pts, color: DEFAULT_COLOR[t] || '#2962ff' };
   if (t === 'long' || t === 'short') {
     d.rr = 2;
@@ -420,9 +443,8 @@ $('chart-wrap').addEventListener('click', (ev: MouseEvent) => {
       pts[1] = { ...pts[1], price: pts[0].price - (pts[1].price - pts[0].price) / 2 };
     }
   }
-  drawings.push(d); saveDrawings(); renderLayers(); view.dirty = true;
-  if (!ev.shiftKey && ['long', 'short', 'text', 'callout', 'arrowUp', 'arrowDown'].includes(t)) setTool('cursor');
-});
+  return d;
+}
 $('chart-wrap').addEventListener('dblclick', (ev: MouseEvent) => {
   if (S.tool !== 'cursor' || S.locked) return;
   const { x, y } = mousePos(ev); const i = hitTest(x, y); if (i == null) return;
@@ -703,6 +725,9 @@ onDrawingsChange((sym, from) => {
 Object.assign(chartHooks, {
   applyChartCfg, redraw, setTool: (t: string) => setTool(t as ToolKind), pushHistory, renderLayers,
   xOfT, inkColor, uid, handles, posLevels, pointAt, mousePos, hitTest, reloadDrawings: () => setDrawings(loadDrawings()),
+  // the dashboard chart widgets (widget-drawings.ts) draw and edit with the same code, inside withOverlay()
+  renderDrawing, hitTestList, startDrag, moveDrag, makeDrawing: (t: string, pts: DPoint[]) => makeDrawing(t as ToolKind, pts), normalize,
+  toolPoints: (t: string) => TOOLS[t as ToolKind]?.n ?? 0, onToolChange: (cb: (t: string) => void) => onToolChange(cb),
 });
 export { onToolChange, DEFAULT_COLOR, DEFAULT_SESSIONS, GROUPS, SESSIONS_ALL, TOOLS, ZONES, _sessionWindow, applyChartCfg, handles, hitTest, inkColor, normalize, pointAt, posLevels, pushHistory, redo, redraw, renderLayers, setSessions, setTool, uid, undo, xOfT };
 
