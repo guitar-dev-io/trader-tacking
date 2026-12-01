@@ -911,6 +911,24 @@ app.whenReady().then(async () => {
     await js(`(async () => { document.getElementById('open-settings').click(); await new Promise((r) => setTimeout(r, 300)); document.getElementById('st-ea-update').click(); await new Promise((r) => setTimeout(r, 150)); document.getElementById('st-ea-editor').click(); await new Promise((r) => setTimeout(r, 150)); document.getElementById('modal-settings').classList.add('hidden'); return true; })()`);
     check('settings: "อัปเดต EA ตอนนี้" and "เปิด MetaEditor" buttons are wired', (globalThis.__eaCalls || []).includes('update') && (globalThis.__eaCalls || []).includes('editor'), globalThis.__eaCalls);
     check('settings: MT5 auto-launch toggles (auto-launch on, close-on-quit off by default + keep-running note) are saved', al.has && al.def && al.note && sv && sv.autoLaunch === false && sv.closeOnQuit === false, { ...al, saved: sv });
+    // object tree: per-row delete keeps the list open; locked drawings explain instead of doing nothing; close button works
+    {
+      const ot = JSON.parse(await js(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)); const D = PT.drawings; D.length = 0;
+        D.push({ id: 91, type: 'hline', pts: [{ time: 0, price: 100 }], color: '#2962ff' }, { id: 92, type: 'hline', pts: [{ time: 0, price: 200 }], color: '#ef5350' });
+        PT.saveDrawings(); PT.S.locked = false; const p = document.getElementById('layers-pop'); p.classList.add('hidden');
+        document.getElementById('t-layers').click(); await w(80);
+        document.querySelector('#layers-pop [data-del="0"]').click(); await w(80);
+        const afterDel = { n: D.length, open: !p.classList.contains('hidden') };
+        document.getElementById('t-lock').click(); await w(50); document.getElementById('t-layers').click(); if (p.classList.contains('hidden')) document.getElementById('t-layers').click(); await w(80);
+        document.querySelector('#layers-pop [data-del="0"]').click(); await w(80);
+        const locked = { n: D.length, banner: !!p.querySelector('.lp-lock'), toast: /ล็อก/.test(document.getElementById('toasts').textContent) };
+        p.querySelector('[data-unlock]').click(); await w(80);
+        const unlocked = !PT.S.locked && !p.querySelector('.lp-lock');
+        const x = p.querySelector(':scope > .pop-x'); if (x) x.click(); await w(50);
+        const r = { afterDel, locked, unlocked, hasX: !!x, closed: p.classList.contains('hidden') }; D.length = 0; PT.saveDrawings(); return JSON.stringify(r); })()`));
+      check('object tree: delete removes the row and keeps the list open', ot.afterDel.n === 1 && ot.afterDel.open, ot);
+      check('object tree: locked → delete explains (banner + toast), unlock button works, close (x) closes', ot.locked.n === 1 && ot.locked.banner && ot.locked.toast && ot.unlocked && ot.hasX && ot.closed, ot);
+    }
     // drawings ⇄ file (JSON) and → TradingView (Pine Script)
     {
     await js(`(() => { const D = PT.drawings; D.length = 0; const c = PT.S.candles, t = (k) => c[c.length - k].time;

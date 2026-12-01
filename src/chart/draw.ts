@@ -5,6 +5,7 @@
 import { def } from '../pt';
 import { ui } from '../ui/registry';
 import { view } from '../state';
+import { toast } from '../ui/toast';
 import { ICON } from '../app/icons';
 import { $, DOWN, FIB, FIBX, FIBX_DEF, FIB_DEF, FIB_PRESETS, FIB_PRESET_REVERSE, FIB_REVERSE, S, TC, THEME, TZ, UP, digits, esc, fibColor, fmt, store, tf, zoneOffsetSec, setFib, setFibX, setFibReverse, setCandleColors, setTZ, qs, qsa, tgt, mk } from '../app/app-core';
 import { buildIndicators, buildMain, chart, main } from './chart';
@@ -118,7 +119,8 @@ function buildToolbar(): void {
   $('t-clear').onclick = () => { if (!drawings.length || S.locked) return; pushHistory(); setDrawings([]); S.selected = null; saveDrawings(); view.dirty = true; renderLayers(); };
 }
 function closeFly(): void { qsa('#tools .fly').forEach((f) => f.remove()); }
-document.addEventListener('click', (e) => { const t = tgt(e) as Element; if (!t.closest('#tools')) closeFly(); if (!t.closest('#layers-pop') && !t.closest('#t-layers')) $('layers-pop').classList.add('hidden'); });
+document.addEventListener('click', (e) => { const t = tgt(e) as Element; if (!t.isConnected) return;   // the click's button was re-rendered away (e.g. delete in the object tree)
+  if (!t.closest('#tools')) closeFly(); if (!t.closest('#layers-pop') && !t.closest('#t-layers')) $('layers-pop').classList.add('hidden'); });
 
 const toolListeners: ((t: ToolKind) => void)[] = [];
 /** called after every tool change (toolbar, keys, back to cursor after a drawing) — e.g. the mobile tool pill */
@@ -432,11 +434,15 @@ function toggleLayers(): void { const p = $('layers-pop'); p.classList.toggle('h
 function renderLayers(): void {
   const p = $('layers-pop'); if (p.classList.contains('hidden')) return;
   const desc = (d: Drawing): string => d.type === 'hline' ? fmt(d.pts[0].price) : (d.type === 'text' || d.type === 'callout') ? esc(String(d.text || '').split('\n')[0]) : d.label ? esc(d.label.split('\n')[0]) : d.type === 'vline' ? fmtTime(d.pts[0].time) : d.pts[0] ? fmt(d.pts[0].price) : '';
-  p.innerHTML = `<div class="group">รูปวาดบน ${S.symbol} (${drawings.length})</div>` + (drawings.map((d: Drawing, i: number) =>
+  p.innerHTML = `<div class="group">รูปวาดบน ${S.symbol} (${drawings.length})</div>` +
+    (S.locked && drawings.length ? `<div class="item lp-lock"><span>${ICON.svg('lock', 14)} รูปวาดถูกล็อกอยู่ ลบไม่ได้</span><button data-unlock>ปลดล็อก</button></div>` : '') + (drawings.map((d: Drawing, i: number) =>
     `<div class="item ${S.selected === i ? 'sel' : ''}" data-i="${i}"><span>${ICON.svg(TOOLS[d.type as ToolKind]?.icon || 'trend', 16)} ${TOOLS[d.type as ToolKind]?.name.split(' (')[0] || d.type} <small>${desc(d)}</small></span>
-     <span><input type="color" data-c="${i}" value="${(d.color || '#2962ff').slice(0, 7)}" style="width:22px;height:18px;padding:0;border:none;background:none"> <button data-del="${i}" aria-label="ลบ">${ICON.svg('x', 14)}</button></span></div>`).join('') || '<div class="item muted">ยังไม่มีรูปวาด</div>');
+     <span><input type="color" data-c="${i}" value="${(d.color || '#2962ff').slice(0, 7)}" style="width:22px;height:18px;padding:0;border:none;background:none"> <button data-del="${i}" class="${S.locked ? 'is-locked' : ''}" aria-label="ลบ" title="${S.locked ? 'รูปวาดถูกล็อกอยู่ — กดปลดล็อกก่อน' : 'ลบรูปวาดนี้'}">${ICON.svg(S.locked ? 'lock' : 'x', 14)}</button></span></div>`).join('') || '<div class="item muted">ยังไม่มีรูปวาด</div>');
   p.querySelectorAll('[data-i]').forEach((r: HTMLElement) => (r.onclick = (e) => { if ((tgt(e) as Element).closest('button, input')) return; S.selected = +(r.dataset.i as string); view.dirty = true; renderLayers(); }));
-  p.querySelectorAll('[data-del]').forEach((b: HTMLElement) => (b.onclick = () => { if (S.locked) return; pushHistory(); drawings.splice(+(b.dataset.del as string), 1); S.selected = null; saveDrawings(); view.dirty = true; renderLayers(); }));
+  const unlock = p.querySelector<HTMLButtonElement>('[data-unlock]');
+  if (unlock) unlock.onclick = (e) => { e.stopPropagation(); S.locked = false; store.set('locked', false); buildToolbar(); renderLayers(); };
+  p.querySelectorAll('[data-del]').forEach((b: HTMLElement) => (b.onclick = (e: MouseEvent) => { e.stopPropagation();
+    if (S.locked) { toast('รูปวาดถูกล็อกอยู่ — กด "ปลดล็อก" ด้านบน หรือปุ่มกุญแจในแถบเครื่องมือ แล้วค่อยลบ', 'warn'); return; } pushHistory(); drawings.splice(+(b.dataset.del as string), 1); S.selected = null; saveDrawings(); view.dirty = true; renderLayers(); }));
   p.querySelectorAll('[data-c]').forEach((c) => (c.oninput = () => { drawings[+(c.dataset.c as string)].color = c.value; saveDrawings(); view.dirty = true; }));
 }
 
