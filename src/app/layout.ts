@@ -55,7 +55,7 @@ if (btn && menu) {
   btn.innerHTML = ICON.svg('panels-top-left', 18);
   menu.innerHTML = `<div class="group">Layout</div>` +
     item('fit', 'scan', 'พอดีหน้าจอ', `<kbd>${mac ? '⌥R' : 'Alt+R'}</kbd>`) +
-    item('focus', 'maximize', 'โฟกัสกราฟ', '<small>Esc ออก</small>') +
+    item('focus', 'target', 'โฟกัสกราฟ', '<small>Esc ออก</small>') +
     `<div class="group lay-desk">แถบด้านขวา</div>` +
     item('panel-default', 'panel-right', 'ปกติ', '', 'lay-desk') +
     item('panel-auto', 'panel-right-dashed', 'กราฟเต็มความกว้าง', '<small>ซ่อนแถบอัตโนมัติ — เลื่อนเมาส์ไปขอบขวา</small>', 'lay-desk lay-2l') +
