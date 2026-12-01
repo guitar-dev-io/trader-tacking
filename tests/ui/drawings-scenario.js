@@ -175,6 +175,19 @@ async function dashboard({ A, check, sleep, reqs, walk }) {
     return JSON.stringify({ p0, p1, shown, delLocked, delBlocked, keyBlocked, hidden: !!st && st.hidden === true, main: PT.drawings.find((d) => d.id === 9203).hidden === true, line: ${lineY(m15)} }); })()`));
   check('drawings on widgets: locked → drag leaves the price, delete blocked (bar + Delete key), "ซ่อน" on the widget bar still hides',
     f.p1 === f.p0 && f.shown && f.delLocked && f.delBlocked && f.keyBlocked && f.hidden && f.main && f.line == null, f);
+  // (i) "แสดงที่ซ่อนไว้ (N)" on a widget: the rect (object tree) and the hline (widget bar) are hidden now → one click
+  // shows both again on every chart and in the store; the button is gone afterwards and absent on the other symbol
+  const sh = JSON.parse(await js(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms));
+    const btn = (id) => document.querySelector('#dashboard .wd[data-id="' + id + '"] .wdd-unhide'), vis = (b) => !!b && !b.classList.contains('hidden') && b.offsetParent !== null;
+    const before = { label: btn('${m15}') && btn('${m15}').textContent.trim(), m15: vis(btn('${m15}')), h1: vis(btn('${h1}')), eu: vis(btn('${eu}')), drawn: [${drawn(h1)}, ${drawn(m15)}] };
+    btn('${m15}').click(); await w(150);
+    const stored = PT.store.get('drawings:${sym}') || [];
+    const after = { m15: vis(btn('${m15}')), h1: vis(btn('${h1}')), drawn: [${drawn(h1)}, ${drawn(m15)}],
+      stored: stored.filter((d) => d.hidden).length, main: PT.drawings.filter((d) => d.hidden).length, n: stored.length };
+    return JSON.stringify({ before, after }); })()`));
+  check('drawings on widgets: "แสดงที่ซ่อนไว้ (2)" on the widget shows the hidden drawings again on every chart and in the store',
+    sh.before.label === 'แสดงที่ซ่อนไว้ (2)' && sh.before.m15 && sh.before.h1 && !sh.before.eu && !sh.after.m15 && !sh.after.h1
+    && sh.after.stored === 0 && sh.after.main === 0 && sh.after.drawn[0] === sh.before.drawn[0] + 2 && sh.after.drawn[1] === sh.before.drawn[1] + 2, sh);
   // (h) Ctrl/⌘+Z on the dashboard: after an EURUSD widget edit it must not revert the main symbol; after a main-symbol
   // widget edit it undoes that edit
   const u = JSON.parse(await js(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -11,7 +11,7 @@ import { toast } from '../ui/toast';
 import { ICON } from '../app/icons';
 import { pages } from '../pages/registry';
 import { NS, resetLabels, withOverlay, type OverlayCtx } from '../ui/overlay';
-import { allowed, setHidden } from '../core/drawing-ops';
+import { allowed, hiddenCount, setHidden } from '../core/drawing-ops';
 import { chartHooks as hook } from './hooks';
 import { loadDrawingsFor, onDrawingsChange, onVisibilityChange, saveDrawingsFor } from './drawings';
 import type { DPoint, DrawDrag, Drawing } from './types';
@@ -77,13 +77,25 @@ export function attachDrawings(o: { id: string; host: HTMLElement; chart: IChart
 
   // ------------------------------------------------------------ selection bar: ซ่อน (also while locked) · ลบ
   const bar = document.createElement('div'); bar.className = 'wdd-bar hidden';
-  bar.innerHTML = `<button type="button" data-b="hide" title="ซ่อนรูปวาดนี้ (แสดงอีกครั้งได้ที่รายการรูปวาดบนกราฟหลัก)">${ICON.svg('eyeOff', 14)}<span>ซ่อน</span></button>`
+  bar.innerHTML = `<button type="button" data-b="hide" title="ซ่อนรูปวาดนี้ (แสดงอีกครั้งได้ด้วยปุ่ม แสดงที่ซ่อนไว้)">${ICON.svg('eyeOff', 14)}<span>ซ่อน</span></button>`
     + `<button type="button" data-b="del">${ICON.svg('trash', 14)}<span>ลบ</span></button>`;
   host.appendChild(bar);
+  // "แสดงที่ซ่อนไว้ (N)": a drawing hidden here can be shown again without leaving the dashboard (all of this symbol's
+  // hidden drawings, in every chart and in the store); only there while the symbol has hidden drawings
+  const unhide = document.createElement('button'); unhide.type = 'button'; unhide.className = 'wdd-unhide hidden';
+  unhide.title = 'แสดงรูปวาดที่ซ่อนไว้ของ ' + o.symbol + ' อีกครั้ง (ทุกกราฟ)';
+  host.appendChild(unhide);
   const delBtn = bar.querySelector('[data-b=del]') as HTMLButtonElement;
+  let lastHid = 0;   // the count shown on the unhide button (its label is only rebuilt when it changes)
   function syncBar(): void {
     const d = list[selIndex()], show = !!d && !S.hidden && !d.hidden && S.tool === 'cursor';
-    bar.classList.toggle('hidden', !show); if (!show) return;
+    bar.classList.toggle('hidden', !show);
+    // hide-all has its own badge and button; the selection bar takes the same spot
+    const nHid = S.hidden || show ? 0 : hiddenCount(list);
+    unhide.classList.toggle('hidden', !nHid);
+    if (nHid && nHid !== lastHid) unhide.innerHTML = `${ICON.svg('eye', 14)}<span>แสดงที่ซ่อนไว้ (${nHid})</span>`;
+    lastHid = nHid;
+    if (!show) return;
     const locked = !allowed('delete', S.locked);
     delBtn.classList.toggle('is-locked', locked); delBtn.setAttribute('aria-disabled', String(locked));
     delBtn.title = locked ? 'รูปวาดถูกล็อกอยู่ — กดปลดล็อกก่อน' : 'ลบรูปวาดนี้ (Delete)';
@@ -91,7 +103,13 @@ export function attachDrawings(o: { id: string; host: HTMLElement; chart: IChart
   function hideSel(): void {
     if (selId == null || !allowed('hide', S.locked)) return;
     list = setHidden(list, selId, true); selId = null; save(); dirty();
-    toast('ซ่อนรูปวาดแล้ว — แสดงอีกครั้งได้ที่ รายการรูปวาด (Object tree) บนกราฟหลัก', 'info');
+    toast('ซ่อนรูปวาดแล้ว — กด "แสดงที่ซ่อนไว้" บนกราฟนี้เพื่อแสดงอีกครั้ง', 'info');
+  }
+  // showing only changes the view, so it works while the drawings are locked (like ซ่อน)
+  function showHidden(): void {
+    if (!hiddenCount(list) || !allowed('hide', S.locked)) return;
+    for (const d of list) if (d.hidden) list = setHidden(list, d.id, false);
+    save(); dirty();
   }
   function delSel(): void {
     if (selId == null) return;
@@ -104,6 +122,8 @@ export function attachDrawings(o: { id: string; host: HTMLElement; chart: IChart
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-b]'); if (!b) return;
     if (b.dataset.b === 'hide') hideSel(); else delSel();
   });
+  unhide.addEventListener('pointerdown', (e) => e.stopPropagation());
+  unhide.addEventListener('click', (e) => { e.stopPropagation(); showHidden(); });
 
   // ------------------------------------------------------------ render (rAF, only when something changed)
   function render(): void {
@@ -140,7 +160,7 @@ export function attachDrawings(o: { id: string; host: HTMLElement; chart: IChart
   }
   function onDown(e: PointerEvent): void {
     dirty();
-    if (e.button !== 0 || editing() || (e.target as Element).closest('.wdd-bar') || S.tool !== 'cursor') return;
+    if (e.button !== 0 || editing() || (e.target as Element).closest('.wdd-bar, .wdd-unhide') || S.tool !== 'cursor') return;
     const { x, y } = pos(e);
     const i = over(() => hook.hitTestList(list, x, y));
     if (i == null) { if (selId != null) select(null); return; }
@@ -164,7 +184,7 @@ export function attachDrawings(o: { id: string; host: HTMLElement; chart: IChart
   }
   function onClick(e: MouseEvent): void {
     const t = S.tool as string;
-    if (t === 'cursor' || editing() || (e.target as Element).closest('.wdd-bar')) return;
+    if (t === 'cursor' || editing() || (e.target as Element).closest('.wdd-bar, .wdd-unhide')) return;
     if (MAIN_ONLY.has(t)) { toast('เครื่องมือนี้ใช้ได้บนกราฟหลัก — กดชื่อ symbol เพื่อเปิด', 'info'); return; }
     const need = hook.toolPoints(t); if (need < 1) return;
     const { x, y } = pos(e);
@@ -206,7 +226,7 @@ export function attachDrawings(o: { id: string; host: HTMLElement; chart: IChart
       ro.disconnect(); offChange(); offVis(); offTool();
       host.removeEventListener('pointerdown', onDown, true); host.removeEventListener('click', onClick, true); host.removeEventListener('wheel', onWheel);
       window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp);
-      svg.remove(); bar.remove();
+      svg.remove(); bar.remove(); unhide.remove();
       const k = layers.indexOf(layer); if (k >= 0) layers.splice(k, 1);
       if (focused === layer) focused = null;
     },
