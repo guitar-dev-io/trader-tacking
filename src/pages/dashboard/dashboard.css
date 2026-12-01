@@ -26,13 +26,19 @@
 .wd-px b { font-size: 13px; }
 .wd-px span { font-size: 11.5px; }
 .wd .up { color: var(--up); } .wd .down { color: var(--down); }
+.wd-h > * { flex: none; }
+.wd-h > .wd-px, .wd-h > .wd-name, .wd-h > .wd-sym, .wd-h > .wd-tf, .wd-h > .wd-htf { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* a narrow header squeezes the price / name, never the ⚙ and ✕ at its right edge */
 .wd-ib { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: none; background: transparent; border-radius: 5px; color: var(--muted); cursor: pointer; }
 .wd-ib:hover { background: color-mix(in srgb, var(--muted) 16%, transparent); color: var(--text); }
 .wd-drag { display: none; cursor: grab; color: var(--muted); margin-left: -4px; touch-action: none; }
-.wd-rm, .wd-mv { display: none; }
+.wd-mv { display: none; }
+.wd-rm { opacity: 0; transition: opacity .12s; }   /* hover (or edit mode) shows the ✕; it stays clickable */
+.wd:hover .wd-rm, .wd-rm:focus-visible, .dash.editing .wd-rm { opacity: 1; }
+.wd-rm:hover { color: var(--down); }
+@media (hover: none) { .wd-rm { display: none; } .dash.editing .wd-rm { display: inline-flex; } }   /* touch: no hover, so only in edit mode (phone) */
 .wd-set { opacity: 0; transition: opacity .12s; }
 .wd:hover .wd-set, .dash.editing .wd-set { opacity: 1; }
-.dash.editing .wd-drag, .dash.editing .wd-rm, .dash.editing .wd-mv { display: inline-flex; }
+.dash.editing .wd-drag, .dash.editing .wd-mv { display: inline-flex; }
 .dash.editing .wd { border-style: dashed; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .dash.editing .wd-b { pointer-events: none; opacity: .92; }
 .dash-hint { flex: none; padding: 6px 12px; font-size: 12px; color: var(--text); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); }

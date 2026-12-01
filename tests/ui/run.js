@@ -105,6 +105,10 @@ app.whenReady().then(async () => {
       await require('./journal-layout-scenario').phone({ open, ROOT, check, sleep });
       fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2)); console.log(`\n${results.length - failed}/${results.length} passed`); app.exit(failed ? 1 : 0); return;
     }
+    if (process.env.DASHDEL_ONLY) {
+      await require('./dashboard-delete-scenario').desktop({ A, check, sleep });
+      fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2)); console.log(`\n${results.length - failed}/${results.length} passed`); app.exit(failed ? 1 : 0); return;
+    }
     // Phase 2: the app adds no globals of its own — everything is reached through window.PT
     const extra = JSON.parse(await js(`(() => { const f = document.createElement('iframe'); f.style.display = 'none'; document.body.appendChild(f);
       const base = new Set(Object.keys(f.contentWindow)); f.remove();
@@ -1124,6 +1128,8 @@ app.whenReady().then(async () => {
     await require('./merge-scenario')({ A, check, sleep, reqs, walk });
     // "ผลการเทรด" layout at 900 / 1024 / 1280 / 1440 px: no overflow, calendar text fits, daily chart bars (tests/ui/journal-layout-scenario.js)
     await require('./journal-layout-scenario').desktop({ A, ipcMain, check, sleep });
+    // removing dashboard widgets with real clicks (✕ in edit mode / on hover, ⚙ → ลบ); reloads the window, so it runs last (tests/ui/dashboard-delete-scenario.js)
+    await require('./dashboard-delete-scenario').desktop({ A, check, sleep });
     check('desktop: no console errors', A.errs.length === 0, A.errs.slice(0, 3));
     A.w.destroy();
     await require('./layout-scenario').mobile({ open, ROOT, fs, path, check, sleep });
