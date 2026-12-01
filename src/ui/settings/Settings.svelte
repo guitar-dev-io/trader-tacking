@@ -4,6 +4,7 @@
   import { flushSync } from 'svelte';
   import Icon from '../Icon.svelte';
   import About from '../about/About.svelte';
+  import LegalLinks from '../legal/LegalLinks.svelte';
   import RiskRules from '../risk/RiskRules.svelte';
   import AccountsPanel from '../accounts/AccountsPanel.svelte';
   import { HAS_VCG } from '../../platform/flags';
@@ -457,7 +458,7 @@
             <li><b>ไม่เก็บข้อมูลของคุณ:</b> ไม่มีบัญชีผู้ใช้ ไม่มี analytics ไม่มีเซิร์ฟเวอร์ของผู้พัฒนา — การตั้งค่า รูปวาด และประวัติการเทรด อยู่ในเครื่องนี้เท่านั้น</li>
           </ul>
           <p class="muted">ผลวิเคราะห์ สัญญาณ และบทเรียนมีไว้เพื่อการเรียนรู้ ไม่ใช่คำแนะนำการลงทุน — การเทรดมีความเสี่ยง ตัดสินใจด้วยตัวเองเสมอ</p>
-          <p class="legal-links"><a href="https://guitar-dev-io.github.io/trader-tacking/privacy.html" target="_blank" rel="noopener">นโยบายความเป็นส่วนตัว</a> · <a href="https://guitar-dev-io.github.io/trader-tacking/terms.html" target="_blank" rel="noopener">ข้อกำหนดและคำเตือนความเสี่ยง</a></p>
+          <p class="legal-links"><LegalLinks /></p>
         </div>
         <About />
         <p class="muted" id="st-about-ver">{ver.app ? `เวอร์ชัน ${ver.app}` : ''}</p>
