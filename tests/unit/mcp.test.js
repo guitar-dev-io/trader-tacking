@@ -33,7 +33,7 @@ test('MCP handshake, tool list and calls are forwarded to the local API with the
   c.notify('notifications/initialized');
   const list = await c.rpc('tools/list', {});
   const names = list.result.tools.map((t) => t.name);
-  for (const n of ['get_status', 'open_chart', 'get_candles', 'get_chart_screenshot', 'get_bounce_zones', 'draw_on_chart', 'calculate_position']) assert.ok(names.includes(n), n);
+  for (const n of ['get_status', 'open_chart', 'get_candles', 'get_chart_screenshot', 'get_bounce_zones', 'draw_on_chart', 'calculate_position', 'get_indicator']) assert.ok(names.includes(n), n);
   for (const t of list.result.tools) assert.equal(t.inputSchema.type, 'object');
 
   const q = await c.rpc('tools/call', { name: 'get_quotes', arguments: { symbol: 'XAUUSD' } });

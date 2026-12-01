@@ -5,6 +5,7 @@ import { toast } from '../ui/toast';
 import { AN, BOUNCE } from '../legacy/core';
 import { S, TFS, TZ, drawings, fmt, saveDrawings, store, tf } from './app-core';
 import { chart } from '../chart/chart';
+import { indicatorValues } from '../chart/ind-chart';
 import { PERF } from './app-analysis';
 import { runBounce } from './app-bounce';
 import { loadChart, switchSymbol } from './app-data';
@@ -61,7 +62,7 @@ import type { Drawing } from '../chart/types';
   }
   function candles({ limit = 200 } = {}) {
     const n = Math.max(1, Math.min(2000, +limit || 200));
-    return { symbol: S.symbol, timeframe: tf().label, note: 'แท่งสุดท้ายคือแท่งที่ยังไม่ปิด', candles: S.candles.slice(-n).map(bar) };
+    return { symbol: S.symbol, timeframe: tf().label, note: 'แท่งสุดท้ายคือแท่งที่ยังไม่ปิด' + (S.refShown ? ' · ราคาอ้างอิง (Binance) — ไม่ใช่ราคาโบรกเกอร์ (MT5 ปิดอยู่)' : ''), candles: S.candles.slice(-n).map(bar) };
   }
   function analysis() {
     const A = S.A; if (!A) return { note: 'ยังไม่มีข้อมูลกราฟพอสำหรับวิเคราะห์' };
@@ -75,6 +76,7 @@ import type { Drawing } from '../chart/types';
       zones: A.zones.slice(0, 10).map((z: { kind: any; top: any; bottom: any; touches: any; }) => ({ kind: z.kind, top: z.top, bottom: z.bottom, touches: z.touches })),
       lastSignals: A.signals.slice(-5).map(sig),
       stats: A.stats && { all: A.stats.all, bySetup: A.stats.bySetup },
+      indicatorsOnChart: (indicatorValues().onChart as unknown[]) || [],   // values: get_indicator
     };
   }
   function bounce() {
@@ -169,6 +171,8 @@ import type { Drawing } from '../chart/types';
         newsCalendar: L.news || null,   // pre-news rules and chart markers run only when the user opted in
       };
     },
+    // read-only: values of an indicator on the open chart (an instance on the chart by id, or any library indicator by type + params)
+    indicator: (a: any) => indicatorValues(a || {}),
     view: viewInfo, open_chart: openChart, candles, analysis, bounce, draw, clear_drawings: clearDrawings, plan,
     chart_rect: () => { const r = document.getElementById('chart-wrap')!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; },
   };

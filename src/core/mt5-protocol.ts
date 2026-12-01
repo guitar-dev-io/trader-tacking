@@ -45,7 +45,8 @@ export interface PendingOrder {
 }
 
 /** One OHLC bar on the wire: [time (UTC s), open, high, low, close] */
-export type WireBar = [number, number, number, number, number];
+/** [time, open, high, low, close] + tick volume from EA 1.06 */
+export type WireBar = [number, number, number, number, number] | [number, number, number, number, number, number];
 
 /** EA hello: who is connected and what the EA can do */
 export interface Hello {

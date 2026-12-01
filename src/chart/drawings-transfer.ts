@@ -12,7 +12,8 @@ import { def } from '../pt';
 import { drawings, drawingsKey, saveDrawings, setDrawings } from './drawings';
 import { pushHistory, renderLayers, uid } from './draw';
 import { countDrawings, fileName, forSymbol, makeFile, merge, parseFile, toChart, type DrawingsFile, type IoDrawing } from '../core/drawings-io';
-import { toPine } from '../core/pine-export';
+import { PINE_SUPPORTED, pinePaneScripts, toPine, type PineIndicator } from '../core/pine-export';
+import { indName, inds } from './ind-chart';
 import type { Drawing } from './types';
 
 const desktop = (): boolean => typeof vcg !== 'undefined' && typeof vcg.saveFile === 'function';
@@ -113,12 +114,18 @@ async function importDrawings(): Promise<void> {
 }
 
 // ---------------------------------------------------------------- TradingView (Pine Script)
+/** the chart's visible indicators that have a Pine ta.* equivalent (SMA, EMA, BB, RSI, MACD…) */
+function pineIndicators(): { list: PineIndicator[]; skipped: string[] } {
+  const vis = inds().filter((i) => !i.hidden && i.type !== 'custom');
+  return { list: vis.filter((i) => PINE_SUPPORTED.includes(i.type)).map((i) => ({ type: i.type, params: i.params, colors: i.colors, name: indName(i) })), skipped: vis.filter((i) => !PINE_SUPPORTED.includes(i.type)).map(indName) };
+}
 function pineScript(): ReturnType<typeof toPine> {
   const utc = (drawings as unknown as IoDrawing[]).filter((d) => !d.claude && !d.by).map((d) => ({ ...d, pts: d.pts.map((p) => ({ time: p.time ? p.time - TZ : 0, price: p.price })) }));
-  return toPine(utc, { symbol: S.symbol, fibLevels: FIB, fibExtLevels: FIBX, fibReverse: FIB_REVERSE, fibColor, digits: digits(), barSec: tf().sec, now: new Date() });
+  return toPine(utc, { symbol: S.symbol, fibLevels: FIB, fibExtLevels: FIBX, fibReverse: FIB_REVERSE, fibColor, digits: digits(), barSec: tf().sec, now: new Date(), indicators: pineIndicators().list });
 }
 function openPine(): void {
-  const r = pineScript(), n = drawings.filter((d) => !d.claude && !d.by).length;
+  const r = pineScript(), n = drawings.filter((d) => !d.claude && !d.by).length, pi = pineIndicators(), panes = pinePaneScripts(pi.list, S.symbol);
+  const nOver = pi.list.length - panes.length;
   const m = modal('io-pine', 'ส่งไป TradingView (Pine Script)', `
     <ol class="io-steps">
       <li>เปิด <b>TradingView</b> ที่กราฟ <b>${esc(S.symbol)}</b> (หรือ symbol เดียวกันของโบรกเกอร์อื่น)</li>
@@ -132,12 +139,20 @@ function openPine(): void {
       <li>Click <b>Copy code</b> below, paste it into the editor, then press <b>Add to chart</b>.</li>
     </ol>
     <p class="io-note">${ICON.html('info', 15)}เส้นที่ได้เป็น "รูปวาดของสคริปต์" — ลากแก้ใน TradingView ไม่ได้ ซ่อน/ลบได้ที่ตัว indicator · ${n} รูปวาด → ${r.counts.lines} เส้น · ${r.counts.boxes} กรอบ · ${r.counts.labels} ข้อความ${r.counts.polylines ? ` · ${r.counts.polylines} ลายเส้น` : ''}${r.skipped.length ? ` · <span class="warn">ข้าม ${r.skipped.length}</span>` : ''}</p>
+    ${pi.list.length || pi.skipped.length ? `<p class="io-note">${ICON.html('activity', 15)}อินดิเคเตอร์: ${nOver} ตัวบนกราฟราคาอยู่ในสคริปต์นี้${panes.length ? ` · ${panes.length} ตัวในหน้าต่างแยกเป็นสคริปต์ของตัวเองด้านล่าง (เพิ่มทีละตัว)` : ''}${pi.skipped.length ? ` · <span class="warn">ไม่มีใน Pine: ${esc(pi.skipped.join(', '))}</span>` : ''}</p>` : ''}
     <textarea id="io-pine-code" class="io-code" readonly spellcheck="false">${esc(r.code)}</textarea>
     <div class="io-acts">
       <button class="primary" id="io-pine-copy">${ICON.html('copy', 15)}คัดลอกโค้ด · Copy code</button>
       <button id="io-pine-save">${ICON.html('download', 15)}บันทึกไฟล์ .pine · Save</button>
       <button data-close>ปิด</button>
-    </div>`, true);
+    </div>
+    ${panes.map((x, k) => `<h4>${esc(x.title)}</h4><textarea class="io-code io-pine-pane" data-k="${k}" readonly spellcheck="false" rows="6">${esc(x.code)}</textarea>
+      <div class="io-acts"><button data-pane-copy="${k}">${ICON.html('copy', 15)}คัดลอก · Copy</button></div>`).join('')}`, true);
+  m.querySelectorAll<HTMLElement>('[data-pane-copy]').forEach((b) => (b.onclick = async () => {
+    const code = panes[+(b.dataset.paneCopy as string)]!.code;
+    let ok = false; try { await navigator.clipboard.writeText(code); ok = true; } catch (_) { ok = false; }
+    toast(ok ? 'คัดลอกแล้ว — สร้าง Indicator ใหม่ใน Pine Editor แล้ววาง' : 'คัดลอกไม่ได้ — เลือกข้อความแล้วกด ⌘/Ctrl+C', ok ? 'ok' : 'warn');
+  }));
   const ta = m.querySelector('#io-pine-code') as HTMLTextAreaElement;
   (m.querySelector('#io-pine-copy') as HTMLElement).onclick = async () => {
     let ok = false;
@@ -198,6 +213,6 @@ wrap.addEventListener('drop', async (e) => {
   importText(await f.text(), f.name);
 });
 
-export const DRAWINGS_IO = { exportDrawings, importDrawings, importText, applyImport, openPine, pineScript, key: drawingsKey };
+export const DRAWINGS_IO = { exportDrawings, importDrawings, importText, applyImport, openPine, pineScript, pineIndicators, key: drawingsKey };
 // tests / devtools
 def({ DRAWINGS_IO: [() => DRAWINGS_IO] });

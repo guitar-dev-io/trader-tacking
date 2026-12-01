@@ -6,24 +6,36 @@
   import { TC, theme } from '../../state';
   import { UP, DOWN, TZ } from '../../app/app-core';
   import { chartThemeOptions } from '../../chart/chart';
+  import { CandleCountdown } from '../../chart/countdown';
   import { acquire, release, type Feed } from './feeds';
-  import { MAX, guessDigits, quote, type WidgetCfg } from './model.svelte';
+  import { TFS } from '../../app/app-core';
+  import { AN } from '../../legacy/core';
+  import { tfOf as linkTfOf } from './model.svelte';
+  import { linkChart } from '../../chart/link';
+  import { defaultOverlayTfs, htfOverlay, normGroup } from '../../core/mtf-link';
+  import { MAX, guessDigits, quote, tfOf, type WidgetCfg } from './model.svelte';
 
   let { w, onhead }: { w: WidgetCfg; onhead: (px: number | null, ch: number | null) => void } = $props();
 
   let host: HTMLElement;
-  let msg = $state('กำลังโหลด…'), msgHidden = $state(false);
+  let msg = $state('กำลังโหลด…'), msgHidden = $state(false), refOn = $state(false);
 
   onMount(() => {
     const o = w.opts, dg = () => guessDigits(o.symbol);
     const ch = LightweightCharts.createChart(host, { autoSize: true, ...chartThemeOptions(10),
       timeScale: { borderColor: TC().border, timeVisible: +o.tf < 5, secondsVisible: false, rightOffset: 4, barSpacing: 6 },
       rightPriceScale: { borderColor: TC().border, scaleMargins: { top: 0.12, bottom: 0.08 } }, handleScale: { axisPressedMouseMove: false } });
+    let shownTimes: number[] = [];
     const ser = ch.addSeries(LightweightCharts.CandlestickSeries, { upColor: UP, downColor: DOWN, borderVisible: false, wickUpColor: UP, wickDownColor: DOWN,
       priceFormat: { type: 'price', precision: dg(), minMove: 1 / 10 ** dg() } });
-    let shown = 0, alive = true;
+    let shown = 0, alive = true, feedNow: Feed | null = null;
+    // time left in the running bar, under the last-price label (small; chart settings → นับถอยหลังปิดแท่ง)
+    ser.attachPrimitive(new CandleCountdown({
+      barOpen: () => { const c = feedNow && feedNow.candles[feedNow.candles.length - 1]; return c ? c.time - TZ : null; },
+      tfSec: () => tfOf(o.tf).sec, symbol: () => (quote(o.symbol) || { symbol: o.symbol }).symbol, account: () => (feedNow && feedNow.acc) || undefined,
+    }, 10));
     function head(feed: Feed) {
-      const a = feed.candles, last = a[a.length - 1], q = quote(o.symbol);
+      const a = feed.candles, last = a[a.length - 1], q = feed.src === 'ref' ? null : quote(o.symbol);
       const px = q ? q.bid : last && last.close;
       let c2: number | null = q && q.changePct != null ? q.changePct : null;
       if (c2 == null && a.length > 1) { const dayStart = a.find((c) => c.time >= Math.floor((last.time - TZ) / 86400) * 86400 + TZ) || a[0]; c2 = ((last.close - dayStart.open) / dayStart.open) * 100; }
@@ -33,18 +45,40 @@
       if (!alive) return;
       if (feed.err && !feed.candles.length) { msg = feed.err; msgHidden = false; return; }
       if (!feed.candles.length) return;
-      msgHidden = true;
-      if (full || !shown) { ser.setData(feed.candles.slice(-400) as CandlestickData<UTCTimestamp>[]); shown = feed.candles.length; ch.timeScale().scrollToRealTime(); }
-      else ser.update(feed.candles[feed.candles.length - 1] as CandlestickData<UTCTimestamp>);
+      feedNow = feed; msgHidden = true; refOn = feed.src === 'ref';
+      if (full || !shown) { const data = feed.candles.slice(-400); ser.setData(data as CandlestickData<UTCTimestamp>[]); shownTimes = data.map((c) => c.time); shown = feed.candles.length; ch.timeScale().scrollToRealTime(); }
+      else { const last = feed.candles[feed.candles.length - 1]; ser.update(last as CandlestickData<UTCTimestamp>); if (last && last.time !== shownTimes[shownTimes.length - 1]) shownTimes = [...shownTimes, last.time]; }
       head(feed);
     }
     const f = acquire(o.symbol, o.tf, w.id, { update }, o.acc || '');
+    // link group (A/B/C): time range + crosshair follow the other charts of the group; the symbol is applied to the
+    // widget's options by the dashboard (index.ts), which rebuilds this body
+    const link = linkChart({ id: w.id, group: () => normGroup(w.opts.link), chart: ch, series: () => ser, sec: () => linkTfOf(o.tf).sec,
+      times: () => shownTimes, offset: () => TZ });
+    // higher-timeframe zones / structure as faded price lines labelled with the TF (closed HTF bars only)
+    const htfTf = o.htf ? (defaultOverlayTfs(TFS, linkTfOf(o.tf).sec)[0] || null) : null;
+    let htfLines: any[] = [], htfKey = '';
+    function htfUpdate(hf: Feed) {
+      if (!alive || !htfTf) return;
+      const hb = hf.candles.slice(0, -1), lastB = hb[hb.length - 1];
+      const key = lastB ? `${hb.length}:${lastB.time}` : ''; if (key === htfKey) return; htfKey = key;
+      for (const l of htfLines) { try { ser.removePriceLine(l); } catch (_) { /* gone */ } }
+      htfLines = [];
+      if (hb.length < 50) return;
+      const D = htfOverlay(AN.analyze(hb, { swingLen: 5, digits: dg() }), hb, htfTf.label, 4);
+      const pl = (price: number, color: string, title: string, style: number) => htfLines.push(ser.createPriceLine({ price, color, lineWidth: 1, lineStyle: style, axisLabelVisible: false, title }));
+      for (const z of D.zones) { const c = (z.kind === 'support' ? UP : DOWN) + '66'; pl(z.top, c, z.label, 2); pl(z.bottom, c, '', 2); }
+      for (const l of D.levels) pl(l.price, '#ce93d866', l.label, 3);
+      host.dataset.htf = String(htfLines.length);
+    }
+    const hfeed = htfTf ? acquire(o.symbol, htfTf.type, w.id + ':htf', { update: htfUpdate }) : null;
+    if (hfeed && hfeed.candles.length) htfUpdate(hfeed);
     if (!f) msg = `กราฟสดได้สูงสุด ${MAX} กราฟพร้อมกัน — ลบกราฟอื่นก่อน`;
     if (f && f.candles.length) update(f, true);
     let first = true;
     const unsub = theme.subscribe(() => { if (first) { first = false; return; } ch.applyOptions(chartThemeOptions(10)); ser.applyOptions({ upColor: UP, downColor: DOWN, wickUpColor: UP, wickDownColor: DOWN }); });
-    return () => { alive = false; unsub(); release(w.id); try { ch.remove(); } catch (_) { /* already removed */ } };
+    return () => { alive = false; unsub(); link.dispose(); release(w.id); release(w.id + ':htf'); try { ch.remove(); } catch (_) { /* already removed */ } };
   });
 </script>
 
-<div class="wd-cv" bind:this={host}></div><div class="wd-msg" class:hidden={msgHidden}>{msg}</div>
+<div class="wd-cv" bind:this={host}></div><div class="wd-msg" class:hidden={msgHidden}>{msg}</div>{#if refOn}<div class="wd-ref" role="status" title="MT5 ปิดอยู่ — แสดงราคาอ้างอิงจาก Binance (ตั้งค่า → แหล่งราคา)">ราคาอ้างอิง (Binance) — ไม่ใช่ราคาโบรกเกอร์</div>{/if}

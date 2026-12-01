@@ -64,9 +64,6 @@ export interface InvokeMap {
   'journal-import-all': [[], ImportProgress];
   'journal-import-cancel': [[], boolean];
   'journal-export': [[csv: string], string | null];
-  'save-file': [[o: SaveFileOptions], string | null];
-  /** pick a text file through the OS open dialog → its name and content, or null when cancelled */
-  'open-file': [[o: OpenFileOptions], { name: string; content: string } | null];
   /** journal v2: my notes, SL/TP plans, setup tags and which trades have screenshots (current / last account) */
   'journal-notes-get': [[], NotesView];
   /** save (or with null / empty: delete) my note for the position `pos` → the stored note */
@@ -79,6 +76,9 @@ export interface InvokeMap {
   'journal-shot-add': [[pos: number, img: string | null], string];
   'journal-shot-del': [[pos: number, id: string], boolean];
   /** save a text file through the OS save dialog → the chosen path, or null when cancelled */
+  'save-file': [[o: SaveFileOptions], string | null];
+  /** pick a text file through the OS open dialog → its name and content, or null when cancelled */
+  'open-file': [[o: OpenFileOptions], { name: string; content: string } | null];
   'mt5-positions': [[on: boolean], PositionsSnapshot | null];
   'mt5-deals': [[from: number, to?: number, account?: string], Deal[]];
   'notify': [[msg: { event: string; payload: unknown; text: string }], number];

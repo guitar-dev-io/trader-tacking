@@ -18,7 +18,7 @@ ui.bounce = { run: () => runBounce(), checkNewSignal: () => checkNewSignal() };
 // ---------------------------------------------------------------- bounce finder (จุดเด้ง)
 function runBounce() {
   const closed = S.candles.slice(0, -1);
-  const q = !S.replay && S.quotes[S.symbol], live = S.candles[S.candles.length - 1];
+  const q = !S.replay && !S.refShown && S.quotes[S.symbol], live = S.candles[S.candles.length - 1];   // reference candles: not the stale MT5 quote
   S.B = S.A ? BOUNCE.find(closed, S.A, { F: fmt, price: q ? (q.bid + q.ask) / 2 : live ? live.close : undefined, slBuf: +S.prefs.slBuf, rr1: +S.prefs.rr1, rr2: +S.prefs.rr2, maxBars: +S.prefs.maxBars }) : null;
   renderBounce(); checkBounce();
 }
@@ -88,14 +88,15 @@ function bounceTick() { // re-evaluate status as the live price moves (throttled
   bounceTimer = setTimeout(() => { bounceTimer = 0; if (S.A) { runBounce(); view.dirty = true; } }, 1500);
 }
 function checkBounce() {
-  const B = S.B; if (!B || !S.an.notify) return;
+  const B = S.B; if (!B || !S.an.notify || S.refShown) return;   // no alerts from reference prices (ref-feed.ts)
   for (const sd of ['buy', 'sell']) {
     const z = B[sd][0]; if (!z || z.stars < 3 || z.status === 'wait') continue;
     const key = `bn|${S.symbol}|${tf().label}|${sd}|${fmt(z.entry)}|${z.status}`;
     if (S.notified[key]) continue;
     S.notified[key] = Date.now(); store.set('notified', S.notified);
-    const title = `${z.status === 'confirmed' ? '✅' : '👀'} ${S.symbol} ${tf().label} ${z.status === 'confirmed' ? 'ยืนยันเด้ง' : 'เข้าโซนเด้ง'} ${sd === 'buy' ? 'Buy' : 'Sell'}`;
-    const body = `โซน ${fmt(Math.min(z.lo, z.hi))}–${fmt(Math.max(z.lo, z.hi))} · Entry ${fmt(z.entry)} · SL ${fmt(z.sl)} · TP ${fmt(z.tp1)}`;
+    let title = `${z.status === 'confirmed' ? '✅' : '👀'} ${S.symbol} ${tf().label} ${z.status === 'confirmed' ? 'ยืนยันเด้ง' : 'เข้าโซนเด้ง'} ${sd === 'buy' ? 'Buy' : 'Sell'}`;
+    let body = `โซน ${fmt(Math.min(z.lo, z.hi))}–${fmt(Math.max(z.lo, z.hi))} · Entry ${fmt(z.entry)} · SL ${fmt(z.sl)} · TP ${fmt(z.tp1)}`;
+    const tn = ui.trust?.note(); if (tn) { title = '⚠ ' + title + ' (ข้อมูลไม่สด)'; body += '\n' + tn; }   // stale / market closed: say so
     ui.notify?.desktop(title, body); ui.notify?.beep(); toast(title + ' · ' + body, 'ok', 8000);
     vcg.log('info', title + ' ' + body, null, 'signal');
     vcg.notify('bounce', { symbol: S.symbol, timeframe: tf().label, side: sd.toUpperCase(), status: z.status, zone: [z.lo, z.hi], entry: z.entry, sl: z.sl, tp1: z.tp1, tp2: z.tp2, stars: z.stars }, title + '\n' + body);
@@ -113,7 +114,8 @@ function checkNewSignal() {
   const keys = Object.keys(S.notified); if (keys.length > 300) keys.slice(0, keys.length - 300).forEach((k) => delete S.notified[k]);
   store.set('notified', S.notified);
   const side = s.dir === 1 ? 'BUY' : 'SELL';
-  const text = `${s.dir === 1 ? '🟢' : '🔴'} ${side} ${S.symbol} ${tf().label}\n${SETUP_TH[s.setup]} · ${AN.PAT[s.pattern as PatternKey].name}\nEntry ${fmt(s.entry)} | SL ${fmt(s.sl)} | TP1 ${fmt(s.tp1)} | TP2 ${fmt(s.tp2)}\nสถิติก่อนหน้า: ${s.prior.n} ไม้, TP2 ${pct(s.prior.wr2)}, ${rr(s.prior.exp)}`;
+  const tn = ui.trust?.note();   // stale / market closed: the alert says so
+  const text = (tn ? '⚠ ' + tn + '\n' : '') + `${s.dir === 1 ? '🟢' : '🔴'} ${side} ${S.symbol} ${tf().label}\n${SETUP_TH[s.setup]} · ${AN.PAT[s.pattern as PatternKey].name}\nEntry ${fmt(s.entry)} | SL ${fmt(s.sl)} | TP1 ${fmt(s.tp1)} | TP2 ${fmt(s.tp2)}\nสถิติก่อนหน้า: ${s.prior.n} ไม้, TP2 ${pct(s.prior.wr2)}, ${rr(s.prior.exp)}`;
   ui.notify?.desktop(`${side} ${S.symbol} ${tf().label}`, `Entry ${fmt(s.entry)} · SL ${fmt(s.sl)} · TP2 ${fmt(s.tp2)}`);
   ui.notify?.beep();
   vcg.log('info', `สัญญาณใหม่ ${side} ${S.symbol} ${tf().label} @ ${fmt(s.entry)}`, null, 'signal');

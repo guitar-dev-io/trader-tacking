@@ -76,6 +76,8 @@ export interface Mt5Status {
   eaVersion: number | null; eaBuild: number | null; unknown: string[]; port: number; lastTick: number;
   /** read-only account info from the EA hello (login number, currency, company) */
   login?: number | string | null; currency?: string | null; company?: string | null;
+  /** broker server time − UTC (seconds) from the EA hello; the candle countdown uses it for the D1 / W1 / MN boundary */
+  offset?: number | null;
 }
 /** One MT5 account's link, for the status bar and the account pickers (`status.accounts`). */
 export interface AccountStatus extends Mt5Status {
@@ -104,7 +106,7 @@ export interface NetReport {
 }
 
 /** One candle as both sources hand it to the window (VCG and MT5 use the same shape). */
-export interface WireCandle { timeSeconds: number; open: number; high: number; low: number; close: number }
+export interface WireCandle { timeSeconds: number; open: number; high: number; low: number; close: number; /** MT5: tick volume (EA 1.06+) */ volume?: number }
 /** `chart` push: candles / updates / errors for a chart slot ('main', 'mtf', 'w1'…) */
 export interface ChartMsg { type: string; slot?: string; data?: unknown; /** MT5 account that sent it */ acc?: string }
 /** `chart-request` from the window */

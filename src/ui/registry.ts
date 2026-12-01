@@ -20,6 +20,8 @@ export const ui: {
   /** news/calendar (extras.ts NEWS) and headlines (news.ts) */
   news?: { render: () => void; [k: string]: any };
   headlines?: { render: () => void; [k: string]: any };
+  /** reference prices while MT5 is closed (ref-feed.ts, opt-in): Binance for crypto, chart only */
+  ref?: { requestChart: (req: any, handler?: (m: any) => void) => unknown; handles: (sym: unknown) => boolean; active: () => boolean; [k: string]: any };
   /** demo data source + chart cache + source switch (extras.ts) */
   demo?: { requestChart: (req: any, handler?: (m: any) => void) => unknown; connect: () => void; [k: string]: any };
   cache?: { restore: () => void; save: () => void; [k: string]: any };
@@ -30,6 +32,8 @@ export const ui: {
   notify?: { desktop: (title: string, body: string) => void; beep: () => void };
   /** smart alerts (smart-alerts.ts): bar rules after each analysis, manager modal, news ownership */
   alerts?: { onBar: () => void; open: () => void; ownsNews: () => boolean; [k: string]: any };
+  /** data trust (data-trust.ts): live / stale / market closed per symbol, its note for analysis + alerts, the spread median, gap markers */
+  trust?: { get: (symbol?: string) => import('../core/data-trust').Trust; note: (symbol?: string) => string | null; medianSpread: (symbol?: string) => number | null; draw: (W: number, H: number) => void; [k: string]: any };
   /** update checker (extras.ts) */
   update?: { check: (manual: boolean) => unknown; [k: string]: any };
 } = {};

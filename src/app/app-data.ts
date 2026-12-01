@@ -1,5 +1,6 @@
 import { def } from '../pt';
-import { showWatchlist, quoteWatchlist, showAlerts } from '../ui/tabs/market-view';
+import { showWatchlist, quoteWatchlist, showAlerts, wlStatus, duplicateOf } from '../ui/tabs/market-view';
+import { sameAs } from '../ui/tabs/wl-symbols';
 import { ui } from '../ui/registry';
 import { connStatus, setConnStatus } from '../state';
 import { view } from '../state';
@@ -21,13 +22,15 @@ import { chartAccount, chartOnOtherAccount, onChartAccount } from './accounts';
 def({ loadChart: [() => loadChart], onChartMsg: [() => onChartMsg], onQuotesMsg: [() => onQuotesMsg], renderConnect: [() => renderConnect], desktopNotify: [() => desktopNotify], beep: [() => beep] });
 // Price Tracker renderer · data: chart loading, live quotes/watchlist, status, price alerts
 // ---------------------------------------------------------------- data loading
+// who answers the main chart's requests: Demo (Binance), the reference feed while MT5 is closed (ref-feed.ts, opt-in), or MT5
+const chartReq = () => (S.source === 'demo' ? ui.demo!.requestChart : ui.ref && ui.ref.handles(S.symbol) ? ui.ref.requestChart : vcg.requestChart);
 let loadTimeout: ReturnType<typeof setTimeout> | undefined = undefined;
 function loadChart() {
   S.candles = []; S.pendingHistory = true; S.loadingMore = false; S.noMore = false; S.A = null;
   if (main) main.setData([]);
   updateIndicators(); renderAnalysis();
   $('loading').textContent = 'กำลังโหลดกราฟ…'; $('loading').classList.remove('hidden');
-  (S.source === 'demo' ? ui.demo!.requestChart : vcg.requestChart)({ symbol: S.symbol, candleType: tf().type, to: new Date().toISOString(), inclusive: true, limit: Math.max(200, Math.min(5000, +S.prefs.historyBars || 1500)), account: chartAccount() });
+  chartReq()({ symbol: S.symbol, candleType: tf().type, to: new Date().toISOString(), inclusive: true, limit: Math.max(200, Math.min(5000, +S.prefs.historyBars || 1500)), account: chartAccount() });
   if (ui.cache) ui.cache.restore();
   clearTimeout(loadTimeout);
   loadTimeout = setTimeout(() => { if (S.pendingHistory) { $('loading').textContent = HAS_VCG && S.source === 'vcg' ? 'ยังไม่ได้ข้อมูลกราฟ — ตรวจสอบว่า login แล้ว (เปิด WebTrader) หรือกด "เชื่อมต่อใหม่" · ดูรายละเอียดในแท็บ Log' : 'ยังไม่ได้ข้อมูลกราฟ — ตรวจสอบว่า MT5 เปิดอยู่และ EA เชื่อมต่อแล้ว หรือกด "เชื่อมต่อใหม่" · ดูรายละเอียดในแท็บ Log'; vcg.log('warn', `ยังไม่ได้แท่งเทียน ${S.symbol} ${tf().label} หลัง 12 วินาที`, null, 'chart'); } }, 12000);
@@ -38,11 +41,15 @@ function loadMore() {
   if (S.loadingMore || S.noMore || S.pendingHistory || !S.candles.length) return;
   S.loadingMore = true;
   const to = new Date((S.candles[0].time - TZ) * 1000 - 1000).toISOString();
-  (S.source === 'demo' ? ui.demo!.requestChart : vcg.requestChart)({ symbol: S.symbol, candleType: tf().type, to, inclusive: false, limit: 1000, account: chartAccount() });
+  chartReq()({ symbol: S.symbol, candleType: tf().type, to, inclusive: false, limit: 1000, account: chartAccount() });
   setTimeout(() => { S.loadingMore = false; }, 8000);
 }
 const num = (v: { value: any; scale: any; }|null) => (v == null ? null : typeof v === 'object' ? ('value' in v ? Number(v.value) / 10 ** (v.scale || 0) : null) : Number(v));
-const toCandle = (c: { timeSeconds?: any; time?: any; open: any; high: any; low: any; close: any; }): Candle => ({ time: Number(c.timeSeconds ?? c.time) + TZ, open: num(c.open)!, high: num(c.high)!, low: num(c.low)!, close: num(c.close)! });
+const toCandle = (c: { timeSeconds?: any; time?: any; open: any; high: any; low: any; close: any; volume?: any }): Candle => {
+  const k: Candle = { time: Number(c.timeSeconds ?? c.time) + TZ, open: num(c.open)!, high: num(c.high)!, low: num(c.low)!, close: num(c.close)! };
+  const v = c.volume != null ? num(c.volume) : null; if (v != null && isFinite(v)) k.volume = v;   // MT5 tick volume (volume indicators)
+  return k;
+};
 const valid = (c: Candle) => isFinite(c.time) && c.open > 0 && c.high > 0 && c.low > 0 && c.close > 0;
 function dedupe(arr: Candle[]) { const out = []; for (const c of arr) { if (out.length && out[out.length - 1].time === c.time) out[out.length - 1] = c; else out.push(c); } return out; }
 
@@ -57,6 +64,7 @@ function setAllData() {
 let pushChartTimer: ReturnType<typeof setTimeout> | undefined = undefined;
 function pushChartData() {
   clearTimeout(pushChartTimer);
+  if (S.refShown) return;   // reference prices (ref-feed.ts) are chart-only: not cached, not pushed to the API / Claude
   pushChartTimer = setTimeout(() => (ui.cache && ui.cache.save(), vcg.pushChart({ symbol: S.symbol, timeframe: tf().label,
     candles: S.candles.map((c: { time: number; open: any; high: any; low: any; close: any; }) => ({ time: c.time - TZ, open: c.open, high: c.high, low: c.low, close: c.close })) })), 500);
 }
@@ -178,6 +186,9 @@ function updateRow(q: Quote) { quoteWatchlist(q); }
 $('add-form').onsubmit = (e) => {
   e.preventDefault();
   const s = $('add-input').value.trim().toUpperCase(); if (!s) return;
+  // one row per broker symbol: XAUUSDBREX. is the XAUUSD already in the list when both resolve to XAUUSDbrex.
+  const dup = duplicateOf(s, S.symbols);
+  if (dup) { toast(dup === s ? `${s} อยู่ใน Watchlist แล้ว` : `${s} คือ ${dup} ที่อยู่ใน Watchlist แล้ว (symbol เดียวกันในโบรกเกอร์) — ไม่เพิ่มซ้ำ`, 'info'); $('add-input').value = ''; switchSymbol(dup); return; }
   vcg.addSymbol(s); $('add-input').value = ''; switchSymbol(s);
 };
 function switchSymbol(s: unknown) {
@@ -214,6 +225,7 @@ vcg.onStatus((st) => {
   setConnStatus(st); renderConnect(st);
   const symChanged = JSON.stringify(st.symbols) !== JSON.stringify(S.symbols) || st.traySymbol !== S.traySymbol;
   S.symbols = st.symbols; S.traySymbol = st.traySymbol;
+  wlStatus(st);   // broker names + symbols the source does not have (watchlist rows)
   if (symChanged) renderWatchlist();
   const inv = (st.invalid || []).join(',');
   if (inv !== S.invalidKey) {
@@ -231,7 +243,7 @@ vcg.onStatus((st) => {
     if (m.connected && (m.symbols || []).length && !m.symbols.includes(S.symbol)) {
       const base = S.symbol.replace(/[^A-Z]/g, '').slice(0, 6);
       const alt = m.symbols.find((x) => x.toUpperCase().replace(/[^A-Z]/g, '').startsWith(base));
-      if (alt && alt !== S.symbol) { toast(`MT5 ใช้ชื่อ ${alt} แทน ${S.symbol}`, 'info', 8000); vcg.addSymbol(alt); switchSymbol(alt); }
+      if (alt && alt !== S.symbol) { toast(`MT5 ใช้ชื่อ ${alt} แทน ${S.symbol}`, 'info', 8000); if (!sameAs(alt, S.symbols, m.symbols)) vcg.addSymbol(alt); switchSymbol(alt); }
     }
     S.mt5WasDown = !m.connected;
   }
@@ -247,7 +259,7 @@ onChartAccount(() => { if (S.source === 'mt5') loadChart(); });   // the main ch
 
 // ---------------------------------------------------------------- alerts
 const alertApi = { fmt, rm: (id: any) => { S.alerts = S.alerts.filter((a: { id: any; }) => a.id !== id); store.set('alerts', S.alerts); renderAlerts(); refreshPriceLines(); } };
-function renderAlerts() { showAlerts(S.symbol, S.alerts.filter((a: { symbol: any; }) => a.symbol === S.symbol), alertApi); }
+function renderAlerts() { showAlerts(S.symbol, S.alerts, alertApi); }   // market-view shows the open symbol's alerts (any name of it)
 function addAlert(price: number) {
   const q = S.quotes[S.symbol]; if (!isFinite(price)) return;
   const cur = q ? q.bid : (S.candles.slice(-1)[0] || {}).close;

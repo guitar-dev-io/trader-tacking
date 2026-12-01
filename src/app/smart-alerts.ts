@@ -42,6 +42,8 @@ const hhmm = (ms: number) => { const d = new Date(ms); return `${String(d.getHou
 function deliver(f: Fire): void {
   const quiet = AR.inQuiet(cfg.quiet, new Date(f.time));
   const symDigits = S.digits[f.symbol] ?? 2;
+  // prices not live (stale ticks / market closed): the alert says so instead of acting as if they were (news / session alerts are about the clock)
+  const tn = f.kind === 'news' || f.kind === 'session' ? null : ui.trust?.note(f.symbol); if (tn) f = { ...f, reason: `${f.reason} · ⚠ ${tn}` };
   const { title, body } = AR.fireText(f, hhmm, (v) => fmt(v, symDigits));
   history = [{ ...f, quiet }, ...history].slice(0, 100);
   store.set('salerts.hist', history);

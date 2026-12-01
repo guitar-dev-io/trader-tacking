@@ -5,7 +5,7 @@
   import type { Trade } from '../../core/journal';
   import { JOURNAL } from '../../legacy/core';
   import { POSITIONS } from '../../app/positions';
-  import { jr, TH_MON, TH_WD, SESS, RANGES, money, pct, cls, dur, tz, compute, cur, setRange, setAcc, jrAccounts, type Computed } from './model.svelte';
+  import { jr, TH_MON, TH_WD, SESS, RANGES, money, usdEq, pct, cls, dur, tz, compute, cur, setRange, setAcc, jrAccounts, type Computed } from './model.svelte';
   import { drawCharts } from './charts';
   import { untrack } from 'svelte';
   import TradeDrawer from './TradeDrawer.svelte';
@@ -169,9 +169,9 @@
       {@render kpi('', 'Lot รวม', s.lots.toFixed(2), `ค่าคอม ${money(s.commission, false)} · swap ${money(s.swap, false)}`, 'layers', '')}
       {@render kpi('', 'Max drawdown', money(-s.maxDrawdown), s.maxDrawdownPct ? pct(s.maxDrawdownPct) + ' จากจุดสูงสุด' : 'จากเส้นกำไรที่ปิดแล้ว', 'trending-down', s.maxDrawdown ? 'neg' : '')}
       {@render kpi('', 'Expectancy', money(s.expectancy), `ชนะเฉลี่ย ${money(s.avgWin)} · แพ้เฉลี่ย ${money(s.avgLoss)}`, 'sigma', cls(s.expectancy))}
-      {@render kpi('', 'Balance / Equity', bal.bal != null ? money(bal.bal, false) : '—', bal.eq != null ? `Equity ${money(bal.eq, false)}${d.open.length ? ` · เปิดอยู่ ${d.open.length}` : ''}` : 'อัปเดตเมื่อ MT5 เชื่อมต่อ', 'wallet', '')}
+      {@render kpi('', 'Balance / Equity', bal.bal != null ? money(bal.bal, false) : '—', bal.eq != null ? `Equity ${money(bal.eq, false)}${usdEq(bal.bal) ? ` · ${usdEq(bal.bal)}` : ''}${d.open.length ? ` · เปิดอยู่ ${d.open.length}` : ''}` : 'อัปเดตเมื่อ MT5 เชื่อมต่อ', 'wallet', '')}
     </div>
-      <div class="jr-row2"><div class="jr-card jr-eq"><div class="jr-ch"><b><Icon name="chart-area" size={15} />Balance (จากเทรดที่ปิดแล้ว)</b><span class="jr-legend"><i class="dep"></i>ฝาก/ถอน</span></div><div class="jr-chart" id="jr-eq" bind:this={eqEl}></div></div>
+      <div class="jr-row2"><div class="jr-card jr-eq"><div class="jr-ch"><b><Icon name="chart-area" size={15} />Balance (จากเทรดที่ปิดแล้ว) · {cur() === 'USD' ? 'USD' : cur()}</b><span class="jr-legend"><i class="dep"></i>ฝาก/ถอน</span></div><div class="jr-chart" id="jr-eq" bind:this={eqEl}></div></div>
         {#if cal}<div class="jr-card jr-cal"><div class="jr-ch"><b><Icon name="calendar-days" size={15} />ปฏิทินกำไร/ขาดทุน</b>
         <div class="jr-mnav"><button data-cm="-1" aria-label="เดือนก่อน" onclick={() => monthStep(-1)}><Icon name="chevron-left" size={16} /></button><span>{TH_MON[cal.m]} {cal.y + 543}</span><button data-cm="1" aria-label="เดือนถัดไป" onclick={() => monthStep(1)}><Icon name="chevron-right" size={16} /></button></div>
         <span class="jr-csum {cls(cal.tot)}">{money(cal.tot)} · {cal.n} เทรด</span></div>

@@ -1,3 +1,4 @@
+import { fmtMoney, usdEquivalent } from '../../core/money';
 // "ผลการเทรด" state (Svelte runes): the journal data from the main process (or sample data), the range and the
 // table filters, and everything computed from them. Same localStorage keys as before (jr.sample, jr.range, jr.custom).
 import { JOURNAL } from '../../legacy/core';
@@ -33,12 +34,10 @@ export const jrAccounts = (): { id: string; nickname: string; currency?: string 
 
 // ------------------------------------------------------------ formatting
 export const cur = () => (jr.acc && jrAccounts().find((a) => a.id === jr.acc)?.currency) || (jr.raw && jr.raw.account && jr.raw.account.currency) || 'USD';
-export function money(v: number | null | undefined, sign = true): string {
-  if (v == null || !isFinite(v)) return '—';
-  const c = cur(), a = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const s = v > 0 && sign ? '+' : v < 0 ? '−' : '';
-  return c === 'USD' ? `${s}$${a}` : `${s}${a} ${c}`;
-}
+// one formatter for the whole app (src/core/money.ts): currency on every amount, USC for cent accounts
+export function money(v: number | null | undefined, sign = true): string { return fmtMoney(v, cur(), { sign }); }
+/** USD equivalent for cent (USC) accounts, '' otherwise */
+export const usdEq = (v: number | null | undefined): string => usdEquivalent(v, cur(), { sign: false });
 export const pct = (v: number | null | undefined, d = 1) => (v == null || !isFinite(v) ? '—' : (v * 100).toFixed(d) + '%');
 export const cls = (v: number) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
 export const dur = (s: number | null | undefined) => (s == null ? '—' : s < 3600 ? Math.round(s / 60) + ' นาที' : s < 86400 ? (s / 3600).toFixed(1) + ' ชม.' : (s / 86400).toFixed(1) + ' วัน');

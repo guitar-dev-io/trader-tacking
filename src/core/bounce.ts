@@ -5,6 +5,7 @@
 // Built to gen/bounce.js: window.BOUNCE in the browser, module.exports in Node.
 import type { Candle, Dir } from './types';
 import type { Analysis, PatternKey, Pivot } from './analysis';
+import type { BtTrade } from './backtest-stats';
 
 export type ZoneType = 'ob' | 'fvg' | 'sr' | 'swing' | 'fib' | 'sweep';
 export const TYPE: Record<ZoneType, { name: string; sname: string; short: string; w: number }> = {
@@ -37,6 +38,8 @@ export interface FindOptions { slBuf?: number; rr1?: number; rr2?: number; maxBa
 export interface BounceResult {
   buy: BounceZone[]; sell: BounceZone[]; stats: { buy: Record<string, BounceStat>; sell: Record<string, BounceStat> };
   price: number; atr: number | null; liq: Liquidity;
+  /** every simulated trade behind the stats (for the honest back-test numbers: n, CI, costs, expectancy, out-of-sample) */
+  trades: { buy: BtTrade[]; sell: BtTrade[] };
 }
 interface SideOpts { slBuf: number; rr1: number; rr2: number; maxBars: number; max: number; price: number; sell: boolean; F: (v: number) => string }
 type AnalysisLike = Pick<Analysis, 'atr' | 'patterns' | 'pivots' | 'trendAt'>;
@@ -124,7 +127,7 @@ function histZones(c: Candle[], atr: (number | null)[], piv: Pivot[], n: number)
 }
 // stop-hunt trades: a bar wicks under an untaken swing low and closes back above → enter at its close,
 // SL under the wick; did it reach 1R / 2R?
-function sweepStats(c: Candle[], atr: (number | null)[], piv: Pivot[], n: number, slBuf: number, maxBars: number, trendAt: Trend[]): Record<string, BounceStat> {
+function sweepStats(c: Candle[], atr: (number | null)[], piv: Pivot[], n: number, slBuf: number, maxBars: number, trendAt: Trend[], trades: BtTrade[] = []): Record<string, BounceStat> {
   const s: BounceStat = { n: 0, w1: 0, w2: 0 }, sT: BounceStat = { n: 0, w1: 0, w2: 0 };
   for (const p of piv) {
     if (p.type !== 'L' || p.conf >= n) continue;
@@ -133,14 +136,17 @@ function sweepStats(c: Candle[], atr: (number | null)[], piv: Pivot[], n: number
       if (cj.low >= p.price) continue;
       if (cj.close > p.price) {
         const a = atr[j] || 1, entry = cj.close, sl = cj.low - slBuf * a, risk = entry - sl; if (risk <= 0) break;
-        let r1: Outcome = null, r2: Outcome = null;
+        let r1: Outcome = null, r2: Outcome = null, ex: number | null = null;
         for (let k = j + 1; k < n && k <= j + maxBars; k++) {
           const ck = at(c, k);
-          if (ck.low <= sl) { r1 ??= 'loss'; r2 ??= 'loss'; break; }
+          if (ck.low <= sl) { r1 ??= 'loss'; r2 ??= 'loss'; ex = k; break; }
           if (r1 == null && ck.high >= entry + risk) r1 = 'win';
-          if (ck.high >= entry + 2 * risk) { r2 = 'win'; break; }
+          if (ck.high >= entry + 2 * risk) { r2 = 'win'; ex = k; break; }
         }
         if (r2 == null && j + maxBars >= n) break;
+        // the swing low (the "zone") was confirmed at p.conf < j; entered at the close of the sweep bar j
+        trades.push(r2 == null ? { confirm: p.conf, entryIdx: j, exitIdx: j + maxBars, dir: 1, entry, sl, risk, r: (at(c, j + maxBars).close - entry) / risk, res: 'expired', key: 'sweep' }
+          : { confirm: p.conf, entryIdx: j, exitIdx: ex, dir: 1, entry, sl, risk, r: r2 === 'win' ? 2 : -1, res: r2, key: 'sweep' });
         for (const t of trendAt[j] === 1 ? [s, sT] : [s]) { t.n++; if (r1 === 'win') t.w1++; if (r2 === 'win') t.w2++; }
       }
       break;                                                           // only the first break of each low
@@ -151,23 +157,27 @@ function sweepStats(c: Candle[], atr: (number | null)[], piv: Pivot[], n: number
   if (sT.n) out['sweep+'] = { ...sT, wr1: sT.w1 / sT.n, wr2: sT.w2 / sT.n };
   return out;
 }
-function history(c: Candle[], atr: (number | null)[], zs: RawZone[], n: number, slBuf: number, maxBars: number): Record<string, BounceStat> {
+function history(c: Candle[], atr: (number | null)[], zs: RawZone[], n: number, slBuf: number, maxBars: number, trades: BtTrade[] = []): Record<string, BounceStat> {
   const st: Record<string, BounceStat> = {};
   for (const z of zs) {
     const j = firstTouch(c, z.born + 1, z.lo, z.hi, n); if (j == null || j < 0) continue;
     const a = atr[z.born] || atr[j] || 0, cj = at(c, j);
     const entry = Math.min(cj.open, z.hi), sl = z.lo - slBuf * a, risk = entry - sl;
     if (risk <= 0) continue;
-    let r1: Outcome = null, r2: Outcome = null;
+    let r1: Outcome = null, r2: Outcome = null, ex: number | null = null;
     for (let k = j; k < n && k <= j + maxBars; k++) {
       const ck = at(c, k);
-      if (ck.low <= sl) { r1 ??= 'loss'; r2 ??= 'loss'; break; }
-      if (k > j || ck.close > entry) {                               // the touch bar itself only counts if it closed up
+      if (ck.low <= sl) { r1 ??= 'loss'; r2 ??= 'loss'; ex = k; break; }
+      // the touch bar never counts as a win: its high may have come BEFORE the limit order was filled (conservative)
+      if (k > j) {
         if (r1 == null && ck.high >= entry + risk) r1 = 'win';
-        if (r2 == null && ck.high >= entry + 2 * risk) { r2 = 'win'; break; }
+        if (r2 == null && ck.high >= entry + 2 * risk) { r2 = 'win'; ex = k; break; }
       }
     }
     if (r2 == null && j + maxBars >= n) continue;                     // still open → not counted
+    // the zone was confirmed at the close of z.born; the limit can only fill from the next bar (firstTouch starts at born + 1)
+    trades.push(r2 == null ? { confirm: z.born, entryIdx: j, exitIdx: j + maxBars, dir: 1, entry, sl, risk, r: (at(c, j + maxBars).close - entry) / risk, res: 'expired', key: z.type }
+      : { confirm: z.born, entryIdx: j, exitIdx: ex, dir: 1, entry, sl, risk, r: r2 === 'win' ? 2 : -1, res: r2, key: z.type });
     const key = z.type + (z.trend === 1 ? '+' : '');
     for (const k of [z.type, key]) { const s = (st[k] ||= { n: 0, w1: 0, w2: 0 }); s.n++; if (r1 === 'win') s.w1++; if (r2 === 'win') s.w2++; }
   }
@@ -228,11 +238,12 @@ export const poolName = (p: Pick<Pool, 'side' | 'count' | 'pd'>, sell?: boolean)
   return p.count >= 2 ? `Equal ${w}s ×${p.count}${p.pd ? ' + ' + pdName : ''}` : p.pd && !p.count ? pdName + ' (ของเมื่อวาน)' : `Swing ${w}${p.pd ? ' + ' + pdName : ''}`;
 };
 
-function side(c: Candle[], A: AnalysisLike, piv: Pivot[], trendAt: Trend[], o: SideOpts): { zones: BounceZone[]; stats: Record<string, BounceStat>; LQ: Liquidity } {
+function side(c: Candle[], A: AnalysisLike, piv: Pivot[], trendAt: Trend[], o: SideOpts): { zones: BounceZone[]; stats: Record<string, BounceStat>; LQ: Liquidity; trades: BtTrade[] } {
   const n = c.length, atr = A.atr, lastC = at(c, n - 1), a = atr[n - 1] || (lastC.high - lastC.low), price = o.price;
   const all = rawZones(c, atr, piv, n).map((z): RawZone => ({ ...z, trend: trendAt[z.at] || 0 }));
   const hz = histZones(c, atr, piv, n).map((z): RawZone => ({ ...z, trend: trendAt[z.at] || 0 }));
-  const stats: Record<string, BounceStat> = { ...history(c, atr, [...all.filter((z) => z.type === 'ob' || z.type === 'fvg'), ...hz], n, o.slBuf, o.maxBars), ...sweepStats(c, atr, piv, n, o.slBuf, o.maxBars, trendAt) };
+  const trades: BtTrade[] = [];
+  const stats: Record<string, BounceStat> = { ...history(c, atr, [...all.filter((z) => z.type === 'ob' || z.type === 'fvg'), ...hz], n, o.slBuf, o.maxBars, trades), ...sweepStats(c, atr, piv, n, o.slBuf, o.maxBars, trendAt, trades) };
   if (stats.swing) stats.sr = stats.swing;            // S/R clusters are tested with the same swing-low rule
   const live = all.map((z) => alive(c, z, n)).filter((z): z is RawZone => !!z).filter((z) => z.lo <= price && price - z.hi <= 10 * a && z.hi - z.lo <= 3 * a);
   // merge overlapping zones into confluence areas
@@ -300,7 +311,7 @@ function side(c: Candle[], A: AnalysisLike, piv: Pivot[], trendAt: Trend[], o: S
       why, entry, sl, risk, tp1, tp2, rr1: (tp1 - entry) / risk, rr2: (tp2 - entry) / risk, dist: price - g.hi, distAtr: (price - g.hi) / a, status, pattern: pat[0] || null, stat: st || null };
   });
   out.sort((x, y) => y.score - x.score || x.dist - y.dist);
-  return { zones: out.slice(0, o.max), stats, LQ };
+  return { zones: out.slice(0, o.max), stats, LQ, trades };
 }
 
 export function find(c: Candle[], A: AnalysisLike | null | undefined, opt: FindOptions = {}): BounceResult | null {
@@ -317,5 +328,7 @@ export function find(c: Candle[], A: AnalysisLike | null | undefined, opt: FindO
   const sellRaw = side(fc, fA, fpiv, A.trendAt.map((t) => -t as Trend), { ...base, price: -price, sell: true });
   const un = (z: BounceZone): BounceZone => ({ ...z, lo: -z.hi, hi: -z.lo, entry: -z.entry, sl: -z.sl, tp1: -z.tp1, tp2: -z.tp2 });
   // in the mirrored run "bullish close" means a bearish close in reality — status logic already mirrored via flip
-  return { buy: buy.zones, sell: sellRaw.zones.map(un), stats: { buy: buy.stats, sell: sellRaw.stats }, price, atr: A.atr[n - 1] ?? null, liq: buy.LQ };
+  const unT = (t: BtTrade): BtTrade => ({ ...t, dir: -1, entry: -t.entry, sl: -t.sl });
+  return { buy: buy.zones, sell: sellRaw.zones.map(un), stats: { buy: buy.stats, sell: sellRaw.stats }, price, atr: A.atr[n - 1] ?? null, liq: buy.LQ,
+    trades: { buy: buy.trades, sell: sellRaw.trades.map(unT) } };
 }

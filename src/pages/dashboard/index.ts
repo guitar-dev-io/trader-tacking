@@ -14,6 +14,8 @@ import Dashboard from './Dashboard.svelte';
 import { IC, svg } from './icons';
 import { feeds, onMsg, tickFeeds } from './feeds';
 import { dash, mobile, TYPES, PRESETS, layout, save, mk, uid, quote, quoteSyms, sparks } from './model.svelte';
+import { hub } from '../../chart/link';
+import { normGroup } from '../../core/mtf-link';
 
 export const DASH: PageApi = (() => {
   const root = document.createElement('div'); root.id = 'dashboard'; root.className = 'dash' + (mobile ? ' m-full hidden' : '');
@@ -41,6 +43,18 @@ export const DASH: PageApi = (() => {
     if (mobile) close(); else PAGES.activate('chart');
   }
   function setEdit(on: boolean) { ensure(); dash.editing = on; if (!on) dash.catOpen = false; flushSync(); }
+
+  // link groups: a symbol change in a group (main chart or a widget) goes to every chart / bounce widget of that
+  // group, mounted or not; the widget body rebuilds itself on the new symbol (Widget.svelte keys it on the options)
+  hub.listen((g, e, fromId) => {
+    if (e.kind !== 'symbol') return;
+    let changed = false;
+    for (const L of Object.values(dash.cfg.layouts)) for (const w of L) {
+      if (w.id === fromId || normGroup(w.opts.link) !== g || !('symbol' in w.opts) || w.opts.symbol === e.symbol) continue;
+      w.opts.symbol = e.symbol; changed = true;
+    }
+    if (changed) save();
+  });
 
   const ensure = lazyMount(() => mount(Dashboard, { target: root, props: { rootEl: root, onclose: () => close(), onsym: openMain, onadd: (t: string) => { add(t); }, onrm: (id: string) => { remove(id); }, ondup: duplicate, onmove: move } }));
 

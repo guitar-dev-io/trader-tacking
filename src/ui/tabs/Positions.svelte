@@ -4,6 +4,7 @@
   // into `posView`. Nothing here can place, change or close an order.
   import Icon from '../Icon.svelte';
   import { posView } from './positions-view';
+  import { conn } from '../../state';
   import { fmtMoney, usdEquivalent, fmtPct, signCls } from '../../core/money';
   import RiskBar from '../risk/RiskBar.svelte';
 
@@ -30,7 +31,7 @@
   });
 </script>
 
-<div class="pos-h"><b>ออเดอร์ของฉัน (MT5)</b><span class="pos-ro" title="แอปนี้อ่านอย่างเดียว ส่ง/แก้/ปิดออเดอร์ไม่ได้"><Icon name="lock" size={11} />อ่านอย่างเดียว</span>{#if v.data}<span class="pos-acc {a.demo ? 'demo' : 'real'}">{a.demo ? 'DEMO' : 'REAL'}</span>{/if}</div>
+<div class="pos-h"><Icon name="wallet" size={15} /><b>ออเดอร์ของฉัน (MT5)</b><span class="pos-ro" title="แอปนี้อ่านอย่างเดียว ส่ง/แก้/ปิดออเดอร์ไม่ได้"><Icon name="lock" size={11} />อ่านอย่างเดียว</span>{#if v.data}<span class="pos-acc {a.demo ? 'demo' : 'real'}">{a.demo ? 'DEMO' : 'REAL'}</span>{/if}</div>
 {#if v.acc}<div class="pos-accsel"><label>บัญชี <select data-o="acc" value={v.acc.sel} onchange={(e) => onAcc && onAcc((e.currentTarget as HTMLSelectElement).value)}>
   <option value="">อัตโนมัติ (บัญชีหลัก)</option><option value="all">ทุกบัญชีรวมกัน</option>{#each v.acc.list as x (x.id)}<option value={x.id}>{x.label}</option>{/each}</select></label></div>{/if}
 {#if v.acc && v.acc.all}{@const A = v.acc.all}
@@ -55,6 +56,7 @@
   </div>
 {:else}
   {@const t = v.m && v.m.t}
+  {#if $conn.mt5 && $conn.mt5.connected === false}<div class="pos-stale" role="status" data-stale="1" title="ตัวเลขเงิน ความเสี่ยง และการแจ้งเตือนใช้ข้อมูลล่าสุดจาก MT5 เท่านั้น — ไม่ใช้ราคาอ้างอิง"><Icon name="triangle-alert" size={13} /> ข้อมูลล่าสุดจาก MT5 (ค้าง) — MT5 ไม่ได้เชื่อมต่อ</div>{/if}
   {@const fl = t ? t.floating : (a.equity || 0) - (a.balance || 0)}
   <div class="pos-acct"><span>Balance<b>{money(a.balance, false)}</b>{#if eq(a.balance)}<small>{eq(a.balance)}</small>{/if}</span><span>Equity<b>{money(a.equity, false)}</b>{#if eq(a.equity)}<small>{eq(a.equity)}</small>{/if}</span><span title={FL_TIP}>ลอยตัว<b class={cls(fl)}>{money(fl)}</b>{#if eq(fl)}<small>{eq(fl)}</small>{/if}</span><small class="pos-cur">{C}{a.leverage ? ' · 1:' + a.leverage : ''}</small></div>
   {#if t}<div class="pos-risk">
@@ -80,9 +82,9 @@
   <label class="chk"><input type="checkbox" data-o="hist" checked={v.opt.hist} onchange={(e) => onOpt('hist', (e.currentTarget as HTMLInputElement).checked)}> ประวัติ</label>
   {#if v.opt.hist}<select data-o="days" value={v.opt.days} onchange={(e) => onOpt('days', +(e.currentTarget as HTMLSelectElement).value)}>{#each [1, 7, 30, 90] as n}<option value={n}>{n} วัน</option>{/each}</select>{/if}</div>
 {#if hist}
-  <div class="pos-hist"><div class="pos-sum">ปิดไป <b>{hist.closed.length}</b> ครั้ง · ชนะ <b>{hist.wr}%</b> · สุทธิ <b class={cls(hist.net)}>{money(hist.net)}</b>{#if eq(hist.net)} <small>{eq(hist.net)}</small>{/if}</div>
+  <div class="pos-hist">{#if hist.closed.length}<div class="pos-sum">ปิดไป <b>{hist.closed.length}</b> ครั้ง · ชนะ <b>{hist.wr}%</b> · สุทธิ <b class={cls(hist.net)}>{money(hist.net)}</b>{#if eq(hist.net)} <small>{eq(hist.net)}</small>{/if}</div>{/if}
     {#if hist.rows.length}<table class="pos-t"><tbody>{#each hist.rows as x}<tr data-s={x.s} onclick={() => onRow(x.s)}><td>{when(x.time)}</td><td>{x.s}</td><td>{x.side === 'sell' ? 'ปิด Buy' : 'ปิด Sell'} {x.vol}</td><td class={cls(x.profit + x.commission + x.swap)} title="กำไรสุทธิ = profit + ค่าคอม + swap">{money(x.profit + x.commission + x.swap)}</td></tr>{/each}</tbody></table>
-    {:else}<p class="muted pos-empty">ไม่มีการซื้อขายในช่วงนี้</p>{/if}</div>
+    {:else}<div class="pos-hempty" data-empty="hist" role="status"><Icon name="clock" size={16} /><div><b>ยังไม่มีออเดอร์ที่ปิดใน {v.opt.days} วันล่าสุด</b><small>สถิติชนะ/แพ้และกำไรสุทธิจะแสดงเมื่อมีการปิดออเดอร์</small></div></div>{/if}</div>
 {/if}
 
 <style>

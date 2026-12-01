@@ -58,7 +58,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('mt5-accounts', () => ({ list: [], positions: {} })); ipcMain.handle('mt5-accounts-set', () => []); ipcMain.handle('mt5-account-add', () => ({ ok: false, steps: [] })); ipcMain.handle('notice-ack', () => true);
   ipcMain.handle('set-settings', (_e, v) => { globalThis.__savedSettings = v; return true; });
   ipcMain.handle('mt5-update-ea', () => { globalThis.__eaCalls = (globalThis.__eaCalls || []).concat('update'); return { ok: true, steps: [] }; }); ipcMain.handle('mt5-open-editor', () => { globalThis.__eaCalls = (globalThis.__eaCalls || []).concat('editor'); return true; }); ipcMain.handle('notify', () => 0); ipcMain.handle('sign-out', () => true);
-  ipcMain.handle('fetch-json', (_e, url) => { if (/faireconomy/.test(url || '')) globalThis.__calFetches = (globalThis.__calFetches || 0) + 1; if (/faireconomy/.test(url || '') && globalThis.__cal) return globalThis.__cal; throw new Error('offline (test)'); });   // __cal: economic-calendar fixture (smart alerts, opt-in only)
+  ipcMain.handle('fetch-json', (_e, url) => { if (/binance\.vision\/api\/v3\/klines/.test(url || '') && globalThis.__klines) { globalThis.__refUrl = url; return globalThis.__klines; } if (/faireconomy/.test(url || '')) globalThis.__calFetches = (globalThis.__calFetches || 0) + 1; if (/faireconomy/.test(url || '') && globalThis.__cal) return globalThis.__cal; throw new Error('offline (test)'); });   // __cal: economic-calendar fixture (smart alerts, opt-in only)
   const iso = (m) => new Date(Date.now() - m * 60000);
   const RSS = {
     'www.fxstreet.com': `<?xml version="1.0"?><rss version="2.0"><channel><title>FXStreet</title>
@@ -175,6 +175,36 @@ app.whenReady().then(async () => {
     check('calculator: split 3 entries in zone', bz.rows === 3, bz.rows);
     check('calculator: SL 1000 points = 10.00 on gold', bz.slDist === 1000, bz.slDist);
     await A.shot('analysis');
+
+    // candle countdown: a label under the last-price label (price-scale primitive), counts down every second without
+    // re-sending the series, follows timeframe changes, "ตลาดปิด" without ticks, theme colors, chart-settings switch
+    {
+      const secs = (t) => t.split(':').reduce((a, x) => a * 60 + +x, 0);
+      const cd = () => js(`JSON.stringify({ text: PT.countdown.text, shown: PT.countdown.shown, closed: PT.countdown.closed, y: PT.countdown.y, ly: PT.main.priceToCoordinate(PT.main.lastValueData(true).price) })`).then(JSON.parse);
+      const c1 = await cd();
+      const sets = await js(`(() => { let n = 0; const m = PT.main, f = m.setData; m.setData = function (...a) { n++; return f.apply(this, a); }; window.__cdSet = () => n; return 1; })()`);
+      await sleep(2300);
+      const c2 = await cd(), noSet = await js(`window.__cdSet()`);
+      check('countdown: label under the last price, mm:ss on 1H, counts down', sets && c1.shown && /^\d\d:\d\d$/.test(c1.text) && secs(c1.text) <= 3600 && secs(c1.text) - secs(c2.text) >= 1 && secs(c1.text) - secs(c2.text) <= 4 && c1.y > c1.ly && c1.y - c1.ly < 25, { c1, c2 });
+      check('countdown: updates without re-sending the series', noSet === 0, noSet);
+      await shot('countdown');
+      const cl = JSON.parse(await js(`(() => { const q = PT.S.quotes.XAUUSD, t = q.time; q.time = new Date(Date.now() - 3600e3).toISOString(); PT.countdown.tick();
+        const v = PT.countdown.priceAxisViews()[0], dark = { text: PT.countdown.text, closed: PT.countdown.closed, bg: v.backColor(), fg: v.textColor() };
+        PT.THEME.set('light'); const light = { bg: v.backColor(), fg: v.textColor() }; PT.THEME.set('dark'); q.time = t; PT.countdown.tick();
+        return JSON.stringify({ dark, light, back: PT.countdown.text }); })()`));
+      check('countdown: no ticks → "ตลาดปิด" in theme colors, back to counting', cl.dark.text === 'ตลาดปิด' && cl.dark.closed && cl.dark.bg === '#232734' && cl.light.bg === '#d9dce3' && cl.dark.fg !== cl.light.fg && /^\d\d:\d\d$/.test(cl.back), cl);
+      await js(`(() => { document.getElementById('cs-btn').click(); const b = document.getElementById('cs-countdown'); b.checked = false; b.dispatchEvent(new Event('change')); return 1; })()`); await sleep(100);
+      const off = await cd(), saved = await js(`PT.store.get('chartCfg').countdown`);
+      await js(`(() => { const b = document.getElementById('cs-countdown'); b.checked = true; b.dispatchEvent(new Event('change')); document.getElementById('cs-menu').classList.add('hidden'); return 1; })()`); await sleep(100);
+      check('countdown: chart settings switch (default on, saved)', !off.shown && saved === false && (await cd()).shown, { off, saved });
+      await js(`document.querySelector('#tfs button[data-t="1"]').click(); 1`); await sleep(100);
+      const mid = await cd();
+      send('chart', { type: 'chart', slot: 'main', data: { history: { candles: candles(600, 300, 11) } } }); await sleep(1300);
+      const m5 = await cd();
+      check('countdown: follows a timeframe change (hidden while loading, M5 ≤ 05:00)', !mid.shown && m5.shown && /^0[0-4]:\d\d|^05:00/.test(m5.text), { mid, m5 });
+      await js(`document.querySelector('#tfs button[data-t="3"]').click(); 1`); await sleep(100);
+      send('chart', { type: 'chart', slot: 'main', data: { history: { candles: candles(1500, 3600, 11) } } }); await sleep(1200);
+    }
 
     // practice: no rebuild per tick, one order per triple click, bulk actions
     await js(`localStorage.removeItem('sim.ticket'); PT.SIM.prefill({ type: 'market', price: '', sl: '', tp: '' }); 'ok'`); await sleep(300);
@@ -303,7 +333,7 @@ app.whenReady().then(async () => {
       return JSON.stringify(r); })()`));
     check('replay bar: shown, info, step forward/back, speed + play', rb.shown && /ซ่อนอยู่/.test(rb.info) && rb.n1 === rb.n0 + 1 && rb.n2 === rb.n0 && rb.playing, rb);
     await js(`PT.REPLAY.exit(); document.getElementById('mtf-btn').click(); 'ok'`); await sleep(300);
-    check('tools section: buttons, CSV toggle and API line render', await js(`(() => { const d = document.querySelector('details[data-fold=tools]'); return !!d.querySelector('#show-trader') && !!d.querySelector('#reload-trader svg') && !!d.querySelector('#open-csv') && d.querySelector('#csv').type === 'checkbox' && /API/.test(d.querySelector('#api-info').textContent); })()`));
+    check('tools section: buttons (no WebTrader login on desktop), CSV toggle and API line render', await js(`(() => { const d = document.querySelector('details[data-fold=tools]'); return !d.querySelector('#show-trader') && !!d.querySelector('#reload-trader svg') && !!d.querySelector('#open-csv') && d.querySelector('#csv').type === 'checkbox' && /API/.test(d.querySelector('#api-info').textContent); })()`));
     check('replay bar: hidden after exit', await js(`document.getElementById('replaybar').classList.contains('hidden')`));
 
     // learning center: its own page (no side tab), categories, reader with prev/next, read progress, search, MM practice
@@ -400,13 +430,6 @@ app.whenReady().then(async () => {
       check('news: Investing.com time parsed', /(29|30|31) นาที/.test(nw.invTime || ''), nw.invTime);   // fixture is 30 min old; allow a slow run
     }
 
-    // layout: narrow window, wide side panel → toolbar buttons stay inside the chart column
-    A.w.setSize(1100, 760); await sleep(300);
-    await js(`document.documentElement.style.setProperty('--side-w', '530px'); document.querySelector('#tabs [data-tab="calc"]').click(); 'ok'`); await sleep(300);
-    const lay = JSON.parse(await js(`JSON.stringify((() => { const r = (id) => document.getElementById(id).getBoundingClientRect(); return { shot: Math.round(r('shot').right), side: Math.round(r('side').left) }; })())`));
-    check('layout: toolbar does not overlap side panel', lay.shot <= lay.side, lay);
-    await A.shot('layout');
-    // MT5 selected but no account data yet: a clear "no MT5 data" state, never $0.00 figures, no header pill
     // smart alerts (smart-alerts.ts + core/alert-rules.ts): preset → simulated candle close → toast + history (+ jump);
     // news markers + tooltip on the chart; pre-news alerts at 15/5 min with a mocked clock; header badge; Claude command
     {
@@ -509,6 +532,13 @@ app.whenReady().then(async () => {
       globalThis.__cal = null;
     }
 
+    // layout: narrow window, wide side panel → toolbar buttons stay inside the chart column
+    A.w.setSize(1100, 760); await sleep(300);
+    await js(`document.documentElement.style.setProperty('--side-w', '530px'); document.querySelector('#tabs [data-tab="calc"]').click(); 'ok'`); await sleep(300);
+    const lay = JSON.parse(await js(`JSON.stringify((() => { const r = (id) => document.getElementById(id).getBoundingClientRect(); return { shot: Math.round(r('shot').right), side: Math.round(r('side').left) }; })())`));
+    check('layout: toolbar does not overlap side panel', lay.shot <= lay.side, lay);
+    await A.shot('layout');
+    // MT5 selected but no account data yet: a clear "no MT5 data" state, never $0.00 figures, no header pill
     await js(`PT.S.source = 'mt5'; true`); send('positions', null);
     send('status', { connected: true, loggedIn: true, stage: 'connected', symbols: ['XAUUSD'], traySymbol: 'XAUUSD', source: 'mt5', mt5: { connected: false, listening: true, symbols: [] } });
     await new Promise((r) => setTimeout(r, 1300));
@@ -684,6 +714,8 @@ app.whenReady().then(async () => {
       ipcMain.removeHandler('mt5-deals'); ipcMain.handle('mt5-deals', () => []);
     }
     send('positions', await js('window.__posMoney')); await new Promise((r) => setTimeout(r, 1300)); await shot('money-chart');
+    // several MT5 accounts at once: two mocked EAs on two ports (real bridges from gen/main/mt5.js)
+    await require('./accounts-scenario')({ ROOT, A, ipcMain, check, sleep, reqs });
     send('status', { connected: true, loggedIn: true, stage: 'connected', symbols: ['XAUUSD'], traySymbol: 'XAUUSD', source: 'vcg' });
     await js(`PT.S.source = 'vcg'; true`); send('positions', null);
     await js(`PT.PAGES.close('learn'); PT.PAGES.close('news'); PT.PAGES.close('dashboard'); true`);
@@ -720,9 +752,10 @@ app.whenReady().then(async () => {
       send('quotes', [{ symbol: 'EURUSD', time: new Date().toISOString(), bid: 1.0861, ask: 1.0862, digits: 5, spread: 0.0001, change: 0.002, changePct: 0.18 }, { symbol: 'BTCUSD', time: new Date().toISOString(), bid: 96800, ask: 96820, digits: 2, spread: 20, change: -800, changePct: -0.82 }]);
       await wait(1500);
       const d2 = JSON.parse(await js(`JSON.stringify({ feeds: PT.DASH.feeds(), msgs: [...document.querySelectorAll('#dashboard .wd-msg:not(.hidden)')].length, px: [...document.querySelectorAll('#dashboard .wd-px b')].map((e) => e.textContent) })`));
-    // several MT5 accounts at once: two mocked EAs on two ports (real bridges from gen/main/mt5.js)
-    await require('./accounts-scenario')({ ROOT, A, ipcMain, check, sleep, reqs });
       check('dashboard: chart widgets get their own candles', d2.feeds.length >= 3 && d2.feeds.every((f) => f.n > 300) && d2.msgs === 0, d2);
+      await wait(1100);
+      const dcd = JSON.parse(await js(`JSON.stringify(PT.countdowns.filter((c) => c.shown && c.size < 11).map((c) => c.text))`));
+      check('dashboard: chart widgets show the candle countdown too', dcd.length >= 3 && dcd.every((t) => /^\d\d:\d\d$/.test(t)), dcd);
       await A.shot('dashboard-dark');
       // drag the first widget onto the 4th one
       const dr = JSON.parse(await js(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)); PT.DASH.setEdit(true); await w(100);
@@ -747,6 +780,8 @@ app.whenReady().then(async () => {
       await js(`PT.THEME.set('dark'); PT.DASH.close(); true`); await wait(200);
       check('dashboard: closing returns to the chart', await js(`PT.PAGES.active() === 'chart' && getComputedStyle(document.getElementById('chart-wrap')).display !== 'none'`));
     }
+    // trader features: MTF link groups + HTF overlay, data-trust chip, honest back-test stats (tests/ui/trader-scenario.js)
+    await require('./trader-scenario')({ A, check, sleep, reqs, walk, candles });
     // ---- money management: lessons, plan table, practice problems, cent accounts (mm.js / mm-learn.ts / planner.ts)
     const mmL = JSON.parse(await js(`(() => { const ls = PT.LEARN.lessons().filter((l) => l.cat === 'mm'); PT.LEARN.open('p:mmplan');
       return JSON.stringify({ cat: !!document.querySelector('#learn-center .lc-cat[data-cat="mm"]'), n: ls.length, plan: !!document.querySelector('#learn-center .mm-widget[data-w="plan"]') }); })()`));
@@ -969,6 +1004,8 @@ app.whenReady().then(async () => {
     check('pine: Save writes a .pine file through the save dialog', !!ps && ps.ext === 'pine' && /\.pine$/.test(ps.defaultName) && ps.content === pine.code, ps && { name: ps.defaultName, ext: ps.ext });
     await js(`document.getElementById('io-pine').classList.add('hidden'); PT.drawings.length = 0; PT.saveDrawings(); true`);
     }
+    // ราคา tab polish: duplicate rows, no-data states, bid flash fade, alerts form/list, empty orders history
+    await require('./side-panel-scenario')({ A, ipcMain, check, sleep });
     check('desktop: no console errors', A.errs.length === 0, A.errs.slice(0, 3));
     A.w.destroy();
 
@@ -1057,6 +1094,37 @@ app.whenReady().then(async () => {
       await N.js(`PT.THEME.set('dark'); 1`);
       N.w.destroy();
     } else console.log('skip mobile: run `npm run build:www` first');
+    // reference prices while MT5 is closed (src/app/ref-feed.ts, opt-in): crypto from Binance, badged; money/alerts keep MT5
+    {
+      const w8 = (ms) => new Promise((r) => setTimeout(r, ms));
+      const H = 3600e3, t0 = Math.floor(Date.now() / H) * H, kl = [];
+      for (let i = 0; i < 300; i++) { const o = 90000 + Math.sin(i / 9) * 800; kl.push([t0 - (299 - i) * H, String(o), String(o + 150), String(o - 150), String(o + 40)]); }
+      globalThis.__klines = kl;
+      const down = { connected: false, loggedIn: true, stage: 'connected', symbols: ['XAUUSD', 'BTCUSD'], traySymbol: 'XAUUSD', source: 'mt5', mt5: { connected: false, listening: true, port: 7788, symbols: [] } };
+      await js(`PT.S.source = 'mt5'; PT.REF.set(false); 1`); send('status', down); await w8(6000);
+      const r0 = JSON.parse(await js(`JSON.stringify({ active: PT.REF.active(), map: ['BTCUSD', 'ETHUSDm', 'BTCUSD.x', 'XAUUSD', 'EURUSD'].map((s) => PT.REF.symbol(s)) })`));
+      check('reference: off by default; crypto maps to Binance, gold/forex have none', !r0.active && JSON.stringify(r0.map) === JSON.stringify(['BTCUSDT', 'ETHUSDT', 'BTCUSDT', null, null]), r0);
+      await js(`PT.openSettings('source'); 1`); await w8(300);
+      const tg = JSON.parse(await js(`(() => { const c = document.getElementById('st-ref-closed'); const r = { has: !!c, lbl: c ? c.closest('label').textContent : '', off: c && !c.checked }; c && c.click(); return JSON.stringify(r); })()`));
+      await js(`PT.SETTINGS ? PT.SETTINGS.close() : document.querySelector('#modal-settings .x').click(); 1`);
+      check('reference: setting "แสดงราคาอ้างอิงเมื่อ MT5 ปิด", off by default', tg.has && /แสดงราคาอ้างอิงเมื่อ MT5 ปิด/.test(tg.lbl) && tg.off, tg);
+      await js(`PT.REF.go('XAUUSD'); PT.REF.evaluate(); 1`); await w8(6000); await js(`PT.REF.evaluate(); 1`); await w8(300);
+      const r1 = JSON.parse(await js(`(() => { const b = document.getElementById('ref-badge'); return JSON.stringify({ active: PT.REF.active(), shown: PT.REF.shown(), text: b && !b.hidden ? b.textContent : '' }); })()`));
+      check('reference: gold while MT5 is closed → "ไม่มีราคาอ้างอิงสำหรับ symbol นี้", no reference candles', r1.active && !r1.shown && /ไม่มีราคาอ้างอิงสำหรับ symbol นี้/.test(r1.text), r1);
+      const q0 = await js(`JSON.stringify(PT.S.quotes.BTCUSD || null)`);
+      await js(`PT.REF.go('BTCUSD'); 1`); await w8(1500);
+      const r2 = JSON.parse(await js(`(() => { const b = document.getElementById('ref-badge'), p = document.getElementById('ref-price-badge'), c = PT.S.candles;
+        return JSON.stringify({ shown: PT.REF.shown(), badge: b && !b.hidden ? b.textContent : '', pill: p && !p.hidden ? p.textContent : '', n: c.length, last: c.length ? c[c.length - 1].close : null,
+          title: PT.main && PT.main.options ? PT.main.options().title : '', quote: JSON.stringify(PT.S.quotes.BTCUSD || null), stale: !!document.querySelector('#positions-panel .pos-stale') }); })()`));
+      await shot('reference-btc');
+      check('reference: BTCUSD while MT5 is closed shows Binance candles with the badge on the chart, price label and price axis', r2.shown && r2.n === 300 && Math.abs(r2.last - (+kl[299][4])) < 1e-6 && /ราคาอ้างอิง \(Binance\) — ไม่ใช่ราคาโบรกเกอร์/.test(r2.badge) && /ไม่ใช่ราคาโบรกเกอร์/.test(r2.pill) && /อ้างอิง/.test(r2.title || ''), { ...r2, url: globalThis.__refUrl });
+      check('reference: never written into quotes (positions/money/risk/alerts keep MT5 data, marked stale)', r2.quote === q0 && /BTCUSDT/.test(globalThis.__refUrl || ''), { q0, q: r2.quote });
+      reqs.length = 0;
+      send('status', { ...down, connected: true, mt5: { connected: true, listening: true, port: 7788, broker: 'Test', symbols: ['XAUUSD', 'BTCUSD'] } }); await w8(800);
+      const r3 = JSON.parse(await js(`(() => { const b = document.getElementById('ref-badge'); return JSON.stringify({ active: PT.REF.active(), shown: PT.REF.shown(), badge: !!b && !b.hidden, pending: PT.S.pendingHistory }); })()`));
+      check('reference: MT5 back → switches back and reloads the broker candles', !r3.active && !r3.shown && !r3.badge && r3.pending && reqs.some((o) => o.symbol === 'BTCUSD'), { ...r3, reqs: reqs.map((o) => o.symbol) });
+      await js(`PT.REF.set(false); PT.REF.go('XAUUSD'); 1`); await w8(300);
+    }
   } catch (e) { check('suite crashed', false, String(e && e.message || e) + ' | renderer: ' + (globalThis.__lastErrs || []).slice(-3).join(' || ')); }
 
   fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2));

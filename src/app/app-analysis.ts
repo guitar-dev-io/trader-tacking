@@ -8,6 +8,8 @@ import { closeMenus } from '../chart/chart';
 import { mount, flushSync } from 'svelte';
 import Analysis from '../ui/tabs/Analysis.svelte';
 import { analysisTick } from '../ui/tabs/analysis-view';
+import * as BT from '../core/backtest-stats';
+import { resolveCosts } from '../ui/backtest/costs';
 
 // Price Tracker renderer · structure analysis: menu, run/render, signal notifications
 // ---------------------------------------------------------------- analysis menu
@@ -52,9 +54,8 @@ function runAnalysis() {
   renderAnalysis();
   Object.assign(PERF, { analyze: Math.round(t1 - t0), bounce: Math.round(t2 - t1), render: Math.round(performance.now() - t2), n: closed.length, at: Date.now() });
   if (performance.now() - t0 > 400) vcg.log('warn', `วิเคราะห์ช้า: ${Math.round(performance.now() - t0)} ms (${closed.length} แท่ง · โครงสร้าง ${PERF.analyze} · จุดเด้ง ${PERF.bounce} · แสดงผล ${PERF.render} ms)`, null, 'perf');
-  pushAnalysis();
-  ui.bounce?.checkNewSignal();
-  ui.alerts?.onBar();
+  // reference prices (ref-feed.ts): analysis on screen only — no push to the API, no signal / bar alerts
+  if (!S.refShown) { pushAnalysis(); ui.bounce?.checkNewSignal(); ui.alerts?.onBar(); }
   view.dirty = true;
 }
 function activeSignal() {
@@ -83,8 +84,15 @@ function pushAnalysis() {
       activeSignal: sigPayload(activeSignal()),
       lastSignal: sigPayload(A.signals[A.signals.length - 1]),
       stats: { all: A.stats.all, learned: A.stats.learned, bySetup: A.stats.bySetup, byPattern: A.stats.byPattern },
+      dataTrust: trustPayload(),
+      backtest: BT.summaryPayload(BT.honest(BT.signalTrades(A.signals, S.candles.slice(0, A.n).map((c: { close: number }) => c.close), A.opt.rr2, A.opt.maxBars), A.n, resolveCosts().costs)),
     } : null);
   }, 300);
+}
+// how live the prices behind this analysis are (src/core/data-trust.ts) — the API / Claude see it too
+function trustPayload() {
+  const t = ui.trust?.get(); if (!t) return null;
+  return { live: t.live, market: t.state, lastTickAgeSec: t.ageSec == null ? null : Math.round(t.ageSec), spread: t.spread.spread, spreadMedian: t.spread.median, spreadWide: t.spread.wide, source: t.source, note: ui.trust!.note() };
 }
 function sigPayload(s: Signal | null | undefined) {
   if (!s) return null;
