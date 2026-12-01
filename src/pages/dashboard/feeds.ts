@@ -71,7 +71,10 @@ export function tickFeeds() {
     const q = f.src === 'ref' || (f.acc && S.source === 'mt5' && f.acc !== primaryId()) ? null : quote(f.sym), a = f.candles;   // reference bars: never the stale MT5 quote
     if (q && a.length && !f.pending) {
       // a quote with bid 0 / null (symbol not quoted, market closed) is ignored: it would pull the forming bar to 0
-      if (mergeQuote(a, q.bid, Math.floor(Date.parse(q.time) / 1000) + TZ, tfOf(f.tf).sec, TZ)) { if (a.length > 1500) a.shift(); notify(f); }
+      if (mergeQuote(a, q.bid, Math.floor(Date.parse(q.time) / 1000) + TZ, tfOf(f.tf).sec, TZ) && a.length > 1500) a.shift();
+      // notify on every tick, even when no bar changed (e.g. 1W Mon-Wed, where the epoch-aligned week start is before the
+      // broker's week bar): the widget header shows the live bid
+      notify(f);
     } else if (!f.pending && Date.now() - f.at > (f.src === 'ref' ? 15000 : 60000)) request(f);     // no live quote for this symbol: refresh every minute (reference: 15 s)
     else if (f.pending && Date.now() - f.at > 20000 && !f.err) { f.err = 'ยังไม่ได้ข้อมูล — กำลังลองใหม่'; notify(f); request(f); }
   }

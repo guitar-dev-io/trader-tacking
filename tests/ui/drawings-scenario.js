@@ -175,6 +175,24 @@ async function dashboard({ A, check, sleep, reqs, walk }) {
     return JSON.stringify({ p0, p1, shown, delLocked, delBlocked, keyBlocked, hidden: !!st && st.hidden === true, main: PT.drawings.find((d) => d.id === 9203).hidden === true, line: ${lineY(m15)} }); })()`));
   check('drawings on widgets: locked → drag leaves the price, delete blocked (bar + Delete key), "ซ่อน" on the widget bar still hides',
     f.p1 === f.p0 && f.shown && f.delLocked && f.delBlocked && f.keyBlocked && f.hidden && f.main && f.line == null, f);
+  // (h) Ctrl/⌘+Z on the dashboard: after an EURUSD widget edit it must not revert the main symbol; after a main-symbol
+  // widget edit it undoes that edit
+  const u = JSON.parse(await js(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms));
+    const z = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }));
+    const add = async (id) => { const h = document.querySelector('#dashboard .wd[data-id="' + id + '"] .wd-cv'), r = h.getBoundingClientRect();
+      PT.setTool('hline'); await w(30);
+      h.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: r.left + r.width * 0.3, clientY: r.top + r.height * 0.6 })); await w(120);
+      PT.setTool('cursor'); await w(30); };
+    const main0 = JSON.stringify(PT.drawings), eu0 = (PT.loadDrawingsFor('EURUSD') || []).length;
+    await add('${eu}'); const eu1 = PT.loadDrawingsFor('EURUSD').length;
+    z(); await w(120);
+    const mainKept = JSON.stringify(PT.drawings) === main0 && JSON.stringify(PT.store.get('drawings:${sym}')) === main0, eu2 = PT.loadDrawingsFor('EURUSD').length;
+    const n0 = PT.drawings.length; await add('${m15}'); const n1 = PT.drawings.length;
+    z(); await w(120); const n2 = PT.drawings.length;
+    PT.saveDrawingsFor('EURUSD', PT.loadDrawingsFor('EURUSD').slice(0, eu0), 'test');
+    return JSON.stringify({ eu0, eu1, eu2, mainKept, n0, n1, n2 }); })()`));
+  check('drawings on widgets: Ctrl+Z on the dashboard never reverts the main symbol after an EURUSD edit; undoes a main-symbol widget edit',
+    u.eu1 === u.eu0 + 1 && u.eu2 === u.eu1 && u.mainKept && u.n1 === u.n0 + 1 && u.n2 === u.n0, u);
   // (g) layout edit mode: hint + tooltip, resize from the corner (saved), a widget mid-drag for the screenshot
   const g = JSON.parse(await js(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms));
     PT.DASH.setEdit(true); await w(150);

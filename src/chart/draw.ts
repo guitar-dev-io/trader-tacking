@@ -488,8 +488,11 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes((tgt(e) as Element).tagName)) return;
   if ([...qsa('.modal')].some((m) => !m.classList.contains('hidden'))) { if (e.key === 'Escape') qsa('.modal').forEach((m) => m.classList.add('hidden')); return; }
   const k = e.key.toLowerCase();
-  if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
-  if ((e.metaKey || e.ctrlKey) && k === 'y') { e.preventDefault(); return redo(); }
+  // the undo history belongs to the main chart's symbol: on the dashboard, after an edit on a widget of another symbol,
+  // undo / redo would silently revert an off-screen change of S.symbol, so they do nothing until S.symbol is edited again
+  const offSym = pages.dash?.isActive() && lastEditSym != null && lastEditSym !== S.symbol;
+  if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); if (offSym) return; return e.shiftKey ? redo() : undo(); }
+  if ((e.metaKey || e.ctrlKey) && k === 'y') { e.preventDefault(); if (offSym) return; return redo(); }
   if (e.key === 'Escape') { setTool('cursor'); S.selected = null; view.dirty = true; return; }
   // while the dashboard is open its widgets own Delete (the main chart's selection is not on screen)
   if ((e.key === 'Delete' || e.key === 'Backspace') && S.selected != null && !S.locked && !pages.dash?.isActive()) { pushHistory(); drawings.splice(S.selected, 1); S.selected = null; saveDrawings(); renderLayers(); view.dirty = true; return; }
@@ -717,7 +720,9 @@ function syncHiddenChip(): void {
 }
 onVisibilityChange(() => { buildToolbar(); syncHiddenChip(); view.dirty = true; });
 // another writer (dashboard chart, lesson pack, import) saved this symbol's drawings → reload; one undo step reverts it
+let lastEditSym: string | null = null;   // symbol of the last drawings save by anyone (read by the undo keys above)
 onDrawingsChange((sym, from) => {
+  lastEditSym = sym;
   if (sym !== S.symbol || from === 'main') return;
   pushHistory(); setDrawings(loadDrawingsFor(sym).map(normalize));
   if (S.selected != null && (!drawings[S.selected] || drawings[S.selected].hidden)) S.selected = null;

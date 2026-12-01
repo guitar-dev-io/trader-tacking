@@ -188,7 +188,10 @@ export function attachDrawings(o: { id: string; host: HTMLElement; chart: IChart
     if (sym !== o.symbol || from === o.id) return;
     list = loadDrawingsFor(sym).map(hook.normalize);
     if (selId != null && !list.some((d) => d.id === selId && !d.hidden)) selId = null;
-    drag = null; dirty();
+    // a drag in progress is dropped (its index may point elsewhere now): give the chart its pan / zoom back too,
+    // since onUp() returns early without a drag
+    if (drag) { drag = null; freeze(S.tool !== 'cursor'); }
+    dirty();
   });
   const offVis = onVisibilityChange((hidden) => { if (hidden) selId = null; dirty(); });
   const offTool = hook.onToolChange(toolChanged);
