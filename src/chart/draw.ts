@@ -16,7 +16,8 @@ import { renderTfs } from '../app/app';
 import { calendarFeatures } from '../app/calendar-source';
 import { TXT } from './text-tools';
 import { chartHooks, onChartEvent } from './hooks';
-import { drawings, drawingsKey, saveDrawings, setDrawings } from './drawings';
+import { drawings, drawingsKey, loadDrawingsFor, onDrawingsChange, onVisibilityChange, saveDrawings, setAllHidden, setDrawings } from './drawings';
+import { hiddenCount, isShown, setHidden } from '../core/drawing-ops';
 import type { DPoint, Drawing, DrawingKind, LegacyDrawing, ToolDef, ToolKind } from './types';
 
 
@@ -92,7 +93,7 @@ function buildToolbar(): void {
   h += '<div class="sep"></div>';
   h += `<div class="tg"><button id="t-magnet" class="${S.magnet ? 'on' : ''}" title="Magnet: ดูดเข้าราคา OHLC">${ICON.svg('magnet')}</button></div>`;
   h += `<div class="tg"><button id="t-lock" class="${S.locked ? 'on' : ''}" title="ล็อกรูปวาด (กันลาก/ลบโดยไม่ตั้งใจ)">${ICON.svg(S.locked ? 'lock' : 'unlock')}</button></div>`;
-  h += `<div class="tg"><button id="t-hide" class="${S.hidden ? 'on' : ''}" title="ซ่อน/แสดงรูปวาด">${ICON.svg(S.hidden ? 'eyeOff' : 'eye')}</button></div>`;
+  h += `<div class="tg"><button id="t-hide" class="${S.hidden ? 'on' : ''}" aria-pressed="${S.hidden ? 'true' : 'false'}" title="${S.hidden ? 'แสดงรูปวาดทั้งหมด (ตอนนี้ซ่อนอยู่)' : 'ซ่อนรูปวาดทั้งหมด'}">${ICON.svg(S.hidden ? 'eyeOff' : 'eye')}</button></div>`;
   h += `<div class="tg"><button id="t-layers" title="รายการรูปวาด (Object tree)">${ICON.svg('layers')}</button></div>`;
   // menu: export / import drawings (JSON), export to TradingView — wired in drawings-transfer.ts
   h += `<div class="tg" id="t-io-g"><button id="t-io" title="ส่งออก / นำเข้าเส้น · TradingView (Export / Import drawings)" aria-haspopup="menu">${ICON.svg('file-braces')}</button></div>`;
@@ -114,7 +115,8 @@ function buildToolbar(): void {
   });
   $('t-magnet').onclick = () => { S.magnet = !S.magnet; store.set('magnet', S.magnet); $('magnet').checked = S.magnet; buildToolbar(); };
   $('t-lock').onclick = () => { S.locked = !S.locked; store.set('locked', S.locked); buildToolbar(); };
-  $('t-hide').onclick = () => { S.hidden = !S.hidden; S.selected = null; buildToolbar(); view.dirty = true; };
+  // shared with the dashboard charts: the listener below rebuilds this toolbar and the chip
+  $('t-hide').onclick = () => { S.selected = null; setAllHidden(!S.hidden); };
   $('t-layers').onclick = (e: MouseEvent) => { e.stopPropagation(); toggleLayers(); };
   $('t-clear').onclick = () => { if (!drawings.length || S.locked) return; pushHistory(); setDrawings([]); S.selected = null; saveDrawings(); view.dirty = true; renderLayers(); };
 }
@@ -288,7 +290,7 @@ function redraw(): void {
   if (ui.mtf) ui.mtf.drawOnMain(W);
   if (ui.trust) ui.trust.draw(W, H);
   drawAnalysis(W, H);
-  if (!S.hidden) drawings.forEach((d: Drawing, i: number) => renderDrawing(d, S.selected === i, W, H));
+  drawings.forEach((d: Drawing, i: number) => { if (isShown(d, S.hidden)) renderDrawing(d, S.selected === i, W, H); });
   if (S.tool !== 'cursor' && S.pts.length && S.mouse) {
     const n = TOOLS[S.tool as ToolKind].n;
     if (S.tool === 'measure') measureShape(S.pts[0], S.mouse);
@@ -311,7 +313,8 @@ function hitTest(x: number, y: number): number | null {
   if (S.hidden) return null;
   const W = chartW();
   for (let i = drawings.length - 1; i >= 0; i--) {
-    const d = drawings[i], P = d.pts.map((p) => ({ x: xOfT(p.time), y: yOf(p.price) })) as { x: number; y: number }[];
+    const d = drawings[i]; if (d.hidden) continue;
+    const P = d.pts.map((p) => ({ x: xOfT(p.time), y: yOf(p.price) })) as { x: number; y: number }[];
     if (handles(d).some((h) => Math.hypot(h.x - x, h.y - y) < 8)) return i;
     switch (d.type) {
       case 'hline': if (P[0].y != null && Math.abs(P[0].y - y) < 6) return i; break;
@@ -343,7 +346,7 @@ function hitTest(x: number, y: number): number | null {
 // ---------------------------------------------------------------- mouse: select / drag / create
 let drag: Drag | null = null;
 $('chart-wrap').addEventListener('pointerdown', (ev: PointerEvent) => {
-  if (ev.button !== 0 || (tgt(ev) as Element).closest('#legend, #zoombar, #layers-pop, .txe, .txt-bar, #notes-pop')) return;
+  if (ev.button !== 0 || (tgt(ev) as Element).closest('#legend, #zoombar, #layers-pop, .txe, .txt-bar, #notes-pop, #draw-hidden-chip')) return;
   const { x, y } = mousePos(ev);
   if (S.tool === 'brush') {
     const p = pointAt(x, y, false); if (!p) return;
@@ -397,7 +400,7 @@ window.addEventListener('pointerup', () => {
   if (drag) { if (drag.moved) saveDrawings(); drag = null; }
 });
 $('chart-wrap').addEventListener('click', (ev: MouseEvent) => {
-  if (S.tool === 'cursor' || S.tool === 'brush' || (tgt(ev) as Element).closest('#legend, #zoombar, #layers-pop, .txe, .txt-bar, #notes-pop')) return;
+  if (S.tool === 'cursor' || S.tool === 'brush' || (tgt(ev) as Element).closest('#legend, #zoombar, #layers-pop, .txe, .txt-bar, #notes-pop, #draw-hidden-chip')) return;
   const { x, y } = mousePos(ev);
   const p = pointAt(x, y, true); if (!p) return;
   const pt = { time: p.time, price: p.price };
@@ -435,13 +438,23 @@ function toggleLayers(): void { const p = $('layers-pop'); p.classList.toggle('h
 function renderLayers(): void {
   const p = $('layers-pop'); if (p.classList.contains('hidden')) return;
   const desc = (d: Drawing): string => d.type === 'hline' ? fmt(d.pts[0].price) : (d.type === 'text' || d.type === 'callout') ? esc(String(d.text || '').split('\n')[0]) : d.label ? esc(d.label.split('\n')[0]) : d.type === 'vline' ? fmtTime(d.pts[0].time) : d.pts[0] ? fmt(d.pts[0].price) : '';
-  p.innerHTML = `<div class="group">รูปวาดบน ${S.symbol} (${drawings.length})</div>` +
+  const nHidden = hiddenCount(drawings);
+  p.innerHTML = `<div class="group">รูปวาดบน ${S.symbol} (${drawings.length})${nHidden ? ` · ซ่อน ${nHidden} <button data-showall title="แสดงรูปวาดที่ซ่อนไว้ทั้งหมด">แสดงทั้งหมด</button>` : ''}</div>` +
     (S.locked && drawings.length ? `<div class="item lp-lock"><span>${ICON.svg('lock', 14)} รูปวาดถูกล็อกอยู่ ลบไม่ได้</span><button data-unlock>ปลดล็อก</button></div>` : '') + (drawings.map((d: Drawing, i: number) =>
-    `<div class="item ${S.selected === i ? 'sel' : ''}" data-i="${i}"><span>${ICON.svg(TOOLS[d.type as ToolKind]?.icon || 'trend', 16)} ${TOOLS[d.type as ToolKind]?.name.split(' (')[0] || d.type} <small>${desc(d)}</small></span>
-     <span><input type="color" data-c="${i}" value="${(d.color || '#2962ff').slice(0, 7)}" style="width:22px;height:18px;padding:0;border:none;background:none"> <button data-del="${i}" class="${S.locked ? 'is-locked' : ''}" aria-label="ลบ" title="${S.locked ? 'รูปวาดถูกล็อกอยู่ — กดปลดล็อกก่อน' : 'ลบรูปวาดนี้'}">${ICON.svg(S.locked ? 'lock' : 'x', 14)}</button></span></div>`).join('') || '<div class="item muted">ยังไม่มีรูปวาด</div>');
+    `<div class="item ${S.selected === i ? 'sel' : ''}${d.hidden ? ' is-hidden' : ''}" data-i="${i}"><span>${ICON.svg(TOOLS[d.type as ToolKind]?.icon || 'trend', 16)} ${TOOLS[d.type as ToolKind]?.name.split(' (')[0] || d.type} <small>${desc(d)}</small>${d.hidden ? ' <small>(ซ่อนอยู่)</small>' : ''}</span>
+     <span><input type="color" data-c="${i}" value="${(d.color || '#2962ff').slice(0, 7)}" style="width:22px;height:18px;padding:0;border:none;background:none"> <button data-vis="${i}" aria-label="${d.hidden ? 'แสดงรูปวาดนี้' : 'ซ่อนรูปวาดนี้'}" title="${d.hidden ? 'แสดงรูปวาดนี้' : 'ซ่อนรูปวาดนี้'}">${ICON.svg(d.hidden ? 'eyeOff' : 'eye', 14)}</button> <button data-del="${i}" class="${S.locked ? 'is-locked' : ''}" aria-label="ลบ" title="${S.locked ? 'รูปวาดถูกล็อกอยู่ — กดปลดล็อกก่อน' : 'ลบรูปวาดนี้'}">${ICON.svg(S.locked ? 'lock' : 'x', 14)}</button></span></div>`).join('') || '<div class="item muted">ยังไม่มีรูปวาด</div>');
   p.querySelectorAll('[data-i]').forEach((r: HTMLElement) => (r.onclick = (e) => { if ((tgt(e) as Element).closest('button, input')) return; S.selected = +(r.dataset.i as string); view.dirty = true; renderLayers(); }));
   const unlock = p.querySelector<HTMLButtonElement>('[data-unlock]');
   if (unlock) unlock.onclick = (e) => { e.stopPropagation(); S.locked = false; store.set('locked', false); buildToolbar(); renderLayers(); };
+  // hide / show one drawing: allowed while locked (it only changes the view, the drawing itself stays as it is)
+  p.querySelectorAll('[data-vis]').forEach((b: HTMLElement) => (b.onclick = (e: MouseEvent) => { e.stopPropagation();
+    const i = +(b.dataset.vis as string), d = drawings[i]; if (!d) return;
+    pushHistory(); setDrawings(setHidden(drawings, d.id, !d.hidden));
+    if (S.selected === i && drawings[i].hidden) S.selected = null;
+    saveDrawings(); view.dirty = true; renderLayers(); }));
+  const showAll = p.querySelector<HTMLButtonElement>('[data-showall]');
+  if (showAll) showAll.onclick = (e) => { e.stopPropagation(); pushHistory();
+    setDrawings(drawings.map((d) => { if (!d.hidden) return d; const { hidden: _h, ...c } = d; return c as Drawing; })); saveDrawings(); view.dirty = true; renderLayers(); };
   p.querySelectorAll('[data-del]').forEach((b: HTMLElement) => (b.onclick = (e: MouseEvent) => { e.stopPropagation();
     if (S.locked) { toast('รูปวาดถูกล็อกอยู่ — กด "ปลดล็อก" ด้านบน หรือปุ่มกุญแจในแถบเครื่องมือ แล้วค่อยลบ', 'warn'); return; } pushHistory(); drawings.splice(+(b.dataset.del as string), 1); S.selected = null; saveDrawings(); view.dirty = true; renderLayers(); }));
   p.querySelectorAll('[data-c]').forEach((c) => (c.oninput = () => { drawings[+(c.dataset.c as string)].color = c.value; saveDrawings(); view.dirty = true; }));
@@ -668,6 +681,24 @@ $('magnet').checked = S.magnet;
 $('magnet').onchange = () => { S.magnet = $('magnet').checked; store.set('magnet', S.magnet); buildToolbar(); };
 applyChartCfg(); buildMain(); buildIndicators();
 setTool('cursor');
+// "hide all" chip on the chart: while every drawing is hidden the chart says so, one click shows them again
+const hiddenChip = mk('button'); hiddenChip.id = 'draw-hidden-chip'; hiddenChip.type = 'button'; hiddenChip.className = 'hidden';
+hiddenChip.title = 'แสดงรูปวาดทั้งหมด'; hiddenChip.textContent = 'ซ่อนรูปวาดอยู่ · กดเพื่อแสดง';
+hiddenChip.onclick = (e: MouseEvent) => { e.stopPropagation(); setAllHidden(false); };
+$('chart-wrap').appendChild(hiddenChip);
+function syncHiddenChip(): void {
+  hiddenChip.classList.toggle('hidden', !S.hidden); if (!S.hidden) return;
+  const lg = document.getElementById('legend');   // sit just below the legend, whose height depends on the indicators shown
+  hiddenChip.style.top = (lg ? lg.offsetTop + lg.offsetHeight + 4 : 40) + 'px';
+}
+onVisibilityChange(() => { buildToolbar(); syncHiddenChip(); view.dirty = true; });
+// another writer (dashboard chart, lesson pack, import) saved this symbol's drawings → reload; one undo step reverts it
+onDrawingsChange((sym, from) => {
+  if (sym !== S.symbol || from === 'main') return;
+  pushHistory(); setDrawings(loadDrawingsFor(sym).map(normalize));
+  if (S.selected != null && (!drawings[S.selected] || drawings[S.selected].hidden)) S.selected = null;
+  renderLayers(); view.dirty = true;
+});
 // functions that modules loaded earlier (text-tools, chart) call at run time
 Object.assign(chartHooks, {
   applyChartCfg, redraw, setTool: (t: string) => setTool(t as ToolKind), pushHistory, renderLayers,

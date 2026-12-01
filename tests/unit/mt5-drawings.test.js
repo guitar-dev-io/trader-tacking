@@ -28,6 +28,16 @@ test('mapping: direct tools map, others are reported as skipped, auto drawings a
   assert.equal(m.objs[6].text, 'hello world | 50%', 'newline flattened');
   assert.equal(m.objs[6].size, 14);
 });
+test('mapping: hidden drawings are still sent (hiding in the app never deletes on MT5)', () => {
+  const list = [
+    { id: 1, type: 'hline', pts: [pt(0, 3300.5)], color: '#f5a623' },
+    { id: 2, type: 'rect', pts: [pt(1700025200, 10), pt(1700028800, 12)] },
+  ];
+  const plain = D.mapDrawings(list, { tz: 0 }), hid = D.mapDrawings(list.map((d) => ({ ...d, hidden: true })), { tz: 0 });
+  assert.deepEqual(hid.objs, plain.objs);
+  assert.deepEqual(hid.skipped, []);
+  assert.equal(D.signature('XAUUSD', hid.objs), D.signature('XAUUSD', plain.objs));
+});
 test('mapping: chart time (UTC + tz) is converted back to UTC; time 0 stays 0', () => {
   const tz = 7 * 3600, t = 1700025200;
   const m = D.mapDrawings([{ id: 1, type: 'trend', pts: [pt(t + tz, 1), pt(t + tz + 60, 2)] }, { id: 2, type: 'hline', pts: [pt(0, 5)] }], { tz });

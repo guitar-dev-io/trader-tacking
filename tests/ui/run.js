@@ -327,6 +327,8 @@ app.whenReady().then(async () => {
     await js(`(() => { const t = PT.drawings.find((d) => d.type === 'text' && d.size); PT.S.selected = PT.drawings.indexOf(t); PT.dirty = true; PT.redraw(); return 1; })()`); await sleep(250); await shot('text-tools');
     await js(`PT.THEME.set('light'); PT.dirty = true; true`); await sleep(300); await shot('text-light'); await js(`PT.THEME.set('dark'); PT.dirty = true; true`);
     await js(`PT.TXT.NOTES.open(); true`); await sleep(200); await shot('notes-panel'); await js(`PT.TXT.NOTES.close(); PT.S.selected = null; PT.drawings = window.__ttSave; PT.saveDrawings(); PT.dirty = true; true`);
+    // hide one drawing (object tree / txt-bar ซ่อน), shared hide-all, drawing change bus
+    await require('./drawings-scenario').main({ A, check, sleep });
     // dashboard: new layout name without window.prompt()
     const dn = JSON.parse(await js(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)); PT.DASH.open(); await w(300);
       const sel = document.querySelector('.dash-layout'); if (!sel) return JSON.stringify({ err: 'no select' });
