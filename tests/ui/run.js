@@ -99,6 +99,12 @@ app.whenReady().then(async () => {
     send('net', { level: 'ok', rtt: 80, feedDelay: 50, lastTickAgo: 1, reconnects: 0, connected: true });
     await sleep(300);
     check('boot: chart requested', reqs.length > 0, reqs[0] && reqs[0].symbol);
+    // JOURNAL_ONLY=1: only the "ผลการเทรด" layout scenario (desktop widths + phone), for quick before / after screenshots
+    if (process.env.JOURNAL_ONLY) {
+      await require('./journal-layout-scenario').desktop({ A, ipcMain, check, sleep });
+      await require('./journal-layout-scenario').phone({ open, ROOT, check, sleep });
+      fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2)); console.log(`\n${results.length - failed}/${results.length} passed`); app.exit(failed ? 1 : 0); return;
+    }
     // Phase 2: the app adds no globals of its own — everything is reached through window.PT
     const extra = JSON.parse(await js(`(() => { const f = document.createElement('iframe'); f.style.display = 'none'; document.body.appendChild(f);
       const base = new Set(Object.keys(f.contentWindow)); f.remove();
@@ -1116,9 +1122,12 @@ app.whenReady().then(async () => {
     await require('./multi-symbol-scenario')({ ROOT, A, BrowserWindow, ipcMain, check, sleep, reqs, walk });
     // merge of v3-fixes + multi-symbol + trading: title-bar buttons clickable, drawings on a "เปิดกราฟแยก" widget, hide/show (tests/ui/merge-scenario.js)
     await require('./merge-scenario')({ A, check, sleep, reqs, walk });
+    // "ผลการเทรด" layout at 900 / 1024 / 1280 / 1440 px: no overflow, calendar text fits, daily chart bars (tests/ui/journal-layout-scenario.js)
+    await require('./journal-layout-scenario').desktop({ A, ipcMain, check, sleep });
     check('desktop: no console errors', A.errs.length === 0, A.errs.slice(0, 3));
     A.w.destroy();
     await require('./layout-scenario').mobile({ open, ROOT, fs, path, check, sleep });
+    await require('./journal-layout-scenario').phone({ open, ROOT, check, sleep });
 
     // ------------------------------------------------------------------ mobile (www build, no Electron preload)
     const www = path.join(ROOT, 'www', 'index.html');
