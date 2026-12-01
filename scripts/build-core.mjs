@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SHARED = { analysis: 'AN', bounce: 'BOUNCE', mm: 'MM', journal: 'JOURNAL' };
-export const NODE_ONLY = ['ea-version', 'mt5-protocol', 'drawings-io', 'pine-export', 'money', 'journal-insights', 'alert-rules', 'risk-rules', 'offline-sync', 'mt5-drawings', 'bar-close', 'data-trust', 'backtest-stats', 'mtf-link', 'layout', 'symbol-catalog'];
+export const NODE_ONLY = ['ea-version', 'mt5-protocol', 'drawings-io', 'pine-export', 'money', 'journal-insights', 'alert-rules', 'risk-rules', 'offline-sync', 'mt5-drawings', 'bar-close', 'data-trust', 'backtest-stats', 'mtf-link', 'layout', 'symbol-catalog', 'mt5-trade'];
 
 // Node-only modules that are a folder (src/core/<name>/index.ts → gen/<name>.js)
 export const NODE_DIRS = ['indicators'];
@@ -54,9 +54,9 @@ export async function buildCore({ quiet = false } = {}) {
 //  • main.js           — package.json "main"; finds the app files (dist-renderer, mt5/, assets/) two folders up
 //  • preload.js        — sandboxed preload: must be a single file that only requires 'electron'
 //  • price-tracker-mcp.js — the Claude MCP server (standalone, no dependencies; run with ELECTRON_RUN_AS_NODE=1)
-//  • logger, api, mt5, mt5-accounts, mt5-auto, journal-store, ea-update, notify — the same modules on their own, for the unit tests
+//  • logger, api, mt5, mt5-accounts, mt5-auto, journal-store, ea-update, notify, trade-run — the same modules on their own, for the unit tests
 // (no VCG WebTrader window or scripts: the desktop app reads prices from MT5 only)
-export const MAIN_ENTRIES = ['main', 'preload', 'logger', 'api', 'mt5', 'mt5-accounts', 'mt5-auto', 'journal-store', 'journal-notes', 'ea-update', 'notify'];
+export const MAIN_ENTRIES = ['main', 'preload', 'logger', 'api', 'mt5', 'mt5-accounts', 'mt5-auto', 'journal-store', 'journal-notes', 'ea-update', 'notify', 'trade-run'];
 /** @param {import('esbuild').BuildOptions} common */
 async function buildMain(common) {
   const out = path.join(root, 'gen', 'main');

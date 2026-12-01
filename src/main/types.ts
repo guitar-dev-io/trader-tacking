@@ -30,6 +30,11 @@ export interface Mt5Settings {
   closeOnQuit: boolean;
   eaSeen: boolean;
 }
+/** Sending orders to MT5 (EA ≥ 1.10). Everything is off by default: `enabled` unlocks demo accounts (and needs the rules accepted: `terms` = the
+ *  TERMS_VERSION the user accepted, 0 = never), `live` additionally unlocks real-money accounts, `maxExposure` = most lots open at once (0 = no limit). */
+export interface TradingSettings { enabled: boolean; live: boolean; terms: number; maxExposure: number }
+/** what the settings dialog changes (`trade-settings`): `acceptTerms` records the current rules version */
+export interface TradingPatch { enabled?: boolean; live?: boolean; acceptTerms?: boolean; maxExposure?: number }
 export interface WindowBounds { x?: number; y?: number; width: number; height: number }
 
 /** settings.json */
@@ -45,6 +50,7 @@ export interface Settings {
   openAtLogin: boolean;
   source: Source;
   mt5: Mt5Settings;
+  trading: TradingSettings;
   /** MT5 accounts (one terminal + EA port each); account #1 is migrated from `mt5.port` */
   accounts: Mt5Account[];
   /** one-time notices for the window (e.g. 'vcg-removed': the saved VCG source was switched to MT5) */

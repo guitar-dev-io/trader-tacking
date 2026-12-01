@@ -1,7 +1,7 @@
 // EA auto-update (main process): when the EA in MT5 is older than the one bundled with the app, copy the new
 // PriceTrackerBridge.mq5 into MT5's Experts folder(s) and compile it with MetaEditor's command line. MT5 reloads a
 // running EA when its .ex5 changes, so the EA reconnects by itself and its hello shows the new build.
-// Nothing here can trade: it only writes the read-only EA source and runs the compiler.
+// Nothing here can trade: it only writes the EA source and runs the compiler (the EA's trading is off until its input is set).
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { ChildProcess, SpawnOptions } from 'node:child_process';

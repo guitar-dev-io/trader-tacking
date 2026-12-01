@@ -1,8 +1,9 @@
 // Price Tracker — desktop app (macOS + Windows)
-// Live prices, charts and analysis from the user's own MetaTrader 5 terminals: the read-only EA
+// Live prices, charts and analysis from the user's own MetaTrader 5 terminals: the EA
 // (mt5/PriceTrackerBridge.mq5) in each terminal connects to this app over TCP on 127.0.0.1 — one port per MT5
-// account (src/main/mt5-accounts.ts). The app never places orders and never stores passwords (the user logs in inside
-// MT5). The desktop build has no web-page price source: the VCG WebTrader source lives only in the Android / web
+// account (src/main/mt5-accounts.ts). The app can send orders (close / open / SL-TP) only when the user turned trading on in
+// Settings (demo accounts; real accounts need a second switch, see src/main/trade-run.ts) and it never stores passwords
+// (the user logs in inside MT5). The desktop build has no web-page price source: the VCG WebTrader source lives only in the Android / web
 // builds (src/platform/bridge.ts) and none of its code is bundled here.
 
 import { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, shell, Notification, net as enet, dialog } from 'electron';
@@ -21,6 +22,8 @@ import * as ACC from './mt5-accounts';
 import { applySavedSettings } from './settings-migrate';
 import { backupBeforeMigrate } from './settings-backup';
 import { sanitizeObjs } from '../core/mt5-drawings';
+import { runTrade } from './trade-run';
+import { TERMS_VERSION } from '../core/mt5-trade';
 import type { Mt5Account } from './mt5-accounts';
 import * as mt5Auto from './mt5-auto';
 import * as eaUpd from './ea-update';
@@ -95,6 +98,7 @@ let settings: Settings = {
   openAtLogin: false,
   source: 'mt5',            // desktop: always MT5 (Demo is handled in the window)
   mt5: { port: 7788, autoUpdateEA: true, eaAttempted: {}, autoLaunch: true, closeOnQuit: mt5Auto.DEFAULT_CLOSE_ON_QUIT, eaSeen: false },
+  trading: { enabled: false, live: false, terms: 0, maxExposure: 0 },   // sending orders is opt-in (Settings); live (real money) needs its own switch
   accounts: [],
 };
 function loadSettings() {
@@ -546,6 +550,23 @@ handle('mt5-draw', async (_e, op) => {
     } catch (e) { return { ...base, ok: false, error: errMsg(e) }; }
   }));
   return { accounts };
+});
+/** Orders → the MT5 account(s) named in the request. Gated and re-validated in runTrade (trade-run.ts): off by default, demo first, real accounts need their own switch. */
+handle('mt5-trade', (_e, req) => runTrade(req, { trading: settings.trading, accounts: enabledAccounts().map((a) => ({ id: a.id, nickname: a.nickname })), bridgeOf: (id) => bridges.get(id) }));
+/** trading switches: no argument = read. Rules: `enabled` needs the current rules accepted; `live` can only be on while `enabled` is on;
+ *  turning `enabled` off also turns `live` off; a new rules version switches everything off until it is accepted again. */
+handle('trade-settings', (_e, patch) => {
+  if (patch && typeof patch === 'object') {
+    const was = settings.trading, terms = patch.acceptTerms === true ? TERMS_VERSION : was.terms === TERMS_VERSION ? TERMS_VERSION : 0;
+    const enabled = terms === TERMS_VERSION && (typeof patch.enabled === 'boolean' ? patch.enabled : was.enabled);
+    const live = enabled && (typeof patch.live === 'boolean' ? patch.live : was.live);
+    const mx = typeof patch.maxExposure === 'number' && Number.isFinite(patch.maxExposure) ? (patch.maxExposure > 0 && patch.maxExposure < 1e6 ? patch.maxExposure : 0) : was.maxExposure;
+    if (enabled !== was.enabled || live !== was.live || terms !== was.terms || mx !== was.maxExposure) {
+      settings.trading = { enabled, live, terms, maxExposure: mx }; saveSettings();
+      log.warn('trade', `การส่งออเดอร์: ${enabled ? 'เปิด' : 'ปิด'}${enabled ? ' · บัญชีจริง ' + (live ? 'เปิด' : 'ปิด') : ''}${terms !== was.terms ? ' · ยอมรับข้อกำหนด v' + terms : ''}${mx ? ' · วงเงินรวม ' + mx + ' lot' : ''}`);
+    }
+  }
+  return { ...settings.trading };
 });
 handle('mt5-deals', (_e, from, to, account) => (account ? bridgeOf(account) : prim()).deals(from, to));
 handle('mt5-symbols', (_e, account) => bridgeOf(account).symbols());

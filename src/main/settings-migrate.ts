@@ -1,11 +1,16 @@
 // settings.json as read from disk → the Settings the app runs with, plus the one-time migrations for files written by
 // older versions. Pure (no electron / fs / logger) so tests/unit/upgrade-settings.test.js can run it on a v2.16.3 file.
 import * as ACC from './mt5-accounts';
+import { TERMS_VERSION } from '../core/mt5-trade';
 import type { Settings } from './types';
 /** `defaults` = the built-in settings, `s` = the parsed file (null on first run). `changed` = the file should be saved again. */
 export function applySavedSettings(defaults: Settings, s: Partial<Settings> | null): { settings: Settings; changed: boolean; vcgRemoved: boolean } {
   let settings = defaults, changed = false, vcgRemoved = false;
   if (s) settings = { ...settings, ...s, api: { ...settings.api, ...s.api }, webhook: { ...settings.webhook, ...s.webhook }, telegram: { ...settings.telegram, ...s.telegram }, claude: { ...settings.claude, ...s.claude }, net: { ...settings.net, ...s.net }, mt5: { ...settings.mt5, ...s.mt5 } };
+  // trading is opt-in: anything that is not exactly `true` in the file (missing, corrupt, a string) stays off, and it stays off
+  // until the user accepted the current rules (a newer rules version switches it off again)
+  const t = s?.trading, accepted = !!t && t.terms === TERMS_VERSION, on = accepted && t?.enabled === true;
+  settings.trading = { enabled: on, live: on && t?.live === true, terms: accepted ? TERMS_VERSION : 0, maxExposure: t && typeof t.maxExposure === 'number' && t.maxExposure > 0 && t.maxExposure < 1e6 ? t.maxExposure : 0 };
   // the desktop app no longer has the VCG WebTrader source (legal review): a saved VCG choice (or the old default) → MT5,
   // with a one-time notice in the window explaining why
   if (s && (s.source as string | undefined) !== 'mt5') {

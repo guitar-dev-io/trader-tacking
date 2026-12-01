@@ -1,5 +1,5 @@
 // Several MT5 accounts at the same time (desktop). One MT5 terminal can only be logged into one account, so each
-// account is its own terminal in its own portable folder, running the read-only EA on its own TCP port.
+// account is its own terminal in its own portable folder, running the EA (read-only unless trading is switched on) on its own TCP port.
 // Everything here is pure (no Electron, no spawning) so it can be unit-tested: the accounts model + migration from the
 // single-account settings, port allocation, the per-account startup files (ini + EA preset), which terminals are
 // running, and the connection state shown in the status bar. The app never stores MT5 passwords: the user logs in

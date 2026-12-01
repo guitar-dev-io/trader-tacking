@@ -76,6 +76,8 @@ const api = {
   onJournal: (cb: () => void) => on('journal-changed', () => cb()),
   mt5Positions: (on_: boolean) => invoke('mt5-positions', on_),
   mt5Draw: (op: InvokeArgs<'mt5-draw'>[0]) => invoke('mt5-draw', op),
+  mt5Trade: (req: InvokeArgs<'mt5-trade'>[0]) => invoke('mt5-trade', req),
+  tradeSettings: (patch?: InvokeArgs<'trade-settings'>[0]) => invoke('trade-settings', patch),
   mt5Deals: (from: number, to?: number, account?: string) => invoke('mt5-deals', from, to, account),
   mt5Symbols: (account?: string) => invoke('mt5-symbols', account),
   onPositions: (cb: (d: PushMap['positions']) => void) => on('positions', cb),
