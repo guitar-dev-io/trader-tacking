@@ -6,6 +6,7 @@
   import Pop from './Pop.svelte';
   import { IC, svg } from './icons';
   import { dash, mobile, TYPES, PRESETS, W12, layout, save, uid } from './model.svelte';
+  import { allHidden, onVisibilityChange, setAllHidden } from '../../chart/drawings';
 
   let { rootEl, onclose, onsym, onadd, onrm, ondup, onmove }: {
     rootEl: HTMLElement; onclose: () => void; onsym: (sym: string, tf?: number) => void;
@@ -33,6 +34,10 @@
     e.preventDefault(); const n = nameIn!.value.trim(); if (!n) { nameIn!.focus(); return; }
     dash.cfg.layouts[n] = layout().map((x) => ({ ...x, id: uid(), opts: { ...x.opts } })); dash.cfg.cur = n; dash.naming = false; save();
   }
+
+  // hide / show every drawing on every chart (main chart + widgets): one shared switch, mirrored here
+  let drawHidden = $state(allHidden());
+  $effect(() => onVisibilityChange((h) => { drawHidden = h; }));
 
   // the page root carries the edit-mode class (CSS: .dash.editing …)
   $effect(() => { rootEl.classList.toggle('editing', dash.editing); });
@@ -111,9 +116,11 @@
       <b class="dash-title">{@html svg(IC.grid, 18)}แดชบอร์ด</b>
       <select class="dash-layout" class:hidden={dash.naming} title="ชุดเลย์เอาต์" value={dash.cfg.cur} use:onChange>{#each names as n}<option value={n}>{n}</option>{/each}<option disabled>──────</option><option value="__new">+ บันทึกเป็นชุดใหม่…</option>{#each Object.keys(PRESETS) as n}<option value="__p:{n}">ชุดสำเร็จรูป: {n}</option>{/each}{#if names.length > 1}<option value="__del">ลบชุดนี้</option>{/if}</select>{#if dash.naming}<form class="dash-newname" onsubmit={saveName}><input maxlength="40" placeholder="ชื่อชุดเลย์เอาต์ใหม่" value="ชุดของฉัน" bind:this={nameIn} onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Escape') dash.naming = false; }}><button class="primary">บันทึก</button><button type="button" data-x onclick={() => { dash.naming = false; }}>ยกเลิก</button></form>{/if}
       <span class="grow"></span>
+      <button class="dash-btn dash-drawvis" class:on={drawHidden} aria-pressed={drawHidden} title="ซ่อน/แสดงรูปวาดบนทุกกราฟ (กราฟหลัก + แดชบอร์ด)" onclick={() => setAllHidden(!allHidden())}>{#if drawHidden}{@html svg(IC.eyeOff)}<span>แสดงรูปวาด</span>{:else}{@html svg(IC.eye)}<span>ซ่อนรูปวาด</span>{/if}</button>
       <button class="dash-btn dash-add" onclick={() => { dash.catOpen = !dash.catOpen; }}>{@html svg(IC.plus)}<span>เพิ่ม widget</span></button>
-      <button class="dash-btn dash-edit" class:on={dash.editing} onclick={() => { dash.editing = !dash.editing; if (!dash.editing) dash.catOpen = false; }}>{#if dash.editing}{@html svg(IC.check)}<span>เสร็จ</span>{:else}{@html svg(IC.pencil)}<span>แก้ไขเลย์เอาต์</span>{/if}</button>
+      <button class="dash-btn dash-edit" class:on={dash.editing} title="จัดเลย์เอาต์: ลากเพื่อย้าย · ลากมุมขวาล่างเพื่อปรับขนาด" onclick={() => { dash.editing = !dash.editing; if (!dash.editing) dash.catOpen = false; }}>{#if dash.editing}{@html svg(IC.check)}<span>เสร็จ</span>{:else}{@html svg(IC.pencil)}<span>แก้ไขเลย์เอาต์</span>{/if}</button>
     </div>
+    {#if dash.editing}<div class="dash-hint" role="status">{#if mobile}กด ↑ ↓ ที่หัว widget เพื่อเลื่อนลำดับ · กด "เสร็จ" เมื่อจัดเสร็จ{:else}ลาก ⠿ ที่หัว widget เพื่อย้าย · ลากมุมขวาล่างเพื่อปรับขนาด · กด "เสร็จ" เมื่อจัดเสร็จ{/if}</div>{/if}
     <div class="dash-main"><!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions --><div class="dash-grid" bind:this={grid} onpointerdown={down} onclick={gridClick}>{#each layout() as w (w.id)}<Widget {w} {onsym} />{:else}<div class="dash-empty">{@html svg(IC.grid, 40)}<b>ยังไม่มี widget</b><p>กด "เพิ่ม widget" เพื่อเลือกกราฟ ราคา ข่าว และอื่น ๆ</p><button class="dash-btn primary dash-add2" onclick={() => { dash.catOpen = !dash.catOpen; }}>{@html svg(IC.plus)}<span>เพิ่ม widget</span></button></div>{/each}</div>
       <aside class="dash-cat" class:hidden={!dash.catOpen}><div class="cat-h"><b>เพิ่ม widget</b><button class="wd-ib cat-x" title="ปิด" onclick={() => { dash.catOpen = false; }}>{@html svg(IC.x)}</button></div><div class="cat-list">{#each Object.entries(TYPES) as [k, t]}<button class="cat-item" data-add={k} onclick={() => { onadd(k); if (mobile) dash.catOpen = false; }}>
       <span class="cat-prev cat-prev-{k}">{@html svg(t.icon, 22)}</span><span class="cat-t"><b>{t.name}</b><small>{t.desc}</small></span><span class="cat-plus">{@html svg(IC.plus, 16)}</span></button>{/each}</div></aside></div>
