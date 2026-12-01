@@ -126,11 +126,11 @@ string Esc(string s)
 //+------------------------------------------------------------------+
 string EscTxt(string s)
   {
-   // broker descriptions are free text: no line breaks / tabs inside a JSON line
+   // broker descriptions are free text: no control character (< 0x20: line breaks, tabs, …) may reach a JSON line
    s = Esc(s);
-   StringReplace(s, "\r", " ");
-   StringReplace(s, "\n", " ");
-   StringReplace(s, "\t", " ");
+   for(int i = StringLen(s) - 1; i >= 0; i--)
+      if(StringGetCharacter(s, i) < 32)
+         StringSetCharacter(s, i, ' ');
    return s;
   }
 //+------------------------------------------------------------------+

@@ -46,9 +46,11 @@ export function searchCatalog(list: CatalogEntry[], query: string, limit = 50): 
   const terms = (ALIASES[q.toLowerCase()] || [q]).map((t) => t.toUpperCase());
   const hits: { e: CatalogEntry; score: number; i: number }[] = [];
   list.forEach((e, i) => {
-    // "contains" ignores a lower-case broker suffix (USDXbrex. would otherwise contain XBR = Brent)
-    const name = e.s.toUpperCase(), base = (e.s.replace(/[a-z][a-z0-9._#-]*$/, '') || e.s).toUpperCase();
-    const d = (e.d || '').toUpperCase(), p = (e.p || '').toUpperCase();
+    // "contains" ignores a lower-case broker suffix (USDXbrex. would otherwise contain XBR = Brent), in the name and
+    // in the path's last segment (Indices\USDXbrex. ends in the full symbol name)
+    const strip = (v: string) => v.replace(/[a-z][a-z0-9._#-]*$/, '') || v;
+    const name = e.s.toUpperCase(), base = strip(e.s).toUpperCase();
+    const d = (e.d || '').toUpperCase(), p = (e.p || '').replace(/[^/\\]+$/, strip).toUpperCase();
     let score = 0;
     for (const t of terms) {
       const long = t.length >= 3;

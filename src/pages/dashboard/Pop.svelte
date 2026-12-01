@@ -22,7 +22,7 @@
   let desc: Record<string, string> = $state({});
   onMount(() => {
     if (S.source !== 'mt5' || typeof vcg.mt5Symbols !== 'function') return;
-    vcg.mt5Symbols().then((c) => {
+    vcg.mt5Symbols((w && w.opts.acc) || undefined).then((c) => {   // the account that feeds this widget
       if (!c || !Array.isArray(c.list)) return;
       const d: Record<string, string> = {}; for (const e of c.list) if (e.d) d[e.s] = e.d;
       desc = d; symList = [...new Set([...symList, ...c.list.map((e) => e.s)])];

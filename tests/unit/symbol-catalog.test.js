@@ -29,6 +29,8 @@ test('groupOf: first folder of the MT5 path', () => {
 test('search: Thai / English words find oil, silver, the dollar', () => {
   assert.deepEqual(names(C.searchCatalog(BREX, 'น้ำมัน')).slice(0, 2), ['USOILbrex.', 'UKOILbrex.']);
   assert.equal(names(C.searchCatalog(BREX, 'oil'))[0], 'USOILbrex.');
+  // the path Indices\\USDXbrex. must not match XBR (Brent) through the broker suffix
+  for (const q of ['น้ำมัน', 'oil']) assert.ok(!names(C.searchCatalog(BREX, q)).some((s) => s.startsWith('USDX')), q);
   assert.equal(names(C.searchCatalog(BREX, 'เงิน'))[0], 'XAGUSDbrex.');
   assert.equal(names(C.searchCatalog(BREX, 'silver'))[0], 'XAGUSDbrex.');
   const usd = names(C.searchCatalog(BREX, 'ดอลลาร์'));
