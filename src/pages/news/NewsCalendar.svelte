@@ -4,6 +4,7 @@
   import Icon from '../../ui/Icon.svelte';
   import { store } from '../../state';
   import { NEWS } from '../../app/extras';
+  import { calendarFeatures } from '../../app/calendar-source';
 
   let { version = 0, openFF }: { version?: number; openFF: (url: string) => void } = $props();
   type Ev = { t: number; impact: string; ccy: string; title: string; when: string; forecast?: string; previous?: string };
@@ -13,6 +14,9 @@
   const ffDay = (t: number) => { const d = new Date(t * 1000); return FF + 'calendar?day=' + ny(d, { month: 'short' }).toLowerCase() + ny(d, { day: 'numeric' }) + '.' + ny(d, { year: 'numeric' }); };
   const dayName = (t: number) => new Date(t * 1000).toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'short' });
 
+  // provider terms: the week's events are only fetched/shown after the user opts in (calendar-source.ts)
+  let on = $state(calendarFeatures.on());
+  calendarFeatures.onChange((v) => { on = v; });
   let calAll = $state(store.get('np.calAll', false));
   function setAll(v: boolean) { calAll = v; store.set('np.calAll', v); }
 
@@ -28,7 +32,15 @@
   const imp = (i: string) => (i === 'High' ? 'hi' : i === 'Medium' ? 'md' : 'lo');
 </script>
 
-{#if data}
+{#if !on}
+<div class="np-cal-h"><b><Icon name="calendar-days" size={16} />ปฏิทินเศรษฐกิจ</b></div>
+<div class="np-optin" data-cal-optin>
+  <p>ปฏิทินเศรษฐกิจดูได้บนเว็บ Forex Factory โดยตรง แอปไม่ได้ดึงข้อมูลปฏิทินมาแสดงจนกว่าคุณจะเลือกเปิดใช้</p>
+  <button class="btn primary" data-ff="calendar-open" onclick={() => openFF(FF + 'calendar')}><Icon name="external-link" size={14} />เปิดปฏิทิน Forex Factory</button>
+  <label class="np-optin-l"><input type="checkbox" data-cal-enable onchange={(e) => calendarFeatures.set((e.currentTarget as HTMLInputElement).checked)} /> {calendarFeatures.label()}</label>
+  <p class="muted">ข้อมูลเป็นของผู้ให้บริการภายนอก ตรวจเงื่อนไขการใช้งานของเว็บนั้นก่อนเปิดใช้</p>
+</div>
+{:else if data}
 <div class="np-cal-h"><b><Icon name="calendar-days" size={16} />ปฏิทินเศรษฐกิจสัปดาห์นี้</b>
   <div class="np-seg"><button data-ca="0" class={calAll ? '' : 'on'} onclick={() => setAll(false)}>{data.ccys} สำคัญ</button><button data-ca="1" class={calAll ? 'on' : ''} onclick={() => setAll(true)}>ทั้งหมด</button></div></div>
 {#if data.next}<div class="np-next {data.next.impact === 'High' ? 'hi' : ''}"><small>ถัดไป</small><b>{data.next.ccy} {data.next.title}</b><span>{data.next.when}{data.next.forecast ? ' · คาด ' + data.next.forecast : ''}</span></div>{/if}

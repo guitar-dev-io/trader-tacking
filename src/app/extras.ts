@@ -174,6 +174,9 @@ const NEWS = (() => {
   const warned = new Set<string>(store.get('news.warned', []));
   const ccyOf = (sym: string) => (/^XAU|^XAG/.test(sym) ? ['USD'] : /^[A-Z]{6}$/.test(sym) ? [sym.slice(0, 3), sym.slice(3)] : ['USD']);
   async function refresh(force?: boolean) {
+    // provider terms (calendar-source.ts): nothing is fetched or shown in the app unless the user opted in;
+    // otherwise the panel links to the provider's own website
+    if (!calendarFeatures.on()) { events = { at: 0, list: [] }; store.set('news.cache', events); return render(); }
     if (!force && Date.now() - events.at < 3600e3 && events.list.length) return render();
     try {
       events = { at: Date.now(), list: await calendarSource().fetch(fetchJSON) };
@@ -186,6 +189,13 @@ const NEWS = (() => {
   function render() {
     let box = $('an-news');
     if (!box) { $('an-trend').insertAdjacentHTML('beforebegin', '<div class="panel" id="an-news"></div>'); box = $('an-news'); }
+    if (!calendarFeatures.on()) {
+      box.innerHTML = `<div class="panel-h">ข่าวสำคัญสัปดาห์นี้ (${ccyOf(S.symbol).join('/')})</div><p class="muted">ดูปฏิทินเศรษฐกิจบนเว็บ ${esc(calendarSource().name)} โดยตรง หรือเปิดใช้ปฏิทินในแอปที่ ตั้งค่ากราฟ</p>` +
+        `<button class="btn" data-open-cal>${ICON.html('calendar-days', 14)} เปิดปฏิทิน ${esc(calendarSource().name)}</button>`;
+      const b = box.querySelector<HTMLButtonElement>('[data-open-cal]');
+      if (b) b.onclick = () => { const u = 'https://www.forexfactory.com/calendar'; if (vcg.openSite) vcg.openSite(u); else window.open(u, '_blank', 'noopener'); };
+      view.dirty = true; return;
+    }
     const now = Date.now() / 1000;
     const list = relevant().filter((e) => e.t > now - 3 * 3600).slice(0, 12);
     box.innerHTML = `<div class="panel-h">ข่าวสำคัญสัปดาห์นี้ (${ccyOf(S.symbol).join('/')})</div>` + (list.length ? `<table class="stat"><tbody>${list.map((e) => {
@@ -235,6 +245,7 @@ const NEWS = (() => {
     tip.style.left = `${Math.min(hit.x + 8, ($('chart').clientWidth || 400) - 220)}px`; tip.style.top = `${(p.point.y || 0) + 12}px`; tip.hidden = false;
   });
   refresh(); setInterval(() => refresh(), 3600e3); setInterval(check, 30000);
+  calendarFeatures.onChange(() => refresh(true));
   // next relevant events for the news tab
   function upcoming(n = 4) {
     const now = Date.now() / 1000;

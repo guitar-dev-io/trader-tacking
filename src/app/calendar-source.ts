@@ -40,7 +40,8 @@ export const calendarSource = (): CalendarSource => current;
 export const setCalendarSource = (s: CalendarSource): void => { current = s; };
 
 /**
- * Opt-in for the calendar features added on top of the provider: vertical news markers on the chart, pre-news
+ * Opt-in for everything built on the provider's data: the in-app calendar (news page, analysis panel, old 15-min
+ * toast), vertical news markers on the chart, pre-news
  * smart alerts and the "ข่าวแรงใน X นาที" header badge. Off by default. Stored in chartCfg.news (the existing
  * chart-settings key for the markers), so one switch controls all of them.
  */
@@ -49,6 +50,6 @@ export const calendarFeatures = {
   set(v: boolean): void { S.chartCfg.news = !!v; store.set('chartCfg', S.chartCfg); view.dirty = true; listeners.forEach((f) => f(!!v)); },
   onChange(f: (v: boolean) => void): void { listeners.push(f); },
   /** the label every opt-in switch uses */
-  label: (): string => `ใช้ปฏิทินข่าวจาก ${current.name} (แหล่งภายนอก): เส้นข่าวบนกราฟ + เตือนก่อนข่าว`,
+  label: (): string => `ใช้ปฏิทินข่าวจาก ${current.name} (แหล่งภายนอก): ปฏิทินในแอป + เส้นข่าวบนกราฟ + เตือนก่อนข่าว`,
 };
 const listeners: ((v: boolean) => void)[] = [];
