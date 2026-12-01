@@ -1,6 +1,7 @@
 // Messages between the read-only MT5 EA (mt5/PriceTrackerBridge.mq5) and the app (mt5.js), one JSON object per line.
 // Times are UTC unix seconds unless the name says ms. Nothing in this protocol can place, change or close an order.
 // EA ≥ 1.07 can also draw chart objects for the app (OBJ / OBJSYNC / OBJCLR, see src/core/mt5-drawings.ts); older EAs ignore those lines.
+// EA ≥ 1.09 (cap 'syms') lists every symbol the account offers on SYMS (read-only, see src/core/symbol-catalog.ts).
 
 export type DealSide = 'buy' | 'sell' | 'balance';
 export type DealEntry = 'in' | 'out' | 'inout' | 'outby';
@@ -71,14 +72,17 @@ export type EAMessage =
   | { t: 'unknown'; s: string }
   /** EA ≥ 1.07: answer to OBJSYNC / OBJCLR — open charts of that symbol and how many of the app's objects were deleted */
   | { t: 'objs'; id: number | string; s?: string; charts: number; del: number }
+  /** EA ≥ 1.09: answer to SYMS — every symbol of the account as [name, description, path] rows, sent in chunks
+   *  (n = total, done = 1 on the last chunk); parse the rows with fromWire (src/core/symbol-catalog.ts) */
+  | { t: 'syms'; id: number | string; n?: number; done?: number; list: unknown[] }
   | { t: 'pong' };
 
 export type EAMessageOf<T extends EAMessage['t']> = Extract<EAMessage, { t: T }>;
 
 /** app → EA: the only commands the EA understands. None can trade: the first group reads data, OBJ* only draws / removes
  *  chart objects named PTD_* (EA ≥ 1.07). */
-export type EACommand = 'WATCH' | 'HIST' | 'SUB' | 'POS' | 'DEALS' | 'PING' | 'OBJ' | 'OBJSYNC' | 'OBJCLR';
-export const EA_COMMANDS: readonly EACommand[] = ['WATCH', 'HIST', 'SUB', 'POS', 'DEALS', 'PING', 'OBJ', 'OBJSYNC', 'OBJCLR'];
+export type EACommand = 'WATCH' | 'HIST' | 'SUB' | 'POS' | 'DEALS' | 'PING' | 'SYMS' | 'OBJ' | 'OBJSYNC' | 'OBJCLR';
+export const EA_COMMANDS: readonly EACommand[] = ['WATCH', 'HIST', 'SUB', 'POS', 'DEALS', 'PING', 'SYMS', 'OBJ', 'OBJSYNC', 'OBJCLR'];
 
 /** Parse one line from the EA; null when it is not a known message. */
 export function parseEAMessage(line: string): EAMessage | null {
@@ -86,8 +90,10 @@ export function parseEAMessage(line: string): EAMessage | null {
   try { m = JSON.parse(line); } catch { return null; }
   if (!m || typeof m !== 'object') return null;
   const t = (m as { t?: unknown }).t;
-  return typeof t === 'string' && ['hello', 'tick', 'bars', 'bar', 'pos', 'deals', 'err', 'unknown', 'objs', 'pong'].includes(t) ? (m as EAMessage) : null;
+  return typeof t === 'string' && ['hello', 'tick', 'bars', 'bar', 'pos', 'deals', 'err', 'unknown', 'objs', 'syms', 'pong'].includes(t) ? (m as EAMessage) : null;
 }
 
 /** True when a command line sent to the EA is one of the known non-trading commands (data reads, chart objects). */
 export const isReadOnlyCommand = (line: string): boolean => EA_COMMANDS.includes(line.split('|')[0] as EACommand);
+/** EA ≥ 1.09 answers SYMS with the account's full symbol list */
+export const supportsSymbols = (caps: readonly string[] | null | undefined): boolean => !!caps && caps.includes('syms');

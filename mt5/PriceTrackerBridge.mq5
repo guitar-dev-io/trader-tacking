@@ -22,9 +22,12 @@
 //| creates / updates / deletes only objects with that prefix and     |
 //| never touches your own objects. No trading permission is needed.  |
 //| Objects live in this terminal only (MT5 mobile does not show them).|
+//| v1.09: on request it also lists the symbol names this account     |
+//| offers (name, description, path), read-only; listing does not add |
+//| anything to Market Watch.                                         |
 //+------------------------------------------------------------------+
 #property copyright "Price Tracker"
-#property version   "1.08"   // keep in sync with "build" in the hello message (1.08 -> 108)
+#property version   "1.09"   // keep in sync with "build" in the hello message (1.09 -> 109)
 #property description "Sends ticks and candles to Price Tracker (127.0.0.1). Never trades. Can draw the app's lines as PTD_ chart objects."
 
 input string InpHost    = "127.0.0.1"; // Price Tracker address
@@ -74,6 +77,8 @@ string PositionsJson();
 string SymbolMoneyJson(string sym, int dg);
 void   SendPositions(bool force);
 void   SendDeals(string id, long fromUnix, long toUnix);
+void   SendSymbols(string id);
+string EscTxt(string s);
 string PtDec(string s);
 bool   ObjKindOf(string kind, ENUM_OBJECT &ot, int &np);
 void   DrawObj(const string &f[], int n);
@@ -116,6 +121,16 @@ string Esc(string s)
   {
    StringReplace(s, "\\", "\\\\");
    StringReplace(s, "\"", "\\\"");
+   return s;
+  }
+//+------------------------------------------------------------------+
+string EscTxt(string s)
+  {
+   // broker descriptions are free text: no line breaks / tabs inside a JSON line
+   s = Esc(s);
+   StringReplace(s, "\r", " ");
+   StringReplace(s, "\n", " ");
+   StringReplace(s, "\t", " ");
    return s;
   }
 //+------------------------------------------------------------------+
@@ -192,7 +207,7 @@ bool EnsureConnected()
    string server   = AccountInfoString(ACCOUNT_SERVER);
    string currency = AccountInfoString(ACCOUNT_CURRENCY);
    long   login    = (long)AccountInfoInteger(ACCOUNT_LOGIN);
-   string hello = StringFormat("{\"t\":\"hello\",\"v\":3,\"build\":108,\"caps\":[\"pos\",\"deals\",\"balance\",\"acct\",\"draw\"],\"broker\":\"%s\",\"company\":\"%s\",\"server\":\"%s\",\"login\":%I64d,\"currency\":\"%s\",\"port\":%d,\"offset\":%I64d,\"symbols\":[%s]}",
+   string hello = StringFormat("{\"t\":\"hello\",\"v\":3,\"build\":109,\"caps\":[\"pos\",\"deals\",\"balance\",\"acct\",\"draw\",\"syms\"],\"broker\":\"%s\",\"company\":\"%s\",\"server\":\"%s\",\"login\":%I64d,\"currency\":\"%s\",\"port\":%d,\"offset\":%I64d,\"symbols\":[%s]}",
                                Esc(company), Esc(company), Esc(server), login, Esc(currency), (int)InpPort, g_offset, MarketWatchJson());
    return SendLine(hello);
   }
@@ -246,6 +261,7 @@ void ReadCommands()
 //|   POS|1 / POS|0                 push my positions + orders (on/off)|
 //|   DEALS|id|fromUnix|toUnix      my deal history (UTC, read-only)   |
 //|   PING                                                             |
+//|   SYMS|id   every symbol of this account: name, description, path (1.09, read-only)|
 //| Drawing (v1.07, chart objects named PTD_* only; times are UTC):   |
 //|   OBJ|sym|key|KIND|t1|p1|t2|p2|t3|p3|color|width|style|size|text  |
 //|   OBJSYNC|id|sym|key1,key2   delete my objects of sym not listed   |
@@ -316,6 +332,11 @@ void HandleCommand(string line)
    if(f[0] == "OBJCLR" && n >= 3)
      {
       DrawClear(f[1], PtDec(f[2]));
+      return;
+     }
+   if(f[0] == "SYMS" && n >= 2)
+     {
+      SendSymbols(f[1]);
       return;
      }
    if(f[0] == "SUB" && n >= 4)
@@ -493,6 +514,32 @@ void SendPositions(bool force)
       return;
    g_posLast = s;
    SendLine(s);
+  }
+//+------------------------------------------------------------------+
+void SendSymbols(string id)
+  {
+   // every symbol the account offers (not only Market Watch), 200 per line; never calls SymbolSelect
+   int total = SymbolsTotal(false);
+   string head = "{\"t\":\"syms\",\"id\":" + id + ",\"n\":" + IntegerToString(total) + ",\"done\":";
+   if(total <= 0)
+     {
+      SendLine(head + "1,\"list\":[]}");
+      return;
+     }
+   for(int start = 0; start < total; start += 200)
+     {
+      int end = (int)MathMin(total, start + 200);
+      string list = "";
+      for(int i = start; i < end; i++)
+        {
+         string name = SymbolName(i, false);
+         if(i > start)
+            list += ",";
+         list += "[\"" + EscTxt(name) + "\",\"" + EscTxt(SymbolInfoString(name, SYMBOL_DESCRIPTION)) + "\",\"" + EscTxt(SymbolInfoString(name, SYMBOL_PATH)) + "\"]";
+        }
+      if(!SendLine(head + ((end >= total) ? "1" : "0") + ",\"list\":[" + list + "]}"))
+         return;
+     }
   }
 //+------------------------------------------------------------------+
 void SendDeals(string id, long fromUnix, long toUnix)

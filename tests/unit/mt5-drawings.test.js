@@ -92,7 +92,7 @@ test('prefs: off by default, normalized', () => {
 test('protocol: objs reply parses; the EA build bundled with the app has the draw capability and no trading calls', () => {
   assert.equal(P.parseEAMessage('{"t":"objs","id":4,"s":"X","charts":1,"del":0}').t, 'objs');
   const src = fs.readFileSync(path.join(__dirname, '../../mt5/PriceTrackerBridge.mq5'), 'utf8');
-  assert.equal(V.bundledBuild(src), 108); assert.match(src, /\\"build\\":108/); assert.match(src, /\\"draw\\"/);
+  assert.equal(V.bundledBuild(src), 109); assert.match(src, /\\"build\\":109/); assert.match(src, /\\"draw\\"/); assert.match(src, /\\"syms\\"/);
   assert.ok(!/\b(OrderSend|OrderSendAsync|CTrade|OrderModify|PositionClose|TradeRequest)\b/.test(src), 'the EA must not contain any trading call');
   for (const c of ['OBJ|', 'OBJSYNC|', 'OBJCLR|']) assert.ok(src.includes(`f[0] == "${c.slice(0, -1)}"`), c);
   assert.ok(src.includes('#define  PT_PREFIX "PTD_"') && D.OBJ_PREFIX === 'PTD_', 'prefix agrees on both sides');

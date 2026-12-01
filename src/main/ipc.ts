@@ -11,6 +11,7 @@ import type { Annotation } from '../core/journal-insights';
 import type { NotesView } from './journal-notes';
 import type { ImportProgress } from './journal-import';
 import type { WireObj } from '../core/mt5-drawings';
+import type { SymbolCatalog } from '../core/symbol-catalog';
 
 export interface PositionsSnapshot { at: number; acct: Account; positions: Position[]; orders: PendingOrder[] }
 export interface JournalStatus { state: 'idle' | 'ready' | 'old-ea' | 'backfill' | 'ok' | 'error' | 'offline'; msg: string }
@@ -89,6 +90,8 @@ export interface InvokeMap {
   'mt5-positions': [[on: boolean], PositionsSnapshot | null];
   'mt5-draw': [[op: DrawOp], DrawResult];
   'mt5-deals': [[from: number, to?: number, account?: string], Deal[]];
+  /** every symbol the MT5 account offers (EA ≥ 1.09), else its Market Watch names */
+  'mt5-symbols': [[account?: string], SymbolCatalog];
   'notify': [[msg: { event: string; payload: unknown; text: string }], number];
   'get-settings': [[], SettingsView];
   'set-settings': [[patch: SettingsPatch], boolean];
