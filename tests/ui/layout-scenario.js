@@ -91,6 +91,7 @@ async function desktop({ A, check, sleep }) {
     return JSON.stringify({ d1, d2 });`);
   check('layout: dragging the panel edge resizes it and the width is remembered', Math.abs(dg.d1.w1 - dg.d1.w0 - 80) <= 2 && Math.abs(dg.d1.stored - dg.d1.w1) <= 1 && dg.d1.panel === 'default', dg.d1);
   check('layout: a drag in wide mode keeps that width and switches to the normal mode', Math.abs(dg.d2.w2 - dg.d2.ww - 50) <= 2 && Math.abs(dg.d2.stored - dg.d2.w2) <= 1 && dg.d2.panel === 'default' && dg.d2.saved && dg.d2.defOn, dg.d2);
+  await A.shot('layout-drag');   // custom width from the drag above
   // ---- reset
   const rs = await run(`item('panel-auto'); await W(100); PT.LAYOUT.setFocus(true); await W(300); const f0 = PT.LAYOUT.fits(); item('reset'); await W(350);
     return JSON.stringify({ st: PT.LAYOUT.state, stored: PT.store.get('layout'), sideW: PT.store.get('sideW'), w: Math.round(R('#side').width), refit: PT.LAYOUT.fits() - f0, side: vis('#side'), tools: vis('#tools') });`);
@@ -111,6 +112,7 @@ async function mobile({ open, ROOT, fs, path, check, sleep }) {
   await M.js(`(() => { if (PT.S.candles.length) return true; ${WIRE} const q = PT.S.quotes[PT.S.symbol];
     PT.S.pendingHistory = true; PT.onChartMsg({ type: 'chart', slot: 'main', data: { history: { candles: wire((q && q.bid) || 3500, 3600, 600) } } }); return true; })()`);
   await sleep(300);
+  await M.shot('layout-mobile');
   const run = async (body) => JSON.parse(await M.js(`(async () => { ${JS_HELPERS} ${body} })()`));
   const s = await run(`$('#mtfrow [data-m=opts]').click(); await W(150);
     const sheet = { fit: !!$('#msheet [data-a=fit]'), focus: !!$('#msheet [data-a=focus]') };
