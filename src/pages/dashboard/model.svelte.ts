@@ -7,7 +7,9 @@ import { IC } from './icons';
 export interface WidgetCfg { id: string; type: string; w: number; h: number; opts: Record<string, any> }
 export interface Layouts { cur: string; layouts: Record<string, WidgetCfg[]> }
 
-export const mobile = document.body.classList.contains('mobile');
+// same rule as the mobile layout switch in app/ui.ts: this module can be evaluated before app/ui.ts has set the
+// body class (chart/mtf.ts imports the dashboard feeds for the HTF overlay)
+export const mobile = document.body.classList.contains('mobile') || (vcg.platform as string) === 'android' || window.matchMedia('(max-width: 900px)').matches;
 export const MAX = 6;                       // live chart-history slots (w1…w6)
 export const W12 = [3, 4, 6, 8, 12];
 export const uid = () => 'w' + Math.random().toString(36).slice(2, 9);

@@ -29,10 +29,11 @@
     let shownTimes: number[] = [];
     let shown = 0, alive = true, feedNow: Feed | null = null;
     // time left in the running bar, under the last-price label (small; chart settings → นับถอยหลังปิดแท่ง)
-    ser.attachPrimitive(new CandleCountdown({
+    const cd = new CandleCountdown({
       barOpen: () => { const c = feedNow && feedNow.candles[feedNow.candles.length - 1]; return c ? c.time - TZ : null; },
       tfSec: () => tfOf(o.tf).sec, symbol: () => (quote(o.symbol) || { symbol: o.symbol }).symbol, account: () => (feedNow && feedNow.acc) || undefined,
-    }, 10));
+    }, 10);
+    ser.attachPrimitive(cd);
     function head(feed: Feed) {
       const a = feed.candles, last = a[a.length - 1], q = quote(o.symbol);
       const px = q ? q.bid : last && last.close;
@@ -76,7 +77,7 @@
     if (f && f.candles.length) update(f, true);
     let first = true;
     const unsub = theme.subscribe(() => { if (first) { first = false; return; } ch.applyOptions(chartThemeOptions(10)); ser.applyOptions({ upColor: UP, downColor: DOWN, wickUpColor: UP, wickDownColor: DOWN }); });
-    return () => { alive = false; unsub(); link.dispose(); release(w.id); release(w.id + ':htf'); try { ch.remove(); } catch (_) { /* already removed */ } };
+    return () => { alive = false; unsub(); link.dispose(); release(w.id); release(w.id + ':htf'); try { ser.detachPrimitive(cd); } catch (_) { /* gone */ } try { ch.remove(); } catch (_) { /* already removed */ } };
   });
 </script>
 
