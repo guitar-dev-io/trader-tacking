@@ -45,22 +45,22 @@ import { REPLAY } from './learn';
     e.preventDefault(); const startX = e.clientX, startW = $('side').getBoundingClientRect().width;
     document.body.classList.add('resizing');
     const mv = (ev: { clientX: number; }) => { applyW(startW + (startX - ev.clientX)); view.dirty = true; };
-    const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); document.body.classList.remove('resizing'); store.set('sideW', $('side').getBoundingClientRect().width); };
+    const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); document.body.classList.remove('resizing'); store.set('sideW', $('side').getBoundingClientRect().width); document.dispatchEvent(new CustomEvent('pt-side-resized')); };
     window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
   });
-  $('side-resizer').addEventListener('dblclick', () => { applyW(330); store.set('sideW', 330); });
+  $('side-resizer').addEventListener('dblclick', () => { applyW(330); store.set('sideW', 330); document.dispatchEvent(new CustomEvent('pt-side-resized')); });
   // opening a side tab on mobile shows the panel
   qsa('#tabs button[data-tab]').forEach((b) => b.addEventListener('click', () => { if (!S.ui.side) setUI('side', true); }));
 
   // dropdown menus are positioned against their button (fixed), so the toolbar itself can scroll horizontally
-  ['ind-menu', 'an-menu', 'cs-menu'].forEach((id) => {
+  ['ind-menu', 'an-menu', 'cs-menu', 'layout-menu'].forEach((id) => {
     const m = $(id); if (!m) return;
     new MutationObserver(() => {
       if (m.classList.contains('hidden') || mobile) return;
       const btn = m.closest('.dropdown').querySelector('button'), r = btn.getBoundingClientRect();
       m.style.position = 'fixed'; m.style.top = (r.bottom + 4) + 'px';
       const w = m.offsetWidth || 280;
-      m.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, id === 'cs-menu' ? r.right - w : r.left)) + 'px';
+      m.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, id === 'cs-menu' || id === 'layout-menu' ? r.right - w : r.left)) + 'px';
       m.style.right = 'auto';
     }).observe(m, { attributes: true, attributeFilter: ['class'], childList: true });
   });
@@ -75,7 +75,7 @@ import { REPLAY } from './learn';
       p.prepend(x);
     }).observe(p, { childList: true });
   };
-  ['ind-menu', 'an-menu', 'cs-menu', 'layers-pop'].forEach(addClose);
+  ['ind-menu', 'an-menu', 'cs-menu', 'layers-pop', 'layout-menu'].forEach(addClose);
 
   // Esc closes every popup / menu / modal / flyout
   document.addEventListener('keydown', (e) => {

@@ -33,6 +33,7 @@ import './app/offline-sync';
 import './app/mt5-drawings';
 import './chart/mtf';
 import './app/ui';
+import './app/layout';
 import './app/mobile';
 import './app/pages';
 import './ui/about/index';

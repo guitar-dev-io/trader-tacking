@@ -1,0 +1,36 @@
+/* Layout menu (src/app/layout.ts): fit to screen, focus chart, right panel modes (docked / auto-hide / wide) */
+#layout-menu { min-width: 290px; padding: 4px; }
+#layout-menu .lay-item { justify-content: flex-start; align-items: center; gap: 8px; }
+#layout-menu .lay-item .lay-t { flex: 1 1 auto; }
+#layout-menu .lay-item kbd, #layout-menu .lay-item small { color: var(--muted); font: inherit; font-size: 11px; white-space: nowrap; }
+#layout-menu .lay-item.lay-2l { flex-wrap: wrap; }
+#layout-menu .lay-item.lay-2l small { flex: 1 0 100%; padding-left: 24px; white-space: normal; }
+#layout-menu .lay-item.on { color: var(--strong); background: var(--hover); }
+#layout-menu .lay-item.on .ic { color: var(--accent); }
+#layout-menu .lay-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#layout-menu .lay-note { color: var(--muted); font-size: 11px; padding: 2px 8px 6px 32px; line-height: 1.4; }
+#layout-menu .lay-sep { height: 1px; background: var(--line); margin: 4px 0; }
+body.mobile #layout-menu .lay-desk { display: none !important; }
+#layout-btn.on, body.lay-focus #layout-btn, body.lay-side-auto:not(.mobile) #layout-btn, body.lay-side-wide:not(.mobile) #layout-btn { color: var(--accent); }
+/* auto-hide panel: the chart takes the full width; the panel slides in over it from the right edge */
+#side-edge { display: none; }
+body.lay-side-auto:not(.mobile):not(.hide-side):not(.lay-focus) #side-edge { display: block; position: fixed; top: 38px; right: 0; bottom: 0; width: 6px; z-index: 39; }
+body.lay-side-auto:not(.mobile):not(.hide-side):not(.lay-focus) #side-edge:hover { background: #2962ff33; }
+body.lay-side-auto:not(.mobile):not(.hide-side) #side { position: fixed; top: 38px; right: 0; bottom: 0; z-index: 40; transform: translateX(100%);
+  transition: transform .15s ease; border-left: 1px solid var(--line); box-shadow: -8px 0 24px var(--shadow, rgba(0,0,0,.35)); }
+body.lay-side-auto.lay-side-peek:not(.mobile):not(.hide-side) #side { transform: none; }
+body.lay-side-auto:not(.mobile) #side-rail { display: none !important; }
+body.lay-side-auto.resizing:not(.mobile) #side { transition: none; }
+/* toasts / risk banner: the panel no longer takes a column */
+body.lay-side-auto:not(.mobile) #toasts, body.lay-focus:not(.mobile) #toasts { right: 70px; max-width: calc(100vw - 140px); }
+body.lay-side-auto:not(.mobile) #risk-banner, body.lay-focus:not(.mobile) #risk-banner { right: 70px; max-width: min(460px, calc(100vw - 90px)); }
+/* focus chart: only the chart (and its toolbar, so the Layout menu stays reachable) */
+body.lay-focus:not(.mobile) #side, body.lay-focus:not(.mobile) #side-rail, body.lay-focus:not(.mobile) #tools,
+body.lay-focus:not(.mobile) #bottombar, body.lay-focus #side-edge { display: none !important; }
+body.m2.lay-focus #mtfrow, body.m2.lay-focus #mnav2, body.m2.lay-focus #m-draw { display: none !important; }
+body.m2.lay-focus #app { top: var(--mh); bottom: 0; }
+#focus-exit { display: none; }
+body.lay-focus #focus-exit { display: inline-flex; align-items: center; gap: 6px; position: absolute; top: 8px; right: 72px; z-index: 14;
+  padding: 5px 10px; border-radius: 16px; font-size: 12px; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 4px 12px var(--shadow, rgba(0,0,0,.3)); }
+body.lay-focus #focus-exit:hover { color: var(--strong); border-color: var(--accent); }
+body.m2.lay-focus #focus-exit { top: 10px; right: 60px; padding: 8px 12px; }
