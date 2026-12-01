@@ -809,6 +809,15 @@ app.whenReady().then(async () => {
       await A.shot('dashboard-light');
       await js(`PT.THEME.set('dark'); PT.DASH.close(); true`); await wait(200);
       check('dashboard: closing returns to the chart', await js(`PT.PAGES.active() === 'chart' && getComputedStyle(document.getElementById('chart-wrap')).display !== 'none'`));
+      // the grid button in the title bar says "แดชบอร์ด" on wide windows (easy to find), icon only at <= 1180 px
+      const dlbl = () => js(`(() => { const b = document.getElementById('dash-btn'), s = b && b.querySelector('.tb-lbl'), ic = b && b.querySelector('svg');
+        return JSON.stringify({ text: s ? s.textContent : null, shown: !!s && s.getBoundingClientRect().width > 0, icon: !!ic && ic.getBoundingClientRect().width > 0, vw: innerWidth }); })()`).then(JSON.parse);
+      const sz0 = A.w.getSize();
+      A.w.setSize(1400, 900); await wait(400); const lw = await dlbl();
+      A.w.setSize(1100, 760); await wait(400); const ln = await dlbl();
+      A.w.setSize(sz0[0], sz0[1]); await wait(300);
+      check('dashboard: title-bar grid button shows "แดชบอร์ด" on a wide window and hides the label at <= 1180 px (icon stays)',
+        lw.text === 'แดชบอร์ด' && lw.shown && lw.icon && lw.vw > 1180 && !ln.shown && ln.icon && ln.vw <= 1180, { lw, ln });
     }
     // trader features: MTF link groups + HTF overlay, data-trust chip, honest back-test stats (tests/ui/trader-scenario.js)
     await require('./trader-scenario')({ A, check, sleep, reqs, walk, candles });

@@ -93,7 +93,7 @@ export const DASH: PageApi = (() => {
     setActive(PAGES.active() === 'dashboard');
     // titlebar button
     const tb = $('theme-btn'), btn = document.createElement('button');
-    btn.id = 'dash-btn'; btn.className = 'ib'; btn.title = 'แดชบอร์ด — หลายกราฟ + widget (Ctrl/⌘ + D)'; btn.innerHTML = svg(IC.grid, 16);
+    btn.id = 'dash-btn'; btn.className = 'ib'; btn.title = 'แดชบอร์ด — หลายกราฟ + widget (Ctrl/⌘ + D)'; btn.innerHTML = `${svg(IC.grid, 16)}<span class="tb-lbl">แดชบอร์ด</span>`;
     btn.onclick = () => (PAGES.active() === 'dashboard' ? close() : open());
     if (tb) tb.before(btn);
     document.addEventListener('keydown', (e) => {

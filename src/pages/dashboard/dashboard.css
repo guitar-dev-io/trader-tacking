@@ -119,6 +119,9 @@
 .dash-empty { grid-column: 1 / -1; grid-row: span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--muted); border: 1px dashed var(--line); border-radius: 12px; }
 .dash-empty b { color: var(--text); font-size: 15px; } .dash-empty p { margin: 0 0 6px; }
 #dash-btn.on { color: var(--accent); }
+/* the title-bar grid button says "แดชบอร์ด" so the page is easy to find; the label hides on narrow windows like เรียนรู้ */
+#titlebar #dash-btn { width: auto; padding: 0 10px; gap: 6px; display: inline-flex; align-items: center; border-radius: 8px; font-size: 13px; white-space: nowrap; }
+@media (max-width: 1180px) { #titlebar #dash-btn .tb-lbl { display: none; } #titlebar #dash-btn { padding: 0 6px; } }
 
 /* responsive + mobile */
 /* the grid adapts to its own width (side panel open or not) */
