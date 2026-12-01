@@ -21,8 +21,8 @@
     "build:core": "node scripts/build-core.mjs",
     "pretest": "npm run build:core"
   },
-  "author": "Price Tracker",
-  "license": "MIT",
+  "author": "guitar-dev",
+  "license": "SEE LICENSE IN LICENSE",
   "devDependencies": {
     "@babel/parser": "^8.1.3",
     "@babel/traverse": "^8.1.3",

@@ -1,0 +1,25 @@
+Copyright (c) 2025-2026 guitar-dev. All rights reserved.
+
+Price Tracker ("the Software") is proprietary software. The source code in this
+repository is published for transparency and review only.
+
+You may download and use the official builds of the Software for your own
+personal, non-commercial use.
+
+Without prior written permission from the copyright holder, you may not:
+  - copy, modify, merge, or create derivative works of the source code;
+  - redistribute, sublicense, sell, or publish the Software or its source code,
+    in whole or in part, including modified versions;
+  - use the source code in another product or service.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. TO THE EXTENT PERMITTED BY LAW, IN
+NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES (INCLUDING
+TRADING LOSSES) OR OTHER LIABILITY ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OF IT.
+
+The Software is a read-only price display and learning tool. It does not place
+orders and is not investment advice. See the in-app Terms and Privacy pages.
+
+Third-party components are licensed under their own terms; see NOTICE.

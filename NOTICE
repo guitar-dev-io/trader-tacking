@@ -1,0 +1,31 @@
+Price Tracker
+Copyright (c) 2025-2026 guitar-dev. All rights reserved.
+
+This product includes third-party software, each under its own license:
+
+- TradingView Lightweight Charts(TM) 5.x — Apache License 2.0
+  Copyright (c) 2025 TradingView, Inc.
+  https://github.com/tradingview/lightweight-charts
+  The chart shows the TradingView attribution logo, as the library's licence
+  asks; it must not be turned off. https://www.tradingview.com/
+
+- fancy-canvas — MIT License (dependency of Lightweight Charts)
+
+- Svelte 5 — MIT License, Copyright (c) 2016-2025 Svelte Contributors
+  https://github.com/sveltejs/svelte
+
+- Lucide icons (lucide-static) — ISC License, Copyright (c) Lucide Contributors
+  (parts derived from Feather, MIT, Copyright (c) 2013-2023 Cole Bemis)
+  https://lucide.dev/license
+
+- Electron — MIT License, Copyright (c) Electron contributors / GitHub Inc.
+  (Electron bundles Chromium and Node.js; their licenses are shipped with the
+  desktop builds in LICENSES.chromium.html)
+
+- Capacitor (@capacitor/core, @capacitor/android) — MIT License,
+  Copyright (c) Ionic
+
+Trademarks: MetaTrader and MetaQuotes are trademarks of MetaQuotes Ltd.
+TradingView is a trademark of TradingView, Inc. Forex Factory, Binance and
+broker names belong to their owners. Price Tracker is not affiliated with,
+endorsed or certified by any of them.
