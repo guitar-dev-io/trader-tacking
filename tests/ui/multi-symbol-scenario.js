@@ -44,8 +44,8 @@ module.exports = async function multiSymbolScenario({ ROOT, A, BrowserWindow, ip
       const rows = __ms.rows(), input = __ms.i().value, on = !!document.querySelector('.sp-pop .sp-chip.on');
       document.querySelector('.sp-pop .sp-row[data-s="USOILbrex."]').click(); await __ms.w(150);
       return JSON.stringify({ rows, input, on, closed: !document.querySelector('.sp-pop'), after: __ms.i().value }); })()`));
-    check('multi-symbol: chip น้ำมัน lists USOILbrex. and UKOILbrex. first (input untouched); picking USOILbrex. adds USOILBREX.',
-      b.rows[0] === 'USOILbrex.' && b.rows[1] === 'UKOILbrex.' && b.input === '' && b.on && b.closed && b.after === '' && JSON.stringify(added) === '["USOILBREX."]', { ...b, added });
+    check('multi-symbol: chip น้ำมัน lists only USOILbrex. and UKOILbrex. (no USDX, input untouched); picking USOILbrex. adds USOILBREX.',
+      JSON.stringify(b.rows) === '["USOILbrex.","UKOILbrex."]' && b.input === '' && b.on && b.closed && b.after === '' && JSON.stringify(added) === '["USOILBREX."]', { ...b, added });
     // (c) keyboard: type "silver", ArrowDown, Enter; chip ดอลลาร์ → the dollar index
     added.length = 0;
     const c = JSON.parse(await js(`(async () => { await __ms.open(); const i = __ms.i(); i.value = 'silver'; i.dispatchEvent(new Event('input', { bubbles: true })); await __ms.w(60);

@@ -41,7 +41,8 @@ export const DASH: PageApi = (() => {
       keys.add(`${w.opts.symbol}|${w.opts.tf}|${w.opts.acc || ''}`);
       if (w.type === 'chart' && w.opts.htf) keys.add(`${w.opts.symbol}|htf`);
     }
-    if (keys.size >= MAX) { toast(`กราฟสดเปิดได้สูงสุด ${MAX} กราฟพร้อมกัน — ลบกราฟอื่นในแดชบอร์ดก่อน`, 'warn'); open(); return null; }
+    // a chart whose feed key is already live (e.g. a bounce widget on the same symbol / TF) shares that feed
+    if (keys.size >= MAX && !keys.has(`${sym}|${S.tf}|`)) { toast(`กราฟสดเปิดได้สูงสุด ${MAX} กราฟพร้อมกัน — ลบกราฟอื่นในแดชบอร์ดก่อน`, 'warn'); open(); return null; }
     open();
     return add('chart', { symbol: sym, tf: S.tf });
   }

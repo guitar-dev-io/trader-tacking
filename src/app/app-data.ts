@@ -193,7 +193,7 @@ $('add-form').onsubmit = (e) => {
   vcg.addSymbol(s); $('add-input').value = ''; switchSymbol(s);
 };
 // MT5: pick from the broker's symbol list (oil, silver, the dollar index…); other sources keep the free-text box
-mountSymbolPicker({ enabled: () => S.source === 'mt5' && typeof vcg.mt5Symbols === 'function', load: () => vcg.mt5Symbols(chartAccount()) });
+mountSymbolPicker({ enabled: () => S.source === 'mt5' && typeof vcg.mt5Symbols === 'function', load: () => vcg.mt5Symbols() });   // the watchlist is quoted by the primary account
 function switchSymbol(s: unknown) {
   if (s === S.symbol) return;
   if (S.replay && ui.replay) ui.replay.exit();
