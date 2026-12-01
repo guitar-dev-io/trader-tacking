@@ -8,11 +8,13 @@
   import { UP, DOWN, TZ } from '../../app/app-core';
   import { chartThemeOptions } from '../../chart/chart';
   import { CandleCountdown } from '../../chart/countdown';
-  import { acquire, release, type Feed } from './feeds';
+  import { acquire, release, type Candle, type Feed } from './feeds';
   import { cleanBars, isValidBar } from '../../core/candles';
   import { TFS } from '../../app/app-core';
   import { AN } from '../../legacy/core';
   import { linkChart } from '../../chart/link';
+  import { attachDrawings } from '../../chart/widget-drawings';
+  import { allHidden, loadDrawingsFor, onDrawingsChange, onVisibilityChange } from '../../chart/drawings';
   import { defaultOverlayTfs, htfOverlay, normGroup } from '../../core/mtf-link';
   import { MAX, guessDigits, quote, tfOf, type WidgetCfg } from './model.svelte';
 
@@ -20,6 +22,8 @@
 
   let host: HTMLElement;
   let msg = $state('กำลังโหลด…'), msgHidden = $state(false), refOn = $state(false);
+  // "drawings hidden" badge: hide-all is on and this symbol has drawings
+  let drawHidden = $state(allHidden()), nDraw = $state(0);
 
   onMount(() => {
     const o = w.opts, dg = () => guessDigits(o.symbol);
@@ -28,7 +32,8 @@
       rightPriceScale: { borderColor: TC().border, scaleMargins: { top: 0.12, bottom: 0.08 } }, handleScale: { axisPressedMouseMove: false } });
     const ser = ch.addSeries(LightweightCharts.CandlestickSeries, { upColor: UP, downColor: DOWN, borderVisible: false, wickUpColor: UP, wickDownColor: DOWN,
       priceFormat: { type: 'price', precision: dg(), minMove: 1 / 10 ** dg() } });
-    let shownTimes: number[] = [];
+    // the bars exactly as handed to the series (logical index = array index): the drawing layer maps time ↔ x with them
+    let shownBars: Candle[] = [], shownTimes: number[] = [];
     let shown = 0, alive = true, feedNow: Feed | null = null;
     // time left in the running bar, under the last-price label (small; chart settings → นับถอยหลังปิดแท่ง)
     const cd = new CandleCountdown({
@@ -49,12 +54,18 @@
       if (!feed.candles.length) return;
       feedNow = feed; refOn = feed.src === 'ref';
       msgHidden = true;
-      if (full || !shown) { const data = cleanBars(feed.candles.slice(-400)); ser.setData(data as CandlestickData<UTCTimestamp>[]); shownTimes = data.map((c) => c.time); shown = feed.candles.length; ch.timeScale().scrollToRealTime(); }
-      else { const last = feed.candles[feed.candles.length - 1]; if (isValidBar(last)) { ser.update(last as CandlestickData<UTCTimestamp>); if (last.time !== shownTimes[shownTimes.length - 1]) shownTimes = [...shownTimes, last.time]; } }
+      if (full || !shown) { const data = cleanBars(feed.candles.slice(-400)); ser.setData(data as CandlestickData<UTCTimestamp>[]); shownBars = data; shownTimes = data.map((c) => c.time); shown = feed.candles.length; ch.timeScale().scrollToRealTime(); }
+      else { const last = feed.candles[feed.candles.length - 1]; if (isValidBar(last)) { ser.update(last as CandlestickData<UTCTimestamp>); if (last.time !== shownTimes[shownTimes.length - 1]) { shownTimes = [...shownTimes, last.time]; shownBars = [...shownBars, last]; } else shownBars[shownBars.length - 1] = last; } }
       // lowest drawn price, read by the UI suite (zero-bars scenario)
       host.dataset.low = String(Math.min(...ser.data().map((b: any) => b.low)));
       head(feed);
+      dl.dirty();
     }
+    // drawings of this symbol (shared with the main chart and the other widgets), drawn and edited on this chart
+    const dl = attachDrawings({ id: w.id, host, chart: ch, series: () => ser, symbol: o.symbol, bars: () => shownBars, sec: () => tfOf(o.tf).sec });
+    nDraw = loadDrawingsFor(o.symbol).length;
+    const offDraw = onDrawingsChange((sym) => { if (sym === o.symbol) nDraw = loadDrawingsFor(sym).length; });
+    const offVis = onVisibilityChange((h) => { drawHidden = h; });
     const f = acquire(o.symbol, o.tf, w.id, { update }, o.acc || '');
     // link group (A/B/C): time range + crosshair follow the other charts of the group; the symbol is applied to the
     // widget's options by the dashboard (index.ts), which rebuilds this body
@@ -82,9 +93,9 @@
     if (f && f.candles.length) update(f, true);
     host.addEventListener('pt-fit', () => { const r = fitChart(ch, ser.data().length); if (r) host.dataset.fitTo = String(r.to); });
     let first = true;
-    const unsub = theme.subscribe(() => { if (first) { first = false; return; } ch.applyOptions(chartThemeOptions(10)); ser.applyOptions({ upColor: UP, downColor: DOWN, wickUpColor: UP, wickDownColor: DOWN }); });
-    return () => { alive = false; unsub(); link.dispose(); release(w.id); release(w.id + ':htf'); try { ser.detachPrimitive(cd); } catch (_) { /* gone */ } try { ch.remove(); } catch (_) { /* already removed */ } };
+    const unsub = theme.subscribe(() => { if (first) { first = false; return; } ch.applyOptions(chartThemeOptions(10)); ser.applyOptions({ upColor: UP, downColor: DOWN, wickUpColor: UP, wickDownColor: DOWN }); dl.dirty(); });
+    return () => { dl.dispose(); offDraw(); offVis(); alive = false; unsub(); link.dispose(); release(w.id); release(w.id + ':htf'); try { ser.detachPrimitive(cd); } catch (_) { /* gone */ } try { ch.remove(); } catch (_) { /* already removed */ } };
   });
 </script>
 
-<div class="wd-cv" bind:this={host}></div><div class="wd-msg" class:hidden={msgHidden}>{msg}</div>{#if refOn}<div class="wd-ref" role="status" title="MT5 ปิดอยู่ — แสดงราคาอ้างอิงจาก Binance (ตั้งค่า → แหล่งราคา)">ราคาอ้างอิง (Binance) — ไม่ใช่ราคาโบรกเกอร์</div>{/if}
+<div class="wd-cv" bind:this={host}></div><div class="wd-msg" class:hidden={msgHidden}>{msg}</div>{#if refOn}<div class="wd-ref" role="status" title="MT5 ปิดอยู่ — แสดงราคาอ้างอิงจาก Binance (ตั้งค่า → แหล่งราคา)">ราคาอ้างอิง (Binance) — ไม่ใช่ราคาโบรกเกอร์</div>{/if}{#if drawHidden && nDraw}<div class="wd-dh" role="status" title="กด ซ่อน/แสดงรูปวาด ด้านบน หรือรูปตาในแถบเครื่องมือ">รูปวาดซ่อนอยู่</div>{/if}

@@ -4,6 +4,7 @@
 // modules loaded later (news, MTF, trade sim, calculator) are reached through the UI registry instead of PT.
 import { def } from '../pt';
 import { ui } from '../ui/registry';
+import { pages } from '../pages/registry';
 import { view } from '../state';
 import { toast } from '../ui/toast';
 import { ICON } from '../app/icons';
@@ -118,7 +119,7 @@ function buildToolbar(): void {
   // shared with the dashboard charts: the listener below rebuilds this toolbar and the chip
   $('t-hide').onclick = () => { S.selected = null; setAllHidden(!S.hidden); };
   $('t-layers').onclick = (e: MouseEvent) => { e.stopPropagation(); toggleLayers(); };
-  $('t-clear').onclick = () => { if (!drawings.length || S.locked) return; pushHistory(); setDrawings([]); S.selected = null; saveDrawings(); view.dirty = true; renderLayers(); };
+  $('t-clear').onclick = () => { if (!drawings.length || S.locked || pages.dash?.isActive()) return; pushHistory(); setDrawings([]); S.selected = null; saveDrawings(); view.dirty = true; renderLayers(); };
 }
 function closeFly(): void { qsa('#tools .fly').forEach((f) => f.remove()); }
 document.addEventListener('click', (e) => { const t = tgt(e) as Element; if (!t.isConnected) return;   // the click's button was re-rendered away (e.g. delete in the object tree)
@@ -490,7 +491,8 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
   if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
   if ((e.metaKey || e.ctrlKey) && k === 'y') { e.preventDefault(); return redo(); }
   if (e.key === 'Escape') { setTool('cursor'); S.selected = null; view.dirty = true; return; }
-  if ((e.key === 'Delete' || e.key === 'Backspace') && S.selected != null && !S.locked) { pushHistory(); drawings.splice(S.selected, 1); S.selected = null; saveDrawings(); renderLayers(); view.dirty = true; return; }
+  // while the dashboard is open its widgets own Delete (the main chart's selection is not on screen)
+  if ((e.key === 'Delete' || e.key === 'Backspace') && S.selected != null && !S.locked && !pages.dash?.isActive()) { pushHistory(); drawings.splice(S.selected, 1); S.selected = null; saveDrawings(); renderLayers(); view.dirty = true; return; }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const t = (Object.keys(TOOLS) as ToolKind[]).find((n) => TOOLS[n].key && (TOOLS[n].key as string).toLowerCase() === k);
   if (t) setTool(t);
