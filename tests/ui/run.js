@@ -10,6 +10,16 @@ app.on('window-all-closed', () => {});   // keep running between scenarios (defa
 const results = []; let failed = 0;
 const check = (name, ok, info) => { results.push({ name, ok: !!ok, info }); if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${info !== undefined ? '  ' + JSON.stringify(info) : ''}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// "s seconds ago, but still today" (local day, as the app's "today" figures): just after midnight the offsets are
+// squeezed into the minutes since 00:00, keeping their order, so a fixture of today's deals never lands on yesterday
+function todayAgo(s, span = 1000) {
+  const now = Math.floor(Date.now() / 1000), d0 = new Date(now * 1000); d0.setHours(0, 0, 0, 0);
+  const since = now - Math.floor(d0.getTime() / 1000);
+  return now - (since >= span ? s : Math.floor((s * since) / span));
+}
+// the sample journal account runs on a pinned clock (JOURNALPAGE.sample(on, at)): a Wednesday in mid-month, so the
+// calendar month, the ranges and the trades do not depend on the day the suite runs (1st of a month, weekend, …)
+const JOURNAL_AT = Date.UTC(2026, 5, 17, 12) / 1000;
 
 // candles in VCG wire format
 // random-walk candles in {timeSeconds, open, high, low, close} with a relative step (for any price level)
@@ -19,8 +29,8 @@ function walk(n, sec, start, vol = 0.0015, seed = 7) {
     const hi = Math.max(o, p) * (1 + vol * 0.4 * (x % 7) / 7), lo = Math.min(o, p) * (1 - vol * 0.4 * (x % 5) / 5); out.push({ timeSeconds: now - i * sec, open: o, high: hi, low: lo, close: p }); }
   return out;
 }
-function candles(n, sec, seed, start = 3500) {
-  const now = Math.floor(Date.now() / 1000 / sec) * sec; let p = start, s = seed; const c = [];
+function candles(n, sec, seed, start = 3500, end = Date.now() / 1000) {   // `end`: time of the last bar (default: now)
+  const now = Math.floor(end / sec) * sec; let p = start, s = seed; const c = [];
   for (let i = n; i >= 0; i--) {
     const o = p; s = (s * 16807) % 2147483647; p += Math.sin(i / 60) * 0.9 * Math.sqrt(sec / 3600) + ((s / 2147483647) - 0.5) * 4 * Math.sqrt(sec / 3600);
     const e = (v) => ({ scale: 2, value: Math.round(v * 100) });
@@ -58,9 +68,11 @@ app.whenReady().then(async () => {
   ipcMain.handle('mt5-accounts', () => ({ list: [], positions: {} })); ipcMain.handle('mt5-accounts-set', () => []); ipcMain.handle('mt5-account-add', () => ({ ok: false, steps: [] })); ipcMain.handle('notice-ack', () => true);
   ipcMain.handle('set-settings', (_e, v) => { globalThis.__savedSettings = v; return true; });
   ipcMain.handle('mt5-update-ea', () => { globalThis.__eaCalls = (globalThis.__eaCalls || []).concat('update'); return { ok: true, steps: [] }; }); ipcMain.handle('mt5-open-editor', () => { globalThis.__eaCalls = (globalThis.__eaCalls || []).concat('editor'); return true; }); ipcMain.handle('notify', () => 0); ipcMain.handle('sign-out', () => true);
-  ipcMain.handle('fetch-json', (_e, url) => { if (/faireconomy/.test(url || '') && globalThis.__cal) return globalThis.__cal; throw new Error('offline (test)'); });   // __cal: economic-calendar fixture (smart alerts)
+  globalThis.__calFetches = 0;   // Forex Factory calendar requests (opt-in: none until the user turns it on)
+  ipcMain.handle('fetch-json', (_e, url) => { if (/faireconomy/.test(url || '')) { globalThis.__calFetches++; if (globalThis.__cal) return globalThis.__cal; } throw new Error('offline (test)'); });   // __cal: economic-calendar fixture (smart alerts)
+  // RSS fixtures are built when they are fetched, so "5 / 30 min ago" holds however long the suite has been running
   const iso = (m) => new Date(Date.now() - m * 60000);
-  const RSS = {
+  const RSS = () => ({
     'www.fxstreet.com': `<?xml version="1.0"?><rss version="2.0"><channel><title>FXStreet</title>
       <item><title>Gold Price Forecast: XAU/USD rebounds as Fed bets shift</title><link>https://www.fxstreet.com/news/gold-1</link><pubDate>${iso(5).toUTCString()}</pubDate></item>
       <item><title>GBP/JPY: Yen weakens after BoJ comments</title><link>https://www.fxstreet.com/news/gbpjpy-2</link><pubDate>${iso(15).toUTCString()}</pubDate></item></channel></rss>`,
@@ -68,8 +80,8 @@ app.whenReady().then(async () => {
       <item><title>Gold steadies near record as dollar slips</title><link>https://www.investing.com/news/commodities-news/gold-3</link><pubDate>${iso(30).toISOString().slice(0, 19).replace('T', ' ')}</pubDate></item></channel></rss>`,
     'www.federalreserve.gov': `<?xml version="1.0"?><rss version="2.0"><channel><title>Fed</title>
       <item><title>Federal Reserve issues FOMC statement</title><link>https://www.federalreserve.gov/newsevents/pressreleases/monetary1.htm</link><pubDate>${iso(60).toUTCString()}</pubDate></item></channel></rss>`,
-  };
-  ipcMain.handle('fetch-text', (_e, url) => { const h = new URL(url).hostname; if (!RSS[h]) throw new Error('offline (test)'); return RSS[h]; });
+  });
+  ipcMain.handle('fetch-text', (_e, url) => { const h = new URL(url).hostname, feeds = RSS(); if (!feeds[h]) throw new Error('offline (test)'); return feeds[h]; });
   ipcMain.on('chart-request', (_e, o) => reqs.push(o));
   ['log', 'chart-data', 'analysis', 'set-source', 'add-symbol', 'remove-symbol', 'set-tray', 'toggle-csv', 'open-csv', 'show-trader', 'reload-trader', 'open-log-file', 'open-log-folder'].forEach((c) => ipcMain.on(c, () => {}));
 
@@ -386,6 +398,10 @@ app.whenReady().then(async () => {
       await js(`PT.NEWSPAGE.open(); PT.HEADLINES.refresh(true); 1`); await sleep(1200);
       const np = JSON.parse(await js(`JSON.stringify({ page: PT.PAGES.active() === 'news' && !!document.getElementById('news-page').offsetParent, noTab: !document.querySelector('#tabs [data-tab="news"]'), cal: !!document.querySelector('#news-page .np-cal .np-cal-h'), btn: !!document.getElementById('news-btn') })`));
       check('news: its own page (headlines + calendar), titlebar button, no side tab', np.page && np.noTab && np.cal && np.btn, np);
+      // Forex Factory calendar is opt-in (provider terms): by default nothing is fetched and the calendar box is an opt-in card
+      const oc = JSON.parse(await js(`JSON.stringify({ on: !!PT.S.chartCfg.news, card: !!document.querySelector('#news-page [data-cal-optin]'), open: !!document.querySelector('#news-page [data-cal-optin] [data-ff=calendar-open]'),
+        enable: !!document.querySelector('#news-page [data-cal-optin] input[data-cal-enable]:not(:checked)'), list: !!document.querySelector('#news-page .np-next, #news-page [data-ca]') })`));
+      check('news calendar: off by default — no Forex Factory fetch, the news page shows the opt-in card (open-site button + enable checkbox)', !oc.on && oc.card && oc.open && oc.enable && !oc.list && globalThis.__calFetches === 0, { ...oc, fetches: globalThis.__calFetches });
       const nw = JSON.parse(await js(`(() => { const items = [...document.querySelectorAll('#newsfeed .nw-item')];
         const rel = items.map((a) => a.querySelector('.nw-t').textContent);
         document.querySelector('[data-nf=all]').click(); const all = document.querySelectorAll('#newsfeed .nw-item').length;
@@ -536,7 +552,7 @@ app.whenReady().then(async () => {
           { ticket: 12, s: sym, side: 'sell', vol: 0.01, open: +(px + 6).toFixed(2), sl: 0, tp: 0, price: +px.toFixed(2), profit: 6, swap: -0.7, time: 2, dg: 2 }],
         orders: [] }; return true; })()`);
     // today's closed trades (mocked MT5 history): a deposit must not count as profit
-    const nowS = Math.floor(Date.now() / 1000) - 5;
+    const nowS = todayAgo(5);
     ipcMain.removeHandler('mt5-deals'); ipcMain.handle('mt5-deals', () => [
       { ticket: 90, pos: 0, s: '', side: 'balance', entry: 'in', vol: 0, price: 0, profit: 500, commission: 0, swap: 0, time: nowS },
       { ticket: 91, pos: 7, s: 'XAUUSD', side: 'buy', entry: 'in', vol: 0.01, price: 2000, profit: 0, commission: -0.5, swap: 0, time: nowS },
@@ -606,13 +622,12 @@ app.whenReady().then(async () => {
     // personal risk guardrails (src/core/risk-rules.ts · src/ui/risk · risk-guard.ts) with mocked EA data:
     // balance $1,000 · #11 SELL 0.02 with $19.30 at SL · #12 SELL 0.01 without SL (same symbol) · today: 2 losing trades (−$25)
     {
-      const nowS = Math.floor(Date.now() / 1000);
       ipcMain.removeHandler('mt5-deals'); ipcMain.handle('mt5-deals', () => [
-        { ticket: 80, pos: 0, s: '', side: 'balance', entry: 'in', vol: 0, price: 0, profit: 300, commission: 0, swap: 0, time: nowS - 900 },
-        { ticket: 81, pos: 21, s: 'XAUUSD', side: 'buy', entry: 'in', vol: 0.01, price: 2000, profit: 0, commission: 0, swap: 0, time: nowS - 900 },
-        { ticket: 82, pos: 21, s: 'XAUUSD', side: 'sell', entry: 'out', vol: 0.01, price: 1988, profit: -12, commission: 0, swap: 0, time: nowS - 600 },
-        { ticket: 83, pos: 22, s: 'XAUUSD', side: 'buy', entry: 'in', vol: 0.01, price: 2000, profit: 0, commission: 0, swap: 0, time: nowS - 500 },
-        { ticket: 84, pos: 22, s: 'XAUUSD', side: 'sell', entry: 'out', vol: 0.01, price: 1987, profit: -13, commission: 0, swap: 0, time: nowS - 120 }]);
+        { ticket: 80, pos: 0, s: '', side: 'balance', entry: 'in', vol: 0, price: 0, profit: 300, commission: 0, swap: 0, time: todayAgo(900) },
+        { ticket: 81, pos: 21, s: 'XAUUSD', side: 'buy', entry: 'in', vol: 0.01, price: 2000, profit: 0, commission: 0, swap: 0, time: todayAgo(900) },
+        { ticket: 82, pos: 21, s: 'XAUUSD', side: 'sell', entry: 'out', vol: 0.01, price: 1988, profit: -12, commission: 0, swap: 0, time: todayAgo(600) },
+        { ticket: 83, pos: 22, s: 'XAUUSD', side: 'buy', entry: 'in', vol: 0.01, price: 2000, profit: 0, commission: 0, swap: 0, time: todayAgo(500) },
+        { ticket: 84, pos: 22, s: 'XAUUSD', side: 'sell', entry: 'out', vol: 0.01, price: 1987, profit: -13, commission: 0, swap: 0, time: todayAgo(120) }]);
       await js(`(() => { window.__notes = []; window.__NotifKeep = window.Notification; window.Notification = function (t, o) { window.__notes.push({ t, b: o && o.body }); };
         localStorage.removeItem('risk.notified'); localStorage.removeItem('risk.bannerHidden'); localStorage.removeItem('salerts.cfg'); PT.RISK.set(null); return 1; })()`);
       send('positions', null); await sleep(150); send('positions', await js('window.__posMoney')); await sleep(1300);
@@ -659,7 +674,9 @@ app.whenReady().then(async () => {
       send('positions', await js('window.__posMoney')); await sleep(1300); await js('PT.POSITIONS && PT.POSITIONS.refresh && PT.POSITIONS.refresh(); 1'); await sleep(200);
       check('risk rules: no repeat notification for the same breach', (await js('window.__notes.length')) === 1, null);
       // quiet hours of smart alerts: new breach today → in-app only
-      await js(`(() => { localStorage.setItem('salerts.cfg', JSON.stringify({ quiet: { on: true, from: '00:00', to: '23:59' } })); localStorage.removeItem('risk.notified'); PT.POSITIONS.refresh(); return 1; })()`); await sleep(200);
+      // a window from 1 h before to 1 h after now (it may wrap midnight): 00:00–23:59 would leave out the day's last minute
+      await js(`(() => { const hm = (ms) => { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+        localStorage.setItem('salerts.cfg', JSON.stringify({ quiet: { on: true, from: hm(Date.now() - 3600e3), to: hm(Date.now() + 3600e3) } })); localStorage.removeItem('risk.notified'); PT.POSITIONS.refresh(); return 1; })()`); await sleep(200);
       const q = JSON.parse(await js(`JSON.stringify({ notes: window.__notes.length, sent: (JSON.parse(localStorage.getItem('risk.notified') || '{}').ids || []).length })`));
       check('risk rules: quiet hours (smart alerts) → no desktop notification, breach still recorded', q.notes === 1 && q.sent >= 6, q);
       // banner: hide for today
@@ -795,7 +812,7 @@ app.whenReady().then(async () => {
     check('news page: Forex Factory buttons open the site in-app', ff.btns === 2 && globalThis.__siteOpened === 'https://www.forexfactory.com/calendar', { ...ff, opened: globalThis.__siteOpened });
     // trading journal ("ผลการเทรด") with the sample account
     const w8 = (ms) => new Promise((r) => setTimeout(r, ms));
-    await js(`PT.JOURNALPAGE.setRange && PT.store.set('jr.range', 'all'); PT.JOURNALPAGE.sample(true).then(() => PT.JOURNALPAGE.open()); true`); await w8(700); await js(`PT.JOURNALPAGE.setRange('all'); true`); await w8(400);
+    await js(`PT.JOURNALPAGE.setRange && PT.store.set('jr.range', 'all'); PT.JOURNALPAGE.sample(true, ${JOURNAL_AT}).then(() => PT.JOURNALPAGE.open()); true`); await w8(700); await js(`PT.JOURNALPAGE.setRange('all'); true`); await w8(400);
     const jr = JSON.parse(await js(`(() => { const d = PT.JOURNALPAGE.data(), st = d.st, el = document.getElementById('journal-page');
       const sum = Math.round(d.ts.reduce((a, t) => a + t.net, 0) * 100) / 100;
       const big = el.querySelector('.jr-kpi.big .jr-kv').textContent;
@@ -816,9 +833,36 @@ app.whenReady().then(async () => {
     const jd = JSON.parse(await js(`(() => { const dr = document.getElementById('jr-drawer'), row = document.querySelector('#journal-page tr[data-pos]');
       return JSON.stringify({ open: !!dr, pos: dr && dr.dataset.pos, row: row.dataset.pos, tl: dr ? dr.querySelectorAll('.jr-tl li').length : 0, r: dr && dr.querySelector('[data-r]').textContent, shots: dr ? dr.querySelectorAll('[data-shot]').length : 0, setups: dr ? dr.querySelectorAll('[data-f=setups] button').length : 0 }); })()`));
     check('journal v2: trade row opens the detail drawer (timeline, R, shots, note form)', jd.open && jd.pos === jd.row && jd.tl >= 2 && /R$|—/.test(jd.r) && jd.shots === 2 && jd.setups >= 12, jd);
-    await js(`document.querySelector('#jr-drawer [data-a=chart]').click(); true`); await w8(4600);
-    const jt = JSON.parse(await js(`JSON.stringify({ page: PT.PAGES.active(), marks: PT.drawings.filter((d) => d.by === 'journal').length, drawer: !!document.getElementById('jr-drawer') })`));
-    check('journal: "ดูบนกราฟ" in the drawer opens the chart with entry/exit marks', jt.page === 'chart' && jt.marks >= 1 && !jt.drawer && reqs.length >= before, { ...jt, reqs: reqs.length - before });
+    // the fake MT5 answers the chart request with history ending a little after the trade (the sample trades are in
+    // the past of JOURNAL_AT, older than the 1H bars loaded so far)
+    const SECS = { 0: 60, 1: 300, 2: 900, 3: 3600, 4: 14400, 5: 86400, 6: 604800 };
+    const answerTrade = async (pos) => { const t = JSON.parse(await js(`JSON.stringify(PT.JOURNALPAGE.data().all.find((x) => x.pos === ${pos}))`)), tfNow = await js('PT.S.tf'), sec = SECS[tfNow];
+      if (!(await js('PT.S.pendingHistory'))) await js('PT.loadChart(); true');     // same timeframe: reload, so the fake MT5 can send history around the trade
+      for (let i = 0; i < 20 && !reqs.slice(before).some((r) => r.candleType === tfNow); i++) await w8(50);
+      send('chart', { type: 'chart', slot: 'main', data: { history: { candles: candles(600, sec, 5, await js('PT.S.candles.at?.(-1)?.close || (PT.S.quotes.XAUUSD && PT.S.quotes.XAUUSD.bid) || 3500'), t.close + 40 * sec) } } });
+      return { t, sec }; };
+    const marksOk = () => js(`(() => { const c = PT.S.candles, m = PT.drawings.filter((d) => d.by === 'journal'), ts = new Set(c.map((x) => x.time));
+      return JSON.stringify({ n: m.length, ok: m.length >= 1 && m.every((d) => d.pts.every((p) => Number.isFinite(p.time) && ts.has(p.time))), times: m.map((d) => d.pts[0].time), first: c[0] && c[0].time, bars: c.length }); })()`).then(JSON.parse);
+    const drPos = +(await js(`document.getElementById('jr-drawer').dataset.pos`));
+    await js(`document.querySelector('#jr-drawer [data-a=chart]').click(); true`); await w8(150);
+    const at = await answerTrade(drPos); await w8(900);
+    const jt = JSON.parse(await js(`JSON.stringify({ page: PT.PAGES.active(), drawer: !!document.getElementById('jr-drawer') })`)), jm = await marksOk();
+    check('journal: "ดูบนกราฟ" in the drawer opens the chart with entry/exit marks on candles of the trade', jt.page === 'chart' && jm.ok && jm.first < Math.min(...jm.times) && !jt.drawer && reqs.length >= before, { ...jt, ...jm, reqs: reqs.length - before });
+    {
+      // regression: the timeframe switch empties the chart until MT5 answers. Marks used to be placed after 4 s
+      // anyway, with an undefined time on an empty chart (and S.candles stayed []); now they wait for the candles.
+      const cur = await js('PT.S.tf'), want = cur === 1 ? 3 : 1;   // 5m ↔ 1H: a trade shorter than 3 h opens on 5m, 3 h – 2 days on 1H
+      const pos = await js(`(() => { const t = PT.JOURNALPAGE.data().ts.find((x) => x.closed && x.duration != null && (${want} === 1 ? x.duration < 3 * 3600 : x.duration >= 3 * 3600 && x.duration < 2 * 86400)); return t ? t.pos : null; })()`);
+      const b2 = reqs.length;
+      await js(`(() => { PT.drawings = PT.drawings.filter((d) => d.by !== 'journal'); PT.JOURNALPAGE.showOnChart(PT.JOURNALPAGE.data().ts.find((x) => x.pos === ${pos})); return true; })()`);
+      await w8(4600);   // past the old 4 s give-up, no answer from MT5 yet
+      const waiting = JSON.parse(await js(`JSON.stringify({ tf: PT.S.tf, bars: PT.S.candles.length, pending: PT.S.pendingHistory, marks: PT.drawings.filter((d) => d.by === 'journal').length })`));
+      const req = reqs.slice(b2).find((r) => r.candleType === want);
+      const t = JSON.parse(await js(`JSON.stringify(PT.JOURNALPAGE.data().ts.find((x) => x.pos === ${pos}))`));
+      send('chart', { type: 'chart', slot: 'main', data: { history: { candles: candles(600, SECS[want], 6, await js('(PT.S.quotes.XAUUSD && PT.S.quotes.XAUUSD.bid) || 3500'), t.close + 40 * SECS[want]) } } }); await w8(900);
+      const late = await marksOk();
+      check('journal: trade on the chart with a timeframe still loading — no marks at an undefined time, placed on the candles once they arrive', pos != null && !!req && waiting.tf === want && waiting.bars === 0 && waiting.pending && waiting.marks === 0 && late.ok && late.bars > 500, { pos, want, req: !!req, waiting, late });
+    }
     await js(`PT.JOURNALPAGE.open(); PT.THEME.set('light'); true`); await w8(600); await js(`document.getElementById('journal-page').scrollTop = 0; document.getElementById('pages').scrollTop = 0; true`); await w8(100); await shot('journal-light');
     const jl = await js(`getComputedStyle(document.getElementById('journal-page')).backgroundColor`);
     check('journal: light theme', /255, 255, 255|24[0-9], 24[0-9], 2[45][0-9]/.test(jl), jl);
@@ -827,7 +871,7 @@ app.whenReady().then(async () => {
     {
       // journal v2 insights (sample notes): the table per setup matches journal-insights computed here
       const JI = require(path.join(ROOT, 'gen', 'journal-insights.js')), JOURNAL = require(path.join(ROOT, 'gen', 'journal.js'));
-      await js(`PT.JOURNALPAGE.sample(true).then(() => PT.JOURNALPAGE.open()); true`); await w8(900); await js(`PT.JOURNALPAGE.setRange('all'); true`); await w8(400);
+      await js(`PT.JOURNALPAGE.sample(true, ${JOURNAL_AT}).then(() => PT.JOURNALPAGE.open()); true`); await w8(900); await js(`PT.JOURNALPAGE.setRange('all'); true`); await w8(400);
       const pg = JSON.parse(await js(`JSON.stringify({ ts: PT.JOURNALPAGE.data().ts, v: PT.JOURNALPAGE.notes() })`));
       const exp = JI.insights(pg.ts, pg.v.notes, pg.v.plans);
       const tv = JSON.parse(await js(`(async () => { const a = !!document.getElementById('jr-insights'); document.querySelector('#journal-page [data-view=insights]').click(); await new Promise((r) => setTimeout(r, 120));
@@ -901,6 +945,10 @@ app.whenReady().then(async () => {
       ipcMain.removeHandler('journal-get'); ipcMain.handle('journal-get', () => ({ account: null, deals: [], snapshots: [], status: { state: 'ready' } }));
     }
     await js(`PT.JOURNALPAGE.close(); PT.drawings = PT.drawings.filter((d) => d.by !== 'journal'); PT.dirty = true; true`);
+    // back to the 1H chart with recent bars (the journal checks left it on the timeframe / history of a sample trade)
+    await js(`(() => { const b = document.querySelector('#tfs button[data-t="3"]'); if (PT.S.tf !== 3) b.click(); else PT.loadChart(); return true; })()`); await w8(150);
+    send('chart', { type: 'chart', slot: 'main', data: { history: { candles: candles(1500, 3600, 11) } } }); await w8(1200);
+    check('chart: back on 1H with recent bars after the journal checks', await js(`PT.S.tf === 3 && PT.S.candles.length > 1400 && Date.now() / 1000 - PT.S.candles.at(-1).time < 3 * 86400`), await js(`JSON.stringify({ tf: PT.S.tf, n: PT.S.candles.length })`));
     // EA auto-update controls in settings
     check('settings: EA auto-update toggle + buttons', await js(`!!document.getElementById('st-ea-auto') && !!document.getElementById('st-ea-update') && !!document.getElementById('st-ea-editor')`));
     const al = JSON.parse(await js(`(async () => { document.getElementById('open-settings').click(); await new Promise((r) => setTimeout(r, 300));

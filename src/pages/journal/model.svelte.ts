@@ -79,8 +79,12 @@ export function setRange(r: string) {
 }
 
 // ------------------------------------------------------------ data
+/** the sample account's clock ("now", UTC seconds); null = the real clock. Tests pin it so the sample trades, the
+ *  calendar month and the ranges do not depend on the day the suite runs (1st of a month, weekend, …). */
+let sampleAt: number | null = null;
+export function setSampleAt(t: number | null | undefined): void { sampleAt = t == null || !isFinite(t) ? null : Math.floor(t); }
 export async function load(): Promise<void> {
   const vcg = (window as any).vcg;
-  if (jr.sampleMode || !vcg.journalGet) { jr.raw = JOURNAL.sample(7) as Raw; return; }
+  if (jr.sampleMode || !vcg.journalGet) { jr.raw = JOURNAL.sample(7, sampleAt ?? undefined) as Raw; return; }
   try { jr.raw = await vcg.journalGet(); } catch (e) { jr.raw = { deals: [], status: { state: 'error', msg: (e as Error).message } }; }
 }

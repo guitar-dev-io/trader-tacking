@@ -17,7 +17,7 @@ import { switchSymbol } from '../../app/app-data';
 import { SETUP } from '../../ui/setup/index';
 import { PAGES } from '../../app/pages';
 import Journal from './Journal.svelte';
-import { jr, load, compute, setRange, money, tz } from './model.svelte';
+import { jr, load, compute, setRange, setSampleAt, money, tz } from './model.svelte';
 import { nt, loadNotes, addShot } from './notes.svelte';
 import { csvWithNotes } from '../../core/journal-insights';
 
@@ -46,7 +46,9 @@ export const JOURNALPAGE: PageApi = (() => {
   }
 
   // open the trade on the main chart: its symbol, a timeframe that fits its duration, entry/exit arrows
+  let showSeq = 0;
   function showOnChart(t: Trade) {
+    const seq = ++showSeq;
     const sec = t.duration || 3600, tfi = Math.max(0, TFS.findIndex((x) => x.label === (sec < 3 * 3600 ? '5m' : sec < 2 * 86400 ? '1H' : '4H')));
     if (mobile) close(); else PAGES.activate('chart');
     const sym = jr.sampleMode ? S.symbol : t.s;
@@ -55,10 +57,15 @@ export const JOURNALPAGE: PageApi = (() => {
     window.dispatchEvent(new CustomEvent('journal-trade', { detail: { pos: t.pos, s: sym, tf: TFS[tfi].label } }));
     const span = TFS[tfi].sec, start = Date.now();
     (function place() {
+      if (seq !== showSeq) return;                 // another trade was opened on the chart since
       const c: { time: number }[] = S.candles || [];
       const ready = c.length > 1 && c[c.length - 1].time - c[c.length - 2].time === span && (t.open == null || c[0].time <= t.open + tz());
-      if (!ready && Date.now() - start < 4000) { setTimeout(place, 250); return; }
-      const snap = (time: number) => { let best: number | null = null; for (const x of c) { if (x.time <= time) best = x.time; else break; } return best ?? (c[0] && c[0].time); };
+      // wait up to 4 s for history that reaches back to the trade; with no candles at all (a timeframe switch
+      // still loading) keep waiting longer instead of placing marks at an undefined time on an empty chart
+      const waited = Date.now() - start;
+      if (!ready && (waited < 4000 || (!c.length && waited < 60000))) { setTimeout(place, 250); return; }
+      if (!c.length) return;
+      const snap = (time: number) => { let best: number | null = null; for (const x of c) { if (x.time <= time) best = x.time; else break; } return best ?? c[0].time; };
       setDrawings(drawings.filter((x: { by?: string }) => x.by !== 'journal'));
       const color = t.side === 'buy' ? '#2962ff' : '#e91e63';
       if (t.open != null && t.openPrice != null) drawings.push({ id: 'jr-in-' + t.pos, type: t.side === 'buy' ? 'arrowUp' : 'arrowDown', pts: [{ time: snap(t.open + tz()), price: t.openPrice }], color, by: 'journal' });
@@ -149,7 +156,8 @@ export const JOURNALPAGE: PageApi = (() => {
 
   return {
     open, close, render, isOpen: visible,
-    sample: (on: boolean) => { jr.sampleMode = !!on; store.set('jr.sample', jr.sampleMode); jr.raw = null; return reload(); },
+    /** on/off the sample account; `at` (UTC seconds, optional) pins the sample's clock — tests only */
+    sample: (on: boolean, at?: number | null) => { setSampleAt(at); jr.sampleMode = !!on; store.set('jr.sample', jr.sampleMode); jr.raw = null; return reload(); },
     setRange: (r: string) => { setRange(r); render(); }, data: () => (jr.raw ? compute() : null), showOnChart,
     /** journal v2: open a trade's detail drawer / the notes and insights */
     detail: (pos: number | null) => { nt.sel = pos; render(); }, notes: () => nt.v, quickTag, tagTrade, captureChart,
