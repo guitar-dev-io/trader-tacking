@@ -448,6 +448,7 @@ app.whenReady().then(async () => {
       check('news: Investing.com time parsed', /(29|30|31) นาที/.test(nw.invTime || ''), nw.invTime);   // fixture is 30 min old; allow a slow run
     }
 
+    await require('./layout-scenario').desktop({ A, check, sleep });
     // layout: narrow window, wide side panel → toolbar buttons stay inside the chart column
     A.w.setSize(1100, 760); await sleep(300);
     await js(`document.documentElement.style.setProperty('--side-w', '530px'); document.querySelector('#tabs [data-tab="calc"]').click(); 'ok'`); await sleep(300);
@@ -1092,6 +1093,7 @@ app.whenReady().then(async () => {
     await require('./side-panel-scenario')({ A, ipcMain, check, sleep });
     check('desktop: no console errors', A.errs.length === 0, A.errs.slice(0, 3));
     A.w.destroy();
+    await require('./layout-scenario').mobile({ open, ROOT, fs, path, check, sleep });
 
     // ------------------------------------------------------------------ mobile (www build, no Electron preload)
     const www = path.join(ROOT, 'www', 'index.html');
