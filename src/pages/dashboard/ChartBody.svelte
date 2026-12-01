@@ -9,6 +9,7 @@
   import { chartThemeOptions } from '../../chart/chart';
   import { CandleCountdown } from '../../chart/countdown';
   import { acquire, release, type Feed } from './feeds';
+  import { cleanBars, isValidBar } from '../../core/candles';
   import { TFS } from '../../app/app-core';
   import { AN } from '../../legacy/core';
   import { linkChart } from '../../chart/link';
@@ -48,8 +49,10 @@
       if (!feed.candles.length) return;
       feedNow = feed; refOn = feed.src === 'ref';
       msgHidden = true;
-      if (full || !shown) { const data = feed.candles.slice(-400); ser.setData(data as CandlestickData<UTCTimestamp>[]); shownTimes = data.map((c) => c.time); shown = feed.candles.length; ch.timeScale().scrollToRealTime(); }
-      else { const last = feed.candles[feed.candles.length - 1]; ser.update(last as CandlestickData<UTCTimestamp>); if (last && last.time !== shownTimes[shownTimes.length - 1]) shownTimes = [...shownTimes, last.time]; }
+      if (full || !shown) { const data = cleanBars(feed.candles.slice(-400)); ser.setData(data as CandlestickData<UTCTimestamp>[]); shownTimes = data.map((c) => c.time); shown = feed.candles.length; ch.timeScale().scrollToRealTime(); }
+      else { const last = feed.candles[feed.candles.length - 1]; if (isValidBar(last)) { ser.update(last as CandlestickData<UTCTimestamp>); if (last.time !== shownTimes[shownTimes.length - 1]) shownTimes = [...shownTimes, last.time]; } }
+      // lowest drawn price, read by the UI suite (zero-bars scenario)
+      host.dataset.low = String(Math.min(...ser.data().map((b: any) => b.low)));
       head(feed);
     }
     const f = acquire(o.symbol, o.tf, w.id, { update }, o.acc || '');

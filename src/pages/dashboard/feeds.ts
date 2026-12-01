@@ -7,6 +7,7 @@ import { DEMO } from '../../app/extras';
 import { ui } from '../../ui/registry';
 import { MAX, base, quote, tfOf } from './model.svelte';
 import { primaryId } from '../../app/accounts';
+import { cleanBars, isValidBar, mergeQuote } from '../../core/candles';
 
 export interface Candle { time: number; open: number; high: number; low: number; close: number }
 export interface Feed { key: string; sym: string; tf: number; slot: string; candles: Candle[]; subs: Set<string>; pending: boolean; err: string; at: number; src: string;
@@ -30,7 +31,7 @@ export function acquire(sym: string, tf: number, wid: string, view: View, acc = 
   let f = feeds.get(key);
   if (!f) {
     const slot = freeSlot(); if (!slot) return null;
-    f = { key, sym, tf: +tf, slot, candles: cache.get(key) || [], subs: new Set(), pending: true, err: '', at: 0, src: S.source, acc };
+    f = { key, sym, tf: +tf, slot, candles: cleanBars(cache.get(key) || []), subs: new Set(), pending: true, err: '', at: 0, src: S.source, acc };
     feeds.set(key, f); request(f);
   }
   f.subs.add(wid); views.set(wid, view); return f;
@@ -58,6 +59,7 @@ export function onMsg(m: any) {
   }
 }
 function upsert(f: Feed, c: Candle) {
+  if (!isValidBar(c)) return;
   const a = f.candles, last = a[a.length - 1]; if (!last || c.time < last.time) return;
   if (c.time > last.time) { a.push(c); if (a.length > 1500) a.shift(); } else a[a.length - 1] = c;
 }
@@ -68,10 +70,8 @@ export function tickFeeds() {
     // live quotes come from the primary MT5 account: a widget fed by another account keeps its own bars only
     const q = f.src === 'ref' || (f.acc && S.source === 'mt5' && f.acc !== primaryId()) ? null : quote(f.sym), a = f.candles;   // reference bars: never the stale MT5 quote
     if (q && a.length && !f.pending) {
-      const sec = tfOf(f.tf).sec, t = Math.floor(Date.parse(q.time) / 1000) + TZ, start = Math.floor((t - TZ) / sec) * sec + TZ, last = a[a.length - 1];
-      if (start > last.time) upsert(f, { time: start, open: q.bid, high: q.bid, low: q.bid, close: q.bid });
-      else if (start === last.time) { last.close = q.bid; last.high = Math.max(last.high, q.bid); last.low = Math.min(last.low, q.bid); }
-      notify(f);
+      // a quote with bid 0 / null (symbol not quoted, market closed) is ignored: it would pull the forming bar to 0
+      if (mergeQuote(a, q.bid, Math.floor(Date.parse(q.time) / 1000) + TZ, tfOf(f.tf).sec, TZ)) { if (a.length > 1500) a.shift(); notify(f); }
     } else if (!f.pending && Date.now() - f.at > (f.src === 'ref' ? 15000 : 60000)) request(f);     // no live quote for this symbol: refresh every minute (reference: 15 s)
     else if (f.pending && Date.now() - f.at > 20000 && !f.err) { f.err = 'ยังไม่ได้ข้อมูล — กำลังลองใหม่'; notify(f); request(f); }
   }
