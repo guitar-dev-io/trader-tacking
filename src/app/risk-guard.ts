@@ -1,7 +1,7 @@
 // Risk guardrails runtime (renderer): after each Positions update, tells the user — once per breach — when their own
 // rules (src/core/risk-rules.ts, set in การตั้งค่า → กฎความเสี่ยง) are crossed: an in-app toast, a desktop notification
 // (skipped during the smart-alerts quiet hours) and a banner when the daily loss limit is reached / a cool-down runs.
-// INFORMATION ONLY: the app is read-only and never places, changes or closes an order.
+// INFORMATION ONLY: these warnings never place, change or close an order (orders are sent only by the user, through the confirmation window of app/trading.ts).
 import { toast } from '../ui/toast';
 import { store } from '../state';
 import { inQuiet } from '../core/alert-rules';

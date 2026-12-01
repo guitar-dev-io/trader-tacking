@@ -33,6 +33,8 @@ export const ui: {
     sendNow: () => Promise<{ at: number; text: string; ok: boolean } | null>; clear: (symbol?: string) => Promise<{ at: number; text: string; ok: boolean }>;
     status: () => { at: number; text: string; ok: boolean } | null; accounts: () => { id: string; nickname: string; ready: boolean }[]; available: () => boolean;
   };
+  /** trading (app/trading.ts): off by default; the positions table, order ticket and Settings call it, every send goes through its confirmation window */
+  trading?: import('../app/trading').TradingApi;
   setSource?: (src: string) => void;
   /** bounce zones (app-bounce.ts): run after each analysis, and the new-signal alert */
   bounce?: { run: () => void; checkNewSignal: () => void };

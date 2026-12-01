@@ -1,4 +1,4 @@
-/* My orders (MT5, read-only) — positions.ts */
+/* My orders (MT5) — positions.ts */
 #positions-panel { padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 12px; }
 #positions-panel.hidden { display: none; }
 #positions-panel .pos-h { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
@@ -140,3 +140,6 @@ body.mobile #toasts, body.m2 #toasts { max-width: none; } body.mobile #toasts .t
 #risk-banner { right: calc(var(--side-w, 330px) + 10px); max-width: min(460px, calc(100vw - var(--side-w, 330px) - 30px)); }
 body.hide-side #risk-banner { right: 70px; max-width: min(460px, calc(100vw - 90px)); }
 body.mobile #risk-banner, body.m2 #risk-banner { left: 8px; right: 8px; max-width: none; }
+#positions-panel .pos-ro[data-mode=demo] { color: var(--warn); border-color: var(--warn); }
+#positions-panel .pos-ro[data-mode=live] { color: #fff; background: var(--down); border-color: var(--down); }
+#positions-panel .pos-ro[data-mode=locked] { color: var(--down); border-color: var(--down); }

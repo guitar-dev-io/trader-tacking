@@ -17,10 +17,13 @@ import * as RR from '../core/risk-rules';
 import type { RiskReport, RiskDeal, RiskItem } from '../core/risk-rules';
 import { riskRules, getRiskRules, liveAccount } from '../ui/risk/risk-store';
 import { riskUpdate } from './risk-guard';
-import { accounts, accountsNow, accLabel } from './accounts';
+import { accounts, accountsNow, accLabel, primaryId } from './accounts';
+import { TRADING } from './trading';
+import OrderTicket from '../ui/trade/OrderTicket.svelte';
 
-// "My orders" (MT5, READ-ONLY): the EA reports the user's own open positions, pending orders and deal history.
-// Shown in the ราคา tab and as lines/markers on the chart. Nothing here can place, change or close an order.
+// "My orders" (MT5): the EA reports the user's own open positions, pending orders and deal history.
+// Shown in the ราคา tab and as lines/markers on the chart. Read-only unless the user turned trading on (Settings → การเชื่อมต่อ):
+// then the table gets checkboxes + bulk close / SL-TP and the order ticket appears; every send still goes through app/trading.ts.
 const POSITIONS = (() => {
   if (!vcg.mt5Positions) return { data: () => null };
   // multi-account: '' = the primary account (pushed as 'positions'), 'all' = every account, or one account id
@@ -116,6 +119,26 @@ const POSITIONS = (() => {
     return el;
   }
 
+  // ------------------------------------------------------------ trading (src/app/trading.ts): the shown account receives the orders
+  /** null in the "all accounts" view, without a snapshot or when this build cannot trade */
+  function tradeInfo(): { acc: string; name: string; demo: boolean } | null {
+    if (!TRADING.available() || sel === 'all' || !data) { TRADING.setContext(null); return null; }
+    const id = selId() || primaryId(), a = id ? accountsNow().list.find((x) => x.id === id) : null;
+    if (!id) { TRADING.setContext(null); return null; }
+    // an account the EA does not mark as demo is treated as real (same rule as the main process)
+    const demo = !!(data.acct && data.acct.demo === true), name = a ? accLabel(a) : id;
+    TRADING.setContext({ acc: id, name, demo, positions: data.positions || [], orders: data.orders || [] });
+    return { acc: id, name, demo };
+  }
+  let ticketMounted = false;
+  /** the order ticket sits under the positions panel; it shows itself only while trading is on */
+  function ticketPanel() {
+    if (ticketMounted) return;
+    const el = $('positions-panel'); if (!el) return;
+    ticketMounted = true;
+    const t = mk('div'); t.id = 'order-ticket-panel'; el.insertAdjacentElement('afterend', t);
+    mount(OrderTicket, { target: t });
+  }
   // ------------------------------------------------------------ panel (src/ui/tabs/Positions.svelte)
   let mounted = false;
   function setOpt(k: 'onChart' | 'hist' | 'days', v: boolean | number) {
@@ -132,7 +155,9 @@ const POSITIONS = (() => {
     const m = moneyView(), L = accountsNow().list;
     const accView = L.length > 1 ? { list: L.map((a) => ({ id: a.id, label: accLabel(a), state: a.state })), sel: sel === 'all' ? 'all' : selId() || '', all: allView() } : null;
     const st = selId() ? accountsNow().list.find((a) => a.id === selId()) : null;
-    posView.set({ data, deals, opt: { ...opt }, mt5: st || (connStatus || {}).mt5 || {}, same: (x: string) => !!same(x, S.symbol), m, acc: accView }); flushSync();
+    const trade = tradeInfo();
+    posView.set({ data, deals, opt: { ...opt }, mt5: st || (connStatus || {}).mt5 || {}, same: (x: string) => !!same(x, S.symbol), m, acc: accView, trade }); flushSync();
+    ticketPanel();
     pill();
     riskUpdate(m && m.risk.loaded ? m.risk.reports : [], getRiskRules());
   }
@@ -234,7 +259,7 @@ const POSITIONS = (() => {
       pillEl.dataset.t = txt;
       pillEl.className = 'pnl-' + (M.signCls(fl) || 'flat');
       pillEl.textContent = txt;
-      pillEl.title = `กำไร/ขาดทุนลอยตัวของออเดอร์ที่เปิดอยู่ (รวม swap)${M.isCentCurrency(c) ? ' · ' + M.usdEquivalent(fl, c) : ''} — กดเพื่อดูรายละเอียด · อ่านอย่างเดียว`;
+      pillEl.title = `กำไร/ขาดทุนลอยตัวของออเดอร์ที่เปิดอยู่ (รวม swap)${M.isCentCurrency(c) ? ' · ' + M.usdEquivalent(fl, c) : ''} — กดเพื่อดูรายละเอียด`;
     }
   }
 

@@ -59,7 +59,8 @@ async function open(file, { width = 1400, height = 900, preload = true, mock = f
 app.whenReady().then(async () => {
   const reqs = [];
   ipcMain.handle('save-file', (_e, o) => { globalThis.__savedFile = o; return '/tmp/' + o.defaultName; }); ipcMain.handle('open-file', () => globalThis.__openFile || null);
-  ipcMain.handle('mt5-positions', () => null); ipcMain.handle('open-site', (_e, u) => { globalThis.__siteOpened = u; return true; }); ipcMain.handle('mt5-deals', () => []); ipcMain.handle('journal-get', () => ({ account: null, deals: [], snapshots: [], status: { state: 'ready' } })); ipcMain.handle('journal-sync', () => ({ added: 0, state: 'ok' })); ipcMain.handle('mt5-ea-info', () => ({ bundled: 103, running: null, auto: true }));
+  ipcMain.handle('mt5-positions', () => null); ipcMain.handle('trade-settings', () => ({ enabled: false, live: false, terms: 0, maxExposure: 0 })); ipcMain.handle('mt5-trade', () => ({ accounts: [] }));   // trading is off in the suite: the trading scenario mocks both (never a real order)
+   ipcMain.handle('open-site', (_e, u) => { globalThis.__siteOpened = u; return true; }); ipcMain.handle('mt5-deals', () => []); ipcMain.handle('journal-get', () => ({ account: null, deals: [], snapshots: [], status: { state: 'ready' } })); ipcMain.handle('journal-sync', () => ({ added: 0, state: 'ok' })); ipcMain.handle('mt5-ea-info', () => ({ bundled: 103, running: null, auto: true }));
   const JN = require(path.join(ROOT, 'gen', 'main', 'journal-notes.js')), jnDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'pt-jn-')); let jn = JN.createJournalNotes({ dir: jnDir });
   ipcMain.handle('journal-notes-get', () => jn.view('test')); ipcMain.handle('journal-annotate', (_e, pos, a) => jn.annotate('test', pos, a)); ipcMain.handle('journal-tags', (_e, t) => jn.setTags(t)); ipcMain.handle('journal-shots-on', (_e, on) => jn.setShotsOn(on)); ipcMain.handle('journal-shot', (_e, pos, k) => jn.shot('test', pos, k));
   // my own pictures: a data URL, or null = "capture the chart now" (records which page was in front at that moment)
@@ -828,6 +829,8 @@ app.whenReady().then(async () => {
     await require('./drawings-scenario').dashboard({ A, check, sleep, reqs, walk });
     // several MT5 accounts at once (after the dashboard block: the scenario opens/closes the dashboard page itself): two mocked EAs on two ports (real bridges from gen/main/mt5.js)
     await require('./accounts-scenario')({ ROOT, A, ipcMain, check, sleep, reqs });
+    // trading actions (bulk close, SL/TP, order ticket, confirmation, rules, live word): mt5-trade + trade-settings are MOCKED, no real order is ever sent
+    await require('./trading-scenario')({ A, ipcMain, check, sleep });
     // upgrade from price-tracker-app v2.16.3: its localStorage + a schema:3 backup file, in windows of their own (tests/fixtures/v2.16.3)
     await require('./upgrade-scenario')({ ROOT, BrowserWindow, check, sleep });
     // ---- money management: lessons, plan table, practice problems, cent accounts (mm.js / mm-learn.ts / planner.ts)

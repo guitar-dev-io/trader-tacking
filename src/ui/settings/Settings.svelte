@@ -12,6 +12,8 @@
   import { S, store, THEME, setMainCfg } from '../../state';
   import { toast } from '../toast';
   import { ui } from '../registry';
+  import { tradeCfg } from '../trade/trade-store';
+  import { TRADE_NOTICE } from '../../core/mt5-trade';
   import { ICON } from '../../app/icons';
   import { $ as byId, zoneOffsetSec, setTZ } from '../../app/app-core';
   import { runAnalysis } from '../../app/app-analysis';
@@ -36,6 +38,9 @@
   // drawings → MT5 (app/mt5-drawings.ts): off by default
   let drawInfo = $state(''), drawAccs: { id: string; nickname: string; ready: boolean }[] = $state([]);
   const drawText = () => { const st = ui.mt5draw?.status(); return st ? st.text : 'ยังไม่เคยส่ง'; };
+  // sending orders (app/trading.ts): off by default, switches apply at once (they are not part of "บันทึก")
+  const tc = $derived($tradeCfg);
+  let trMsg = $state(''), trPhrase = $state('');
   let sess: Sess[] = $state([]);
   const f = $state({
     tz: 'local', bars: 1500, login: false, autoupd: true,
@@ -74,6 +79,7 @@
       ...(ui.sync ? { syncon: ui.sync.prefs().on, syncevery: ui.sync.prefs().everyMin, syncpf: ui.sync.prefs().prefetch } : {}),
     });
     syncInfo = syncText();
+    trMsg = ''; trPhrase = ''; void ui.trading?.refresh();
     if (ui.mt5draw) { const dp = ui.mt5draw.prefs(); f.drawon = dp.on; f.drawacc = dp.acc; drawAccs = ui.mt5draw.accounts(); drawInfo = drawText(); }
     ver.app = c.version || (window as any).APP_VERSION || ''; ver.data = c.userData || ''; ver.apiPort = a.port;
     msg = ''; resetMsg = ''; resetArmed = false;
@@ -294,7 +300,7 @@
               {:else if src === 'mt5'}{@html ICON.html('hourglass', 15)}รอ EA เชื่อมต่อที่ 127.0.0.1:{m.port || 7788} — เปิด MT5 แล้วติด EA บนกราฟ
               {:else}ยังไม่ได้เลือก MT5 เป็นแหล่งราคา{/if}
             </div>
-            <p>ใช้ได้ทุกโบรกเกอร์ที่มี MetaTrader 5 — login เซิร์ฟเวอร์ของโบรกเกอร์คุณใน MT5 · <b>EA อ่านอย่างเดียว ส่งออเดอร์ไม่ได้ — ดูออเดอร์/โพซิชันของตัวเองได้</b> · รหัสผ่านกรอกใน MT5 เท่านั้น{#if caps.accounts} · ดูหลายบัญชีพร้อมกันได้ที่ "บัญชี MT5 หลายบัญชี"{/if}</p>
+            <p>ใช้ได้ทุกโบรกเกอร์ที่มี MetaTrader 5 — login เซิร์ฟเวอร์ของโบรกเกอร์คุณใน MT5 · <b>EA อ่านออเดอร์/โพซิชันของตัวเองได้ และ<u>ส่งออเดอร์ได้เมื่อคุณเปิดเองเท่านั้น</u> (ปิดไว้เป็นค่าเริ่มต้น)</b> · รหัสผ่านกรอกใน MT5 เท่านั้น{#if caps.accounts} · ดูหลายบัญชีพร้อมกันได้ที่ "บัญชี MT5 หลายบัญชี"{/if}</p>
             <div class="btns">
               <button id="st-use-mt5" class:primary={src !== 'mt5'} disabled={src === 'mt5' || !caps.mt5} onclick={() => useSrc('mt5')}>{src === 'mt5' ? '✓ ใช้อยู่' : 'ใช้ MT5'}</button>
               <button id="st-mt5-guide" onclick={() => guide('mt5', 0)}><Icon name="book-open" />ตัวช่วยเชื่อมต่อ MT5</button>
@@ -361,6 +367,17 @@
             <button id="st-drawnow" disabled={!f.drawon} onclick={async () => { ui.mt5draw?.set({ on: f.drawon, acc: f.drawacc }); await ui.mt5draw?.sendNow(); drawInfo = drawText(); }}>ส่งตอนนี้</button>
             <button id="st-drawclear" onclick={async () => { const r = await ui.mt5draw?.clear(); drawInfo = r ? r.text : ''; }}>ลบทุกอย่างที่แอปสร้างใน MT5</button>
           </div>
+        {/if}
+        {#if tc}
+          <h4>ส่งออเดอร์จากแอป (ปิดไว้เป็นค่าเริ่มต้น)</h4>
+          <p class="muted" data-trade-notice>{TRADE_NOTICE}</p>
+          <label class="chk"><input type="checkbox" id="st-tradeon" checked={tc.enabled} onchange={async (e) => { const el = e.currentTarget as HTMLInputElement; trMsg = await ui.trading!.setEnabled(el.checked); el.checked = !!$tradeCfg?.enabled; }}> เปิดใช้การส่งออเดอร์ (ปิด/แก้/ตั้ง TP-SL/เปิดออเดอร์ · ทำได้เฉพาะบัญชีทดลอง DEMO)</label>
+          <div class="row"><label for="st-trademax">วงเงินรวม</label><input id="st-trademax" type="number" min="0" step="0.1" disabled={!tc?.enabled} value={tc ? tc.maxExposure : 0} onchange={(e) => ui.trading?.setMax(+(e.currentTarget as HTMLInputElement).value)}><span class="muted">lot (0 = ไม่จำกัด) · รวม position + ออเดอร์รอ + ออเดอร์ใหม่</span></div>
+          <div class="row"><label for="st-tradelive-phrase">บัญชีจริง</label><input id="st-tradelive-phrase" type="text" autocomplete="off" placeholder="พิมพ์ LIVE" disabled={!tc?.enabled || !!tc?.live} bind:value={trPhrase}>
+            {#if tc?.live}<button id="st-tradelive-off" onclick={async () => { trMsg = await ui.trading!.setLive(false, ''); }}>ปิดบัญชีจริง</button>
+            {:else}<button id="st-tradelive-on" disabled={!tc?.enabled} onclick={async () => { trMsg = await ui.trading!.setLive(true, trPhrase); trPhrase = ''; }}>อนุญาตบัญชีจริง</button>{/if}</div>
+          <p class="muted">ต้องตั้ง <code>InpAllowTrading=true</code> ในตัว EA และเปิด "Allow algorithmic trading" ใน MT5 ด้วย · ทุกคำสั่งต้องกดยืนยันก่อนส่ง · สูงสุด 10 lot ต่อออเดอร์ และ 20 ออเดอร์ต่อครั้ง · บัญชีจริงต้องพิมพ์ LIVE ทุกครั้ง</p>
+          {#if trMsg}<p class="muted" id="st-trademsg" role="status">{trMsg}</p>{/if}
         {/if}
       </section>
 
@@ -453,7 +470,7 @@
           <b><Icon name="shield-check" />อ่านราคาอย่างเดียว — ไม่ส่งคำสั่งซื้อขาย</b>
           <ul>
             <li>แอปนี้ดึงราคาและแท่งเทียนมาแสดง วิเคราะห์ และใช้ฝึกเท่านั้น ไม่มีปุ่มหรือคำสั่งใดที่ส่งออเดอร์ไปที่โบรกเกอร์</li>
-            <li>MT5: EA PriceTrackerBridge อ่านอย่างเดียว ส่งออเดอร์ไม่ได้ — ดูออเดอร์/โพซิชันของตัวเองได้</li>
+            <li>MT5: EA PriceTrackerBridge อ่านออเดอร์/โพซิชันของตัวเองได้ · ส่งออเดอร์ได้เมื่อคุณเปิดเองเท่านั้น (ปิดไว้เป็นค่าเริ่มต้น)</li>
             <li>MT5: login บัญชีใน MT5 เอง (หลายบัญชีก็ login แต่ละบัญชีใน MT5 ของบัญชีนั้น) แอปไม่เห็นและไม่เก็บรหัสผ่าน</li>
             {#if HAS_VCG}<li>VCG: รหัสผ่านกรอกในหน้าเว็บของ VCG เอง แอปไม่เห็นและไม่เก็บรหัสผ่าน</li>{/if}
             <li>บัญชีฝึกเทรดในแอปใช้เงินสมมติทั้งหมด</li>

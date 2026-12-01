@@ -33,7 +33,7 @@ export const SRC_UI = (() => {
     const it = (k: string, icon: string, t: string, sub: string, dis?: boolean) => `<button role="menuitemradio" aria-checked="${S.source === k}" data-src="${k}" ${dis ? 'disabled' : ''}><i>${ICON.svg(icon, 20)}</i><span><b>${t}</b><small>${sub}</small></span>${S.source === k ? '<em>' + ICON.svg('check', 16) + '</em>' : ''}</button>`;
     m = document.createElement('div'); m.id = 'src-menu'; m.setAttribute('role', 'menu');
     m.innerHTML = (HAS_VCG ? it('vcg', 'globe', 'VCG Markets', 'ราคาจริงจากบัญชี VCG', !cap.vcg) : '')
-      + (cap.mt5 ? it('mt5', 'monitor', 'MT5 โบรกเกอร์ของฉัน', 'EA อ่านอย่างเดียว ส่งออเดอร์ไม่ได้') : '')
+      + (cap.mt5 ? it('mt5', 'monitor', 'MT5 โบรกเกอร์ของฉัน', 'EA ส่งออเดอร์ไม่ได้จนกว่าคุณจะเปิดเอง (ปิดไว้เป็นค่าเริ่มต้น)') : '')
       + it('demo', 'graduation-cap', 'Demo (ฝึก)', 'ไม่ต้อง login')
       + '<hr><button data-src="guide"><i>' + ICON.svg('book-open', 20) + '</i><span><b>วิธีเชื่อมต่อ / login</b><small>คู่มือเริ่มต้นทีละขั้น</small></span></button>';
     document.body.appendChild(m);

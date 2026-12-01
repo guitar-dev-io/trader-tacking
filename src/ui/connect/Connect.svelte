@@ -34,7 +34,7 @@
       {@render status()}
       <ol class="cn-steps">{#each MT5_STEPS as t, i (i)}<li><b>{i + 1}</b><span>{t}</span></li>{/each}</ol>
       <button class="cn-primary" data-cn="mt5guide" onclick={() => act('mt5guide')}>ตัวช่วยเชื่อมต่อ MT5</button>
-      <p class="cn-safe"><Icon name="lock" size={14} />รหัสผ่านบัญชีกรอกใน MT5 เท่านั้น · EA อ่านอย่างเดียว ส่งออเดอร์ไม่ได้ — ดูออเดอร์/โพซิชันของตัวเองได้</p>{@render foot()}</div>
+      <p class="cn-safe"><Icon name="lock" size={14} />รหัสผ่านบัญชีกรอกใน MT5 เท่านั้น · EA ส่งออเดอร์ไม่ได้จนกว่าคุณจะเปิดเอง (ปิดไว้เป็นค่าเริ่มต้น) — ดูออเดอร์/โพซิชันของตัวเองได้</p>{@render foot()}</div>
   {:else if HAS_VCG}
     <div class="cn-card"><div class="cn-logo"><Icon name="chart-line" size={18} />Price Tracker</div>{@render choices()}
       <h3>เชื่อมต่อ VCG Markets</h3>{@render status()}

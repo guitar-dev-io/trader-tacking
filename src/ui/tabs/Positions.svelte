@@ -1,12 +1,15 @@
 <script lang="ts">
-  // "ออเดอร์ของฉัน (MT5)" panel in the ราคา tab — READ-ONLY view of the user's MT5 account, positions, pending
-  // orders and (optionally) deal history. positions.ts owns the data and the chart lines; it pushes a snapshot
-  // into `posView`. Nothing here can place, change or close an order.
+  // "ออเดอร์ของฉัน (MT5)" panel in the ราคา tab — the user's MT5 account, positions, pending orders and (optionally)
+  // deal history. Read-only by default. When the user turned trading on (Settings → การเชื่อมต่อ) each row gets a
+  // checkbox and a bulk bar closes / sets SL+TP for the ticked rows; those buttons only open the confirmation window
+  // (app/trading.ts), nothing is sent from here. positions.ts owns the data and pushes a snapshot into `posView`.
   import Icon from '../Icon.svelte';
   import { posView } from './positions-view';
   import { conn } from '../../state';
   import { fmtMoney, creditOf, realEquity, usdEquivalent, fmtPct, signCls } from '../../core/money';
   import RiskBar from '../risk/RiskBar.svelte';
+  import { ui } from '../registry';
+  import { tradeCfg, tradeSel } from '../trade/trade-store';
 
   let { onRow, onOpt, onAcc }: { onRow: (sym: string) => void; onOpt: (k: 'onChart' | 'hist' | 'days', v: boolean | number) => void; onAcc?: (id: string) => void } = $props();
   const ORD: Record<string, string> = { buy_limit: 'Buy Limit', sell_limit: 'Sell Limit', buy_stop: 'Buy Stop', sell_stop: 'Sell Stop', buy_stop_limit: 'Buy Stop Limit', sell_stop_limit: 'Sell Stop Limit' };
@@ -14,6 +17,19 @@
   const when = (t: number) => new Date(t * 1000).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
   const v = $derived($posView);
+  // trading UI: only while the main process says trading is on for the shown account
+  const tOn = $derived(!!$tradeCfg && $tradeCfg.enabled && !!v.trade);
+  const sel = $derived(new Set($tradeSel));
+  const allT = $derived(v.data ? [...v.data.positions.map((p: any) => p.ticket), ...v.data.orders.map((o: any) => o.ticket)] : []);
+  const syms = $derived(v.data ? [...new Set([...v.data.positions, ...v.data.orders].map((x: any) => x.s))] as string[] : []);
+  let bsl = $state(''), btp = $state(''), bmode: 'abs' | 'pts' = $state('abs');
+  const flip = (t: number) => tradeSel.update((l) => (l.includes(t) ? l.filter((x) => x !== t) : [...l, t]));
+  const pickSym = (sym: string) => { if (sym) tradeSel.set([...v.data.positions, ...v.data.orders].filter((x: any) => x.s === sym).map((x: any) => x.ticket)); };
+  /** state badge: read-only until trading is on; then DEMO / LIVE of the shown account */
+  const mode = $derived(!tOn ? { k: 'ro', t: 'อ่านอย่างเดียว', tip: $tradeCfg && !$tradeCfg.enabled ? 'การส่งออเดอร์ปิดอยู่ — เปิดได้ที่ ตั้งค่า → การเชื่อมต่อ' : 'แอปนี้อ่านอย่างเดียว ส่ง/แก้/ปิดออเดอร์ไม่ได้' }
+    : v.trade!.demo ? { k: 'demo', t: 'ส่งออเดอร์ได้: DEMO', tip: 'บัญชีทดลอง — ทุกคำสั่งต้องยืนยันก่อนส่ง' }
+    : $tradeCfg!.live ? { k: 'live', t: 'ส่งออเดอร์ได้: LIVE', tip: 'บัญชีจริง — ต้องพิมพ์ LIVE ยืนยันทุกครั้ง' }
+    : { k: 'locked', t: 'บัญชีจริง: ล็อก', tip: 'บัญชีนี้เป็นบัญชีจริง ยังไม่ได้อนุญาตในตั้งค่า' });
   const C = $derived((v.m && v.m.cur) || (v.data && v.data.acct && v.data.acct.currency) || 'USD');
   const money = (x: number | null | undefined, sign = true) => fmtMoney(x, C, { sign });
   const eq = (x: number | null | undefined, sign = true) => usdEquivalent(x, C, { sign });
@@ -32,7 +48,7 @@
   });
 </script>
 
-<div class="pos-h"><Icon name="wallet" size={15} /><b>ออเดอร์ของฉัน (MT5)</b><span class="pos-ro" title="แอปนี้อ่านอย่างเดียว ส่ง/แก้/ปิดออเดอร์ไม่ได้"><Icon name="lock" size={11} />อ่านอย่างเดียว</span>{#if v.data}<span class="pos-acc {a.demo ? 'demo' : 'real'}">{a.demo ? 'DEMO' : 'REAL'}</span>{/if}</div>
+<div class="pos-h"><Icon name="wallet" size={15} /><b>ออเดอร์ของฉัน (MT5)</b><span class="pos-ro" data-mode={mode.k} title={mode.tip}><Icon name={mode.k === 'ro' || mode.k === 'locked' ? 'lock' : 'lock-open'} size={11} />{mode.t}</span>{#if v.data}<span class="pos-acc {a.demo ? 'demo' : 'real'}">{a.demo ? 'DEMO' : 'REAL'}</span>{/if}</div>
 {#if v.acc}<div class="pos-accsel"><label>บัญชี <select data-o="acc" value={v.acc.sel} onchange={(e) => onAcc && onAcc((e.currentTarget as HTMLSelectElement).value)}>
   <option value="">อัตโนมัติ (บัญชีหลัก)</option><option value="all">ทุกบัญชีรวมกัน</option>{#each v.acc.list as x (x.id)}<option value={x.id}>{x.label}</option>{/each}</select></label></div>{/if}
 {#if v.acc && v.acc.all}{@const A = v.acc.all}
@@ -70,12 +86,24 @@
   </div>{/if}
   {#if v.m && v.m.risk}<RiskBar risk={v.m.risk} />{/if}
   {#if v.data.positions.length || v.data.orders.length}
+    {#if tOn}
+      <div class="pos-bulk" data-bulk>
+        <label class="chk"><input type="checkbox" data-o="selall" aria-label="เลือกทั้งหมด" checked={allT.length > 0 && sel.size === allT.length} onchange={(e) => tradeSel.set((e.currentTarget as HTMLInputElement).checked ? allT : [])}> ทั้งหมด</label>
+        <select data-o="selsym" aria-label="เลือกตาม symbol" onchange={(e) => { pickSym((e.currentTarget as HTMLSelectElement).value); (e.currentTarget as HTMLSelectElement).value = ''; }}><option value="">เลือกตาม symbol…</option>{#each syms as sy}<option value={sy}>{sy}</option>{/each}</select>
+        <span class="muted" data-sel-count>เลือก {sel.size}</span>
+        <button data-act="close-sel" disabled={!sel.size} onclick={() => ui.trading?.closeSelected()}>ปิดที่เลือก</button>
+        <button data-act="close-all" disabled={!v.data.positions.length} onclick={() => ui.trading?.closeAll()}>ปิดทั้งหมด</button>
+        <span class="pos-bulk-sltp">SL <input data-o="bsl" type="text" inputmode="decimal" placeholder="คงเดิม" aria-label="SL ใหม่" bind:value={bsl}> TP <input data-o="btp" type="text" inputmode="decimal" placeholder="คงเดิม" aria-label="TP ใหม่" bind:value={btp}>
+          <select data-o="bmode" aria-label="หน่วย SL/TP" bind:value={bmode}><option value="abs">ราคา</option><option value="pts">points จากราคาเปิด</option></select>
+          <button data-act="sltp-sel" disabled={!sel.size} title="ช่องว่าง = คงค่าเดิม · 0 = ลบ SL/TP" onclick={() => ui.trading?.setSltp({ sl: bsl, tp: btp, mode: bmode })}>ตั้ง TP/SL ที่เลือก</button></span>
+      </div>
+    {/if}
     <table class="pos-t"><tbody>
-      {#each v.data.positions as p}{@const r = row(p.ticket)}<tr data-s={p.s} data-ticket={p.ticket} class={v.same(p.s) ? 'cur' : ''} onclick={() => onRow(p.s)}><td>{p.s}{#if r && r.noSL}<span class="pos-nosl" title="ไม้นี้ไม่ได้ตั้ง Stop Loss — ความเสี่ยงไม่จำกัด">ไม่มี SL</span>{/if}{#if r && r.rk}<span class="pos-rk {r.rk.level}" data-rk={r.rk.level} title={r.rk.msgs.join('\n')}>{RK_TXT[r.rk.level] || 'กฎ'}</span>{/if}</td>
+      {#each v.data.positions as p}{@const r = row(p.ticket)}<tr data-s={p.s} data-ticket={p.ticket} class={v.same(p.s) ? 'cur' : ''} onclick={() => onRow(p.s)}>{#if tOn}<td class="pos-sel"><input type="checkbox" data-sel={p.ticket} aria-label={`เลือก ${p.s} #${p.ticket}`} checked={sel.has(p.ticket)} onclick={(e) => e.stopPropagation()} onchange={() => flip(p.ticket)}></td>{/if}<td>{p.s}{#if r && r.noSL}<span class="pos-nosl" title="ไม้นี้ไม่ได้ตั้ง Stop Loss — ความเสี่ยงไม่จำกัด">ไม่มี SL</span>{/if}{#if r && r.rk}<span class="pos-rk {r.rk.level}" data-rk={r.rk.level} title={r.rk.msgs.join('\n')}>{RK_TXT[r.rk.level] || 'กฎ'}</span>{/if}</td>
         <td class={p.side === 'buy' ? 'up' : 'down'}>{p.side === 'buy' ? 'Buy' : 'Sell'} {p.vol}</td><td>{p.open}<small>→ {p.price}{r && r.pts != null ? ` · ${r.pts.toLocaleString('en-US')} pts` : ''}</small></td>
         <td class={cls(p.profit + p.swap)} title={FL_TIP}>{money(p.profit + p.swap)}{#if r && (r.sl != null || r.tp != null)}<small class="pos-sltp">{#if r.sl != null}<span data-k="sl">SL {money(r.sl)}{r.slPct != null ? ` (${fmtPct(r.slPct, 2)})` : ''}</span>{/if}{#if r.tp != null}<span data-k="tp">TP {money(r.tp)}</span>{/if}</small>{/if}</td></tr>{/each}
-      {#each (v.m && v.m.groups) || [] as g}<tr class="pos-sub" data-sub={g.sym}><td>รวม {g.sym}</td><td>{g.n} ไม้ · {g.lots} lot</td><td>{g.be != null ? 'คุ้มทุน ' + g.be.toFixed(2) : 'hedge เท่ากัน'}</td><td class={cls(g.floating)}>{money(g.floating)}</td></tr>{/each}
-      {#each v.data.orders as o}{@const ork = v.m && v.m.orderRk ? v.m.orderRk[o.ticket] : null}<tr data-s={o.s} data-ticket={o.ticket} class={v.same(o.s) ? 'cur' : ''} onclick={() => onRow(o.s)}><td>{o.s}{#if ork}<span class="pos-rk {ork.level}" data-rk={ork.level} title={ork.msgs.join('\n')}>{RK_TXT[ork.level] || 'กฎ'}</span>{/if}</td><td>{ORD[o.type] || o.type} {o.vol}</td><td>{o.price}</td><td class="muted">รอ</td></tr>{/each}
+      {#each (v.m && v.m.groups) || [] as g}<tr class="pos-sub" data-sub={g.sym}>{#if tOn}<td></td>{/if}<td>รวม {g.sym}</td><td>{g.n} ไม้ · {g.lots} lot</td><td>{g.be != null ? 'คุ้มทุน ' + g.be.toFixed(2) : 'hedge เท่ากัน'}</td><td class={cls(g.floating)}>{money(g.floating)}</td></tr>{/each}
+      {#each v.data.orders as o}{@const ork = v.m && v.m.orderRk ? v.m.orderRk[o.ticket] : null}<tr data-s={o.s} data-ticket={o.ticket} class={v.same(o.s) ? 'cur' : ''} onclick={() => onRow(o.s)}>{#if tOn}<td class="pos-sel"><input type="checkbox" data-sel={o.ticket} aria-label={`เลือก ${o.s} #${o.ticket}`} checked={sel.has(o.ticket)} onclick={(e) => e.stopPropagation()} onchange={() => flip(o.ticket)}></td>{/if}<td>{o.s}{#if ork}<span class="pos-rk {ork.level}" data-rk={ork.level} title={ork.msgs.join('\n')}>{RK_TXT[ork.level] || 'กฎ'}</span>{/if}</td><td>{ORD[o.type] || o.type} {o.vol}</td><td>{o.price}</td><td class="muted">รอ</td></tr>{/each}
     </tbody></table>
   {:else}<p class="muted pos-empty">ไม่มีออเดอร์เปิดอยู่</p>{/if}
 {/if}
@@ -95,4 +123,8 @@
   .pos-tot { margin: 6px 0; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
   .pos-accs th { text-align: left; font-weight: 500; color: var(--muted); font-size: 11px; }
   .pos-all td small { display: block; color: var(--muted); font-size: 10.5px; }
+  .pos-bulk { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 4px 0 6px; }
+  .pos-bulk-sltp { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .pos-bulk-sltp input { width: 74px; }
+  .pos-sel { width: 22px; }
 </style>

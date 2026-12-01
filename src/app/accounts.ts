@@ -1,7 +1,7 @@
 // Several MT5 accounts at once (desktop): the account list + link state + positions per account from the main process,
 // which account feeds the main chart (S.chartAcc, '' = automatic: the first connected account), the account chips in
 // the status bar, and the one-time notice for desktop users whose saved source was VCG.
-// READ-ONLY: nothing here can trade; logins are typed in MT5 itself.
+// Nothing here trades: logins are typed in MT5 itself, and orders go through app/trading.ts only.
 import { writable, type Readable } from 'svelte/store';
 import { mount } from 'svelte';
 import { def } from '../pt';
