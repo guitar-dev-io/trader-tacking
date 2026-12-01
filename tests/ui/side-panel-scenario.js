@@ -82,6 +82,7 @@ module.exports = async function sidePanelScenario({ A, ipcMain, check, sleep }) 
       return { empty: !!e, txt: e ? e.textContent : '', sum: !!el.querySelector('.pos-sum'), zero: /ชนะ\\s*0%/.test(el.textContent), badges: /อ่านอย่างเดียว/.test(el.textContent) && !!el.querySelector('.pos-acc.real'),
         grid: getComputedStyle(el.querySelector('.pos-acct')).display }; })())`));
     check('orders: no closed trades → calm empty state instead of "0 ครั้ง · ชนะ 0%"; badges kept; account row keeps the mt5-panel-ui-polish layout (flex, not the WIP grid)', ho.empty && /ยังไม่มีออเดอร์ที่ปิด/.test(ho.txt) && !ho.sum && !ho.zero && ho.badges && ho.grid === 'flex', ho);
+    await js(`PT.SETUP && PT.SETUP.close(); 1`); await sleep(150);
     await A.shot('side-panel');
 
     // merge the duplicate rows (one click): the extra watchlist entry is removed

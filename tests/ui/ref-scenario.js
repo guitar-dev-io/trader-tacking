@@ -34,7 +34,7 @@ module.exports = async function refScenario({ A, check, reqs }) {
   const r3 = JSON.parse(await js(`(() => { const b = document.getElementById('ref-badge'); return JSON.stringify({ active: PT.REF.active(), shown: PT.REF.shown(), badge: !!b && !b.hidden, pending: PT.S.pendingHistory }); })()`));
   check('reference: MT5 back → switches back and reloads the broker candles', !r3.active && !r3.shown && !r3.badge && r3.pending && reqs.some((o) => o.symbol === 'BTCUSD'), { ...r3, reqs: reqs.map((o) => o.symbol) });
   // leave it as the next checks expect: opt-in off, XAUUSD, MT5 connected, the real WebSocket back
-  await js(`PT.REF.set(false); PT.REF.go('XAUUSD'); window.WebSocket = window.__RealWS; 1`);
+  await js(`PT.REF.set(false); PT.REF.go('XAUUSD'); window.WebSocket = window.__RealWS; PT.SETUP && PT.SETUP.close(); 1`);   // the MT5 guide may have opened while MT5 was down
   send('status', { connected: true, loggedIn: true, stage: 'connected', symbols: ['XAUUSD'], traySymbol: 'XAUUSD', source: 'mt5', mt5: { connected: true, listening: true, port: 7788, broker: 'Test', symbols: ['XAUUSD'] } });
   globalThis.__klines = null; await w8(500);
 };

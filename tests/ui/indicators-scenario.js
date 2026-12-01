@@ -158,4 +158,6 @@ module.exports = async function indicatorsScenario({ A, ipcMain, check, sleep })
   const th = await J(`const d = document.querySelector('#ind-settings .modal-box'), cs = getComputedStyle(d); const out = { bg: cs.backgroundColor, fg: getComputedStyle(d.querySelector('.modal-h')).color };
     PT.IND_CHART.closeSettings(); PT.THEME.set('dark'); return out;`);
   check('indicators: settings dialog follows the theme', th.bg !== th.fg && /255|24[0-9]/.test(th.bg), th);
+  // leave the chart as it was for the checks after this scenario: no indicators
+  await J(`PT.S.inds.slice().forEach((i) => PT.IND_CHART.removeIndicator(i.id)); return 1;`);
 };
