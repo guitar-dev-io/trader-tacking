@@ -1114,6 +1114,8 @@ app.whenReady().then(async () => {
     await require('./titlebar-scenario')({ A, check, sleep, shotPath: path.join(OUT, 'titlebar.png') });
     // several symbols: broker symbol picker, prices of oil / silver / dollar index in the list, each as its own dashboard chart; old saved data
     await require('./multi-symbol-scenario')({ ROOT, A, BrowserWindow, ipcMain, check, sleep, reqs, walk });
+    // merge of v3-fixes + multi-symbol + trading: title-bar buttons clickable, drawings on a "เปิดกราฟแยก" widget, hide/show (tests/ui/merge-scenario.js)
+    await require('./merge-scenario')({ A, check, sleep, reqs, walk });
     check('desktop: no console errors', A.errs.length === 0, A.errs.slice(0, 3));
     A.w.destroy();
     await require('./layout-scenario').mobile({ open, ROOT, fs, path, check, sleep });
