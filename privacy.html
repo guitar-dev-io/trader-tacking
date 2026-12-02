@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>นโยบายความเป็นส่วนตัว — Price Tracker</title>
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="app/assets/icon-192.png">
+<style>
+  :root { --bg: #0b0d12; --panel: #131722; --panel2: #181d2a; --line: #262c3b; --text: #e3e6ec; --muted: #8a93a6; --accent: #2962ff; --up: #26a69a; --warn: #f5a623; --radius: 14px; }
+  @media (prefers-color-scheme: light) { :root { --bg: #f6f7fb; --panel: #fff; --panel2: #f0f2f7; --line: #e1e5ee; --text: #161a23; --muted: #5d6475; } }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Thai", "Sukhumvit Set", Roboto, sans-serif; }
+  a { color: #6f9bff; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+  svg.i { width: 18px; height: 18px; vertical-align: -3px; flex: none; }
+  header.top { position: sticky; top: 0; z-index: 5; backdrop-filter: blur(10px); background: color-mix(in srgb, var(--bg) 82%, transparent); border-bottom: 1px solid var(--line); }
+  header.top .wrap { display: flex; align-items: center; gap: 18px; height: 58px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; color: var(--text); text-decoration: none; }
+  .brand img { width: 30px; height: 30px; border-radius: 8px; }
+  nav { margin-left: auto; display: flex; gap: 18px; font-size: 14px; }
+  nav a { color: var(--muted); text-decoration: none; } nav a:hover { color: var(--text); }
+  @media (max-width: 720px) { nav { display: none; } }
+  .hero { padding: 64px 0 36px; text-align: center; }
+  .hero h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.2; margin: 0 0 14px; letter-spacing: -.01em; }
+  .hero h1 span { background: linear-gradient(90deg, #2962ff, #26a69a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p { color: var(--muted); max-width: 640px; margin: 0 auto 26px; font-size: 17px; }
+  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); text-decoration: none; font-weight: 600; cursor: pointer; font-size: 15px; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn small { font-weight: 400; opacity: .8; }
+  .meta { margin-top: 14px; color: var(--muted); font-size: 13px; }
+  .ro { display: inline-flex; align-items: center; gap: 8px; margin-top: 22px; padding: 6px 14px; border-radius: 999px; background: color-mix(in srgb, var(--up) 14%, transparent); color: var(--up); font-size: 13px; }
+  section { padding: 38px 0; }
+  h2 { font-size: 24px; margin: 0 0 6px; } .sub { color: var(--muted); margin: 0 0 22px; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+  .card.mine { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .card h3 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 10px; }
+  .card h3 svg { width: 24px; height: 24px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; }
+  .card .dl { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+  .card .dl a { justify-content: space-between; }
+  .tag { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--panel2); color: var(--muted); font-weight: 500; }
+  .card.mine .tag.you { background: var(--accent); color: #fff; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; font-size: 14px; }
+  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--panel2); font-weight: 600; } tr:last-child td { border-bottom: none; }
+  td small { color: var(--muted); display: block; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tabs button { padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer; font: inherit; }
+  .tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .steps { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 22px 14px; }
+  .steps ol { padding-left: 22px; } .steps li { margin: 10px 0; } .steps li small { display: block; color: var(--muted); }
+  .steps .note { padding: 10px 14px; border-radius: 10px; background: var(--panel2); font-size: 14px; margin: 10px 0; }
+  .hidden { display: none !important; }
+  kbd, code { background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 0 6px; font-size: 13px; }
+  code { user-select: all; }
+  details { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin: 10px 0; }
+  summary { cursor: pointer; font-weight: 600; } details p, details ul { color: var(--muted); margin: 8px 0 0; }
+  footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 13px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 24px; justify-content: space-between; }
+  .doc { max-width: 780px; margin: 0 auto; padding: 40px 20px 60px; }
+  .doc h1 { font-size: 30px; margin: 0 0 6px; } .doc h2 { font-size: 20px; margin: 32px 0 8px; }
+  .doc p, .doc li { color: var(--text); } .doc .upd { color: var(--muted); margin-bottom: 24px; }
+  .doc .box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin: 16px 0; }
+  .doc .warn { border-color: #f5a62366; background: color-mix(in srgb, #f5a623 8%, var(--panel)); }
+  .doc table { margin: 10px 0; }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="./"><img src="app/assets/icon-192.png" alt="">Price Tracker</a>
+  <nav><a href="./#download">ดาวน์โหลด</a><a href="privacy.html">ความเป็นส่วนตัว</a><a href="terms.html">ข้อกำหนดและคำเตือน</a></nav>
+</div></header>
+<main class="doc">
+<h1>นโยบายความเป็นส่วนตัว</h1>
+<p class="upd">มีผลตั้งแต่ 29 พฤศจิกายน 2569 · ใช้กับแอป Price Tracker ทุกแพลตฟอร์ม (Mac, Windows, Android, เว็บแอป) และเว็บไซต์นี้</p>
+
+<div class="box"><b>สรุปสั้น ๆ:</b> ผู้พัฒนา<b>ไม่เก็บ ไม่รับ และไม่มีเซิร์ฟเวอร์รับข้อมูลใด ๆ ของคุณ</b> ไม่มีบัญชีผู้ใช้ ไม่มีระบบวิเคราะห์การใช้งาน (analytics) ไม่มีโฆษณา ไม่มีการติดตาม ข้อมูลทุกอย่างอยู่ในเครื่องของคุณเท่านั้น</div>
+
+<h2>1. ข้อมูลที่เก็บไว้ในเครื่องของคุณ</h2>
+<p>แอปบันทึกข้อมูลต่อไปนี้ไว้ในเครื่องของคุณเอง เพื่อให้ใช้งานต่อได้ ผู้พัฒนาเข้าถึงไม่ได้:</p>
+<table>
+  <tr><th>ข้อมูล</th><th>ใช้ทำอะไร</th></tr>
+  <tr><td>การตั้งค่า, watchlist, ธีม, เลย์เอาต์แดชบอร์ด</td><td>จำค่าที่คุณเลือกไว้</td></tr>
+  <tr><td>เส้นและข้อความที่วาดบนกราฟ, โน้ต, แจ้งเตือนราคา</td><td>แสดงงานของคุณเมื่อเปิดใหม่</td></tr>
+  <tr><td>ความคืบหน้าบทเรียน, คะแนนโจทย์, บัญชีเทรดจำลอง</td><td>การเรียนรู้</td></tr>
+  <tr><td>ประวัติการซื้อขายและยอดบัญชีที่อ่านจาก MT5 (หน้า "ผลการเทรด")</td><td>สรุปผลการเทรดของคุณ — เก็บแยกตามบัญชี โดยใช้รหัสแฮชแทนเลขบัญชีจริง</td></tr>
+  <tr><td>Log การทำงานของแอป</td><td>ช่วยแก้ปัญหา — อยู่ในเครื่องจนกว่าคุณจะส่งให้ใครเอง</td></tr>
+  <tr><td>cookie/การ login ของหน้าเว็บ VCG (แอป Android) และ Forex Factory</td><td>เก็บโดยหน้าต่างเบราว์เซอร์ในแอป เหมือนเบราว์เซอร์ทั่วไป</td></tr>
+</table>
+<p>ลบได้ทุกเมื่อ: ถอนการติดตั้งแอปและลบโฟลเดอร์ข้อมูลของแอป (Mac: <code>~/Library/Application Support/Price Tracker</code> · Windows: <code>%APPDATA%\Price Tracker</code> หรือโฟลเดอร์ "Price Tracker Data" ข้างไฟล์ portable) หรือล้างข้อมูลแอปใน Android/เบราว์เซอร์</p>
+
+<h2>2. รหัสผ่านและบัญชีเทรด</h2>
+<ul>
+  <li>รหัสผ่าน VCG กรอกในหน้าเว็บของ VCG เอง และรหัสผ่าน MT5 กรอกในโปรแกรม MT5 เอง — <b>แอปไม่เห็นและไม่เก็บรหัสผ่านของคุณ</b></li>
+  <li>EA PriceTrackerBridge ใน MT5 <b>อ่านอย่างเดียว</b> (ราคา, แท่งเทียน, ออเดอร์และประวัติของคุณ) และส่งข้อมูลให้แอปผ่าน 127.0.0.1 ภายในเครื่องเท่านั้น ไม่ออกอินเทอร์เน็ต และไม่มีคำสั่งเปิด/แก้/ปิดออเดอร์</li>
+</ul>
+
+<h2>3. การเชื่อมต่ออินเทอร์เน็ตที่แอปทำ</h2>
+<p>แอปเชื่อมต่อเฉพาะบริการด้านล่าง เพื่อดึงข้อมูลมาแสดงให้คุณ ไม่ได้ส่งข้อมูลส่วนตัวของคุณออกไป (บริการเหล่านี้อาจเห็นที่อยู่ IP ของคุณตามปกติของการใช้อินเทอร์เน็ต และมีนโยบายของตัวเอง):</p>
+<ul>
+  <li><b>VCG Markets WebTrader</b> — เฉพาะแอป Android เมื่อคุณเลือก VCG เป็นแหล่งราคาและ login เอง (แอปบนคอม Mac / Windows ไม่มีการเชื่อมต่อนี้)</li>
+  <li><b>MetaTrader 5 ของโบรกเกอร์คุณ</b> — MT5 ต่อกับเซิร์ฟเวอร์โบรกเกอร์เอง แอปแค่อ่านจาก MT5 ในเครื่อง</li>
+  <li><b>ราคา Demo และราคาอ้างอิงเมื่อ MT5 ปิด (เฉพาะเมื่อคุณเปิดเอง ค่าเริ่มต้นปิด):</b> Binance public market data (data-api.binance.vision)</li>
+  <li><b>ข่าวและปฏิทิน:</b> FXStreet, Investing.com, Federal Reserve, ECB, BLS (RSS) และ Forex Factory (หน้าเว็บเมื่อคุณกดเปิด · ปฏิทินรายสัปดาห์ในแอปจะดึงเฉพาะเมื่อคุณเลือกเปิดใช้เอง ค่าเริ่มต้นปิด)</li>
+  <li><b>ตรวจเวอร์ชันใหม่:</b> GitHub (api.github.com)</li>
+</ul>
+
+<h2>4. ฟีเจอร์ที่คุณเปิดเองเท่านั้น (ปิดไว้เป็นค่าเริ่มต้น)</h2>
+<ul>
+  <li><b>Local API / Claude:</b> เปิดให้โปรแกรมในเครื่องเดียวกัน (เช่น Claude Desktop) อ่านข้อมูลจากแอปได้ ถ้าคุณใช้ Claude ข้อมูลที่ Claude อ่านจะถูกส่งไปประมวลผลตามนโยบายของ Anthropic เฉพาะตอนที่คุณถาม Claude เท่านั้น เช่น ราคา ผลวิเคราะห์ สถิติการเทรด และ 30 เทรดล่าสุดพร้อมแท็กและโน้ตที่คุณเขียนใน journal (รูปภาพใน journal ไม่ถูกส่ง) แอปไม่ส่งข้อมูลเหล่านี้ออกไปเอง · ถ้าเปิดตัวเลือก "ใช้ใน LAN" อุปกรณ์อื่นในเครือข่ายเดียวกันที่มี token จะเข้าถึงได้ — เปิดเฉพาะในเครือข่ายที่ไว้ใจ</li>
+  <li><b>Webhook / Telegram:</b> ส่งข้อความแจ้งเตือนไปยังปลายทางที่คุณตั้งเอง</li>
+  <li><b>ราคาอ้างอิงเมื่อ MT5 ปิด:</b> เมื่อ MT5 ไม่ได้เชื่อมต่อ กราฟคริปโตจะดึงราคาสาธารณะจาก Binance (data-api.binance.vision / data-stream.binance.vision) มาแสดงพร้อมป้ายว่าไม่ใช่ราคาโบรกเกอร์ แอปไม่ส่งข้อมูลบัญชีหรือออเดอร์ของคุณไปที่ Binance</li>
+</ul>
+
+<h2>5. เด็กและเยาวชน</h2>
+<p>แอปนี้มีไว้สำหรับผู้ที่บรรลุนิติภาวะ การซื้อขายกับโบรกเกอร์ต้องเป็นไปตามเงื่อนไขอายุของโบรกเกอร์นั้น</p>
+
+<h2>6. การเปลี่ยนแปลงนโยบาย</h2>
+<p>หากมีการเปลี่ยนแปลง จะแก้ไขหน้านี้และวันที่มีผลด้านบน โค้ดของแอปเปิดดูได้บน <a href="https://github.com/guitar-dev-io/trader-tacking" target="_blank" rel="noopener">GitHub</a> เพื่อตรวจสอบได้ว่าแอปทำอะไรบ้าง</p>
+
+<h2>7. ติดต่อ</h2>
+<p>สอบถามหรือแจ้งปัญหา: <a href="https://github.com/guitar-dev-io/trader-tacking/issues" target="_blank" rel="noopener">GitHub Issues</a></p>
+</main>
+<footer><div class="wrap">
+  <span>Price Tracker · พัฒนาโดย <b>guitar-dev</b> · <a href="https://github.com/guitar-dev-io/trader-tacking" target="_blank" rel="noopener">GitHub</a> · <a href="privacy.html">ความเป็นส่วนตัว</a> · <a href="terms.html">ข้อกำหนดและคำเตือน</a></span>
+  <span>เนื้อหาเพื่อการเรียนรู้ ไม่ใช่คำแนะนำการลงทุน — การเทรดมีความเสี่ยง</span>
+</div></footer>
+</body>
+</html>
