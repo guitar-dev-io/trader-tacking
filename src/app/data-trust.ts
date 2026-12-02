@@ -1,6 +1,6 @@
 // Data trust indicators (renderer side of src/core/data-trust.ts): a status chip beside the symbol (live spread +
 // a warning when it is N× its recent median, time since the last tick, market open / closed / weekend / holiday,
-// the data source), gap markers on the chart, and ui.trust for analysis / alerts: when the prices are not live they
+// the data source), gap scanning for the chip tooltip, and ui.trust for analysis / alerts: when the prices are not live they
 // say so instead of acting as if they were.
 import { def } from '../pt';
 import { ui } from '../ui/registry';
@@ -9,7 +9,6 @@ import { view } from '../state';
 import { $, S, TZ, fmt, store, tf } from './app-core';
 import { onQuotes } from './app-data';
 import { onChartEvent } from '../chart/hooks';
-import { el, txt, xOf } from '../ui/overlay';
 import * as DT from '../core/data-trust';
 import type { Gap, Trust, TrustOptions } from '../core/data-trust';
 import { analysisTick } from '../ui/tabs/analysis-view';
@@ -84,14 +83,5 @@ function scanGaps(): void {
 }
 onChartEvent('loaded', scanGaps);
 setInterval(scanGaps, 5000);
-function draw(_W: number, H: number): void {
-  for (const g of gaps.slice(-30)) {
-    const x1 = xOf(g.from + tf().sec), x2 = xOf(g.to); if (x1 == null || x2 == null || x2 < 0) continue;
-    const x = Math.min(x1, x2), w = Math.max(3, Math.abs(x2 - x1));
-    el('rect', { x, y: 0, width: w, height: H, fill: '#f6c34314', stroke: '#f6c34388', 'stroke-dasharray': '3 3', class: 'gap-mark' });
-    txt(x + w / 2, 14, `ข้อมูลขาด ${g.missing} แท่ง`, '#f6c343', 'middle', 9.5, 600);
-  }
-}
-
-ui.trust = { get, note, medianSpread, draw, gaps: () => gaps.slice(), opts };
+ui.trust = { get, note, medianSpread, gaps: () => gaps.slice(), opts };
 def({ TRUST: [() => ui.trust] });
