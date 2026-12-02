@@ -89,8 +89,8 @@ module.exports = async function traderScenario({ A, check, sleep, reqs, walk, ca
     await js(`PT.loadChart(); true`); await sleep(100);
     send('chart', { type: 'chart', slot: 'main', data: { history: { candles: holed } } }); await sleep(800);
     await js(`(() => { const t = PT.S.candles[${hole} - 20].time; PT.chart.timeScale().setVisibleRange({ from: t, to: t + 80 * 3600 }); })(); true`); await sleep(800);
-    const gp = JSON.parse(await js(`JSON.stringify({ gaps: PT.TRUST.gaps(), marks: document.querySelectorAll('.gap-mark').length, label: [...document.querySelectorAll('text')].some((t) => /ข้อมูลขาด 3 แท่ง/.test(t.textContent)) })`));
-    check('data trust: 3 missing weekday bars → one gap marked on the chart (weekends are not gaps)', hole > 0 && gp.gaps.length === 1 && gp.gaps[0].missing === 3 && gp.marks === 1 && gp.label, { hole, ...gp });
+    const gp = JSON.parse(await js(`JSON.stringify({ gaps: PT.TRUST.gaps(), marks: document.querySelectorAll('.gap-mark').length })`));
+    check('data trust: 3 missing weekday bars → one gap found, nothing drawn on the chart (weekends are not gaps)', hole > 0 && gp.gaps.length === 1 && gp.gaps[0].missing === 3 && gp.marks === 0, { hole, ...gp });
     await shot('trust-gap');
     await js(`PT.loadChart(); true`); await sleep(100);
     send('chart', { type: 'chart', slot: 'main', data: { history: { candles: cs } } }); await sleep(1000);
