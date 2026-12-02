@@ -1,0 +1,7 @@
+{
+  "task_id": "task-broker-login-remote",
+  "task_description": "Stage 1: in-app broker login form that launches MT5 (Wine on macOS, native on Windows) via a temporary /config ini with no stored password. Stage 2: authenticated, end-to-end-encrypted remote channel from the desktop host so the web and Android builds show MT5 quotes, positions and deals (read-only). All work committed on branch feat/broker-login-remote in the worktree; never merged, never pushed.",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003"],
+  "blocked_reason": null
+}

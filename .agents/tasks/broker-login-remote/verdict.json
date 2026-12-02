@@ -1,0 +1,1 @@
+{"verdict":"APPROVED","findings":["Client device key in plain localStorage on web/Android (documented, non-blocking)","LAN host can cancel a pending pairing code with 5 bad secrets (accepted, non-blocking)","Login form accepts live servers; AllowLiveTrading=0 and runTrade gate still apply (informational)"]}
