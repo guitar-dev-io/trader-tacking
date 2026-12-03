@@ -75,6 +75,12 @@
         grid-template-columns: 1fr 1fr;
         gap: 12px;
       }
+      .qonly {
+        display: none;
+      }
+      .quick .qonly {
+        display: grid;
+      }
       .quick .qbtns {
         display: grid;
       }
@@ -100,7 +106,7 @@
       <h1>ส่งสัญญาณเทรด</h1>
       <label style="display: flex; gap: 8px; align-items: center"
         ><input type="checkbox" id="quick" style="width: auto" />
-        โหมดด่วน (กรอกแค่ Symbol / ราคาเข้า / SL แล้วกด BUY หรือ SELL ส่งทันที)</label
+        โหมดด่วน (พิมพ์บรรทัดเดียว เช่น XAUUSD buy 2350 sl 2340 tp 2370 แล้วกด Enter)</label
       >
       <details id="settings">
         <summary>ตั้งค่าห้องปลายทาง (Telegram / Discord)</summary>
@@ -137,7 +143,18 @@
           required
           autocomplete="current-password"
       /></label>
-      <div class="row">
+      <label class="qonly"
+        >ข้อความสัญญาณ<input
+          id="q"
+          autocomplete="off"
+          autocapitalize="none"
+          placeholder="XAUUSD buy 2350 sl 2340 tp 2370"
+        />
+        <span class="hint"
+          >ใส่ buy/sell ในข้อความ หรือเว้นไว้แล้วกดปุ่ม BUY / SELL (Enter = ใช้ side ในข้อความเท่านั้น)</span
+        ></label
+      >
+      <div class="row full">
         <label
           >Symbol<input
             name="symbol"
@@ -152,7 +169,7 @@
           </select></label
         >
       </div>
-      <div class="row">
+      <div class="row full">
         <label
           >ราคาเข้า (Entry)<input
             name="entry"
@@ -198,6 +215,7 @@
         quick = document.getElementById('quick'),
         qb = document.querySelectorAll('.qbtns button'),
         side = document.getElementById('side'),
+        q = document.getElementById('q'),
         ls = window.localStorage,
         els = { telegramToken: 'tgToken', telegramChatId: 'tgChat', discordWebhook: 'dcHook' }
       const get = (k) => {
@@ -228,9 +246,17 @@
       quick.checked = get('ts.quick') === '1'
       const applyMode = () => {
         f.classList.toggle('quick', quick.checked)
-        side.closest('label').style.display = quick.checked ? 'none' : ''
+        for (const n of ['symbol', 'entry', 'sl']) f[n].required = !quick.checked
+        set('ts.quick', quick.checked ? '1' : '')
         set('ts.quick', quick.checked ? '1' : '')
       }
+      q.value = get('ts.q')
+      q.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          f.requestSubmit()
+        }
+      })
       quick.addEventListener('change', applyMode)
       applyMode()
       f.addEventListener('submit', async (e) => {
@@ -240,11 +266,11 @@
         s.className = ''
         s.textContent = 'กำลังส่ง...'
         try {
-          const body = Object.fromEntries(new FormData(f))
+          let body = Object.fromEntries(new FormData(f))
           if (quick.checked) {
-            body.side = e.submitter?.value || body.side
-            delete body.tp
-            delete body.note
+            body = { passcode: body.passcode, text: q.value }
+            if (e.submitter?.value) body.side = e.submitter.value
+            set('ts.q', q.value.trim())
           }
           const destinations = {}
           for (const [k, id] of Object.entries(els)) {
@@ -253,7 +279,7 @@
           }
           body.destinations = destinations
           sessionStorage.setItem('ts.pass', body.passcode || '')
-          set('ts.symbol', body.symbol)
+          if (!quick.checked) set('ts.symbol', body.symbol)
           const r = await fetch('/api/send', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },

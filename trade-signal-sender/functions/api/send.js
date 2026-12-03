@@ -32,6 +32,50 @@ export function buildMessage(p) {
   return lines.join('\n');
 }
 
+const QUICK_EXAMPLE = 'XAUUSD buy 2350 sl 2340 tp 2370';
+const SIDE_KW = { buy: 'BUY', long: 'BUY', 'ซื้อ': 'BUY', sell: 'SELL', short: 'SELL', 'ขาย': 'SELL' };
+const FIELD_KW = {
+  sl: 'sl', stop: 'sl', stoploss: 'sl', 'สต็อป': 'sl', 'สตอป': 'sl',
+  tp: 'tp', target: 'tp', takeprofit: 'tp', 'ทีพี': 'tp',
+  entry: 'entry', e: 'entry', '@': 'entry', 'เข้า': 'entry', 'ราคาเข้า': 'entry',
+};
+const NUM_RE = /^\d+(\.\d+)?$/;
+// Parses one line like "XAUUSD buy 2350 sl 2340 tp 2370" (order-tolerant, case-insensitive).
+// Returns { value: {symbol, side|null, entry, sl, tp|null} } or { error }. Side is optional here (buttons may supply it).
+export function parseQuick(text) {
+  const bad = { error: `อ่านไม่ออก ลองรูปแบบ: ${QUICK_EXAMPLE}` };
+  if (typeof text !== 'string' || !text.trim() || text.length > 200) return bad;
+  const toks = text.toLowerCase().replace(/[:=,]/g, ' ').replace(/@/g, ' @ ').split(/\s+/).filter(Boolean);
+  const out = { symbol: null, side: null, entry: null, sl: null, tp: null };
+  for (let i = 0; i < toks.length; i++) {
+    let t = toks[i];
+    if (SIDE_KW[t]) {
+      if (out.side && out.side !== SIDE_KW[t]) return bad;
+      out.side = SIDE_KW[t];
+      continue;
+    }
+    // keyword glued to number, e.g. sl2340
+    const m = /^([a-z]+)(\d+(?:\.\d+)?)$/.exec(t);
+    if (m && FIELD_KW[m[1]]) { toks.splice(i, 1, m[1], m[2]); t = m[1]; }
+    const f = FIELD_KW[t];
+    if (f) {
+      const v = toks[i + 1];
+      if (v === undefined || !NUM_RE.test(v) || out[f] !== null) return bad;
+      out[f] = Number(v);
+      i++;
+    } else if (NUM_RE.test(t)) {
+      if (out.entry !== null) return bad;
+      out.entry = Number(t);
+    } else if (out.symbol === null && /^[a-z0-9._\/-]{1,20}$/.test(t)) {
+      out.symbol = t.toUpperCase();
+    } else return bad;
+  }
+  if (!out.symbol) return { error: 'ไม่พบ Symbol ในข้อความ' };
+  if (out.entry === null) return { error: 'ไม่พบราคาเข้า (Entry) ในข้อความ' };
+  if (out.sl === null) return { error: 'ไม่พบ SL ในข้อความ (เช่น sl 2340)' };
+  if (!(out.entry > 0) || !(out.sl > 0) || (out.tp !== null && !(out.tp > 0))) return bad;
+  return { value: out };
+}
 export function validate(b) {
   const symbol = String(b.symbol || '').trim().toUpperCase();
   const side = String(b.side || '').toUpperCase();
@@ -89,6 +133,14 @@ export async function onRequestPost({ request, env }) {
   try { body = await request.json(); } catch { return json({ error: 'JSON ไม่ถูกต้อง' }, 400); }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'JSON ไม่ถูกต้อง' }, 400);
   if (!(await safeEqual(body.passcode ?? '', env.ACCESS_PASSCODE))) return json({ error: 'passcode ไม่ถูกต้อง' }, 401);
+  if (typeof body.text === 'string') {
+    const q = parseQuick(body.text);
+    if (q.error) return json({ error: q.error }, 400);
+    const btn = String(body.side || '').toUpperCase();
+    const side = q.value.side || (btn === 'BUY' || btn === 'SELL' ? btn : null);
+    if (!side) return json({ error: 'ไม่พบ BUY/SELL ในข้อความ (พิมพ์ buy/sell หรือกดปุ่ม BUY/SELL)' }, 400);
+    body = { ...q.value, side };
+  }
   const v = validate(body);
   if (v.error) return json({ error: v.error }, 400);
   const d = validateDestinations(body.destinations);

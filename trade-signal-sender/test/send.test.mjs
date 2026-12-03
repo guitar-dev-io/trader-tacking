@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { onRequestPost } from '../functions/api/send.js';
+import { onRequestPost, parseQuick } from '../functions/api/send.js';
 
 const env = { ACCESS_PASSCODE: 'pw', TELEGRAM_BOT_TOKEN: 'TOK', TELEGRAM_CHAT_ID: '123', DISCORD_WEBHOOK_URL: 'https://discord.test/hook' };
 const calls = [];
@@ -76,3 +76,25 @@ for (const bad of [
 assert.equal(await st({ ...good, passcode: 'bad', destinations: { discordWebhook: hook } }), 401);
 assert.equal(calls.length, 0);
 console.log('all tests passed');
+
+// --- quick single-field parser ---
+assert.deepEqual(parseQuick('XAUUSD buy 2350 sl 2340 tp 2370').value, { symbol: 'XAUUSD', side: 'BUY', entry: 2350, sl: 2340, tp: 2370 });
+assert.deepEqual(parseQuick('SL: 1.0900 sell eurusd @1.0850').value, { symbol: 'EURUSD', side: 'SELL', entry: 1.085, sl: 1.09, tp: null });
+assert.deepEqual(parseQuick('ซื้อ btcusd เข้า 60000 sl59000').value, { symbol: 'BTCUSD', side: 'BUY', entry: 60000, sl: 59000, tp: null });
+assert.equal(parseQuick('xauusd 2350 sl 2340').value.side, null);
+assert.match(parseQuick('xauusd buy 2350').error, /SL/);
+assert.ok(parseQuick('hello world !!!').error);
+assert.ok(parseQuick('').error);
+assert.ok(parseQuick('xauusd buy sell 2350 sl 2340').error);
+const qs = async (b) => { calls.length = 0; const x = await onRequestPost(req({ passcode: 'pw', ...b })); return [x.status, (await x.json())]; };
+assert.equal((await qs({ text: 'xauusd buy 2350 sl 2340 tp 2370' }))[0], 200);
+assert.match(calls[0].body.text, /BUY XAUUSD\nEntry: 2350\nSL: 2340\nTP: 2370/);
+assert.equal((await qs({ text: 'xauusd 2350 sl 2360', side: 'SELL' }))[0], 200);
+assert.equal((await qs({ text: 'xauusd buy 2350 sl 2360' }))[0], 400); // wrong-side SL
+assert.equal((await qs({ text: 'xauusd sell 2350 sl 2340' }))[0], 400);
+assert.equal((await qs({ text: 'xauusd buy 2350 sl 2340 tp 2300' }))[0], 400); // wrong-side TP
+assert.equal((await qs({ text: 'xauusd 2350 sl 2340' }))[0], 400); // no side anywhere
+assert.equal((await qs({ text: 'xauusd buy 2350' }))[0], 400); // missing SL
+assert.equal((await qs({ text: 'garbage !!!' }))[0], 400);
+assert.equal(calls.length, 0);
+console.log('quick parser ok');
