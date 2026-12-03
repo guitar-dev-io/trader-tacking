@@ -90,7 +90,7 @@ SL: 35
 
 ## ตั้งค่าห้องปลายทางจากหน้าเว็บ
 เปิดส่วน "ตั้งค่าห้องปลายทาง" ใส่ Telegram bot token, Telegram chat id, Discord webhook URL ได้เอง. ค่าเก็บใน localStorage ของเบราว์เซอร์และส่งไปกับทุก request. ช่องที่เว้นว่างจะใช้ env var ด้านบนเป็นค่าเริ่มต้น (ตั้งทีละช่องได้). ต้องใส่ Passcode เฉพาะเมื่อมีค่าที่ใช้ส่งมาจาก env (ดู "เมื่อไหร่ต้องใช้ Passcode")
-ข้อจำกัดด้านความปลอดภัย: webhook ต้องเป็น `https://discord.com|discordapp.com/api/webhooks/<id>/<token>` เท่านั้น (ไม่ตาม redirect), chat id เป็นตัวเลขหรือ `@username`, token ต้องตรงรูปแบบ BotFather. ไม่มีการ log ค่าเหล่านี้ และ error ที่ส่งกลับไม่มี token. ผู้ที่ตั้งห้องของตัวเองส่งผ่าน Worker ได้โดยไม่ต้องมี Passcode และผู้ที่ได้ Passcode ใช้ห้องของเจ้าของได้ จึงควรใช้ Passcode ยาวและอย่ากรอกค่าบนเครื่องสาธารณะ (XSS ในหน้านี้จะอ่าน localStorage ได้)
+ข้อจำกัดด้านความปลอดภัย: webhook ต้องเป็น `https://discord.com|discordapp.com/api/webhooks/<id>/<token>` เท่านั้น (ไม่ตาม redirect), chat id เป็นตัวเลขหรือ `@username`, token ต้องตรงรูปแบบ BotFather (ค่าที่วางมาจะถูกล้าง/ปรับให้อัตโนมัติ ดู "แก้ปัญหา"). ไม่มีการ log ค่าเหล่านี้ และ error ที่ส่งกลับไม่มี token. ผู้ที่ตั้งห้องของตัวเองส่งผ่าน Worker ได้โดยไม่ต้องมี Passcode และผู้ที่ได้ Passcode ใช้ห้องของเจ้าของได้ จึงควรใช้ Passcode ยาวและอย่ากรอกค่าบนเครื่องสาธารณะ (XSS ในหน้านี้จะอ่าน localStorage ได้)
 ## วิธีหา config (มีคู่มือเดียวกันในหน้าเว็บ: ตั้งค่า → "วิธีหา config")
 ความยาก: **Discord ง่าย** (1 ค่า ~1 นาที) / **Telegram ปานกลาง** (2 ค่า 4 ขั้น)
 
@@ -106,6 +106,37 @@ SL: 35
 3. หา chat id: channel/กลุ่มสาธารณะใช้ `@ชื่อchannel` ได้. กรณีอื่นให้พิมพ์ข้อความในกลุ่ม แล้วเปิด `https://api.telegram.org/bot<TOKEN>/getUpdates` ในเบราว์เซอร์ อ่านค่า `message.chat.id` (กลุ่มเป็นเลขติดลบ, supergroup/channel มักขึ้นต้น `-100`)
    - URL นี้มี token อย่าแชร์. ถ้า `result` ว่าง แปลว่าบอทยังไม่ได้ถูกเพิ่มเข้าห้อง หรือยังไม่มีข้อความใหม่
 4. วาง token และ chat id ในสองช่อง Telegram
+
+## แก้ปัญหา: ส่งไม่สำเร็จ (ดูข้อความต่อห้องในหน้าเว็บ)
+ผลลัพธ์แสดงเหตุผลแยกรายห้อง เช่น `Telegram: ล้มเหลว (HTTP 401: Unauthorized)` ตามด้วยคำแนะนำภาษาไทย. ข้อความมาจาก Telegram/Discord โดยตรง และไม่มี token, webhook URL หรือ URL ของ request อยู่ในผลลัพธ์ ใน log หรือใน error.
+ค่าที่วางมาจะถูกล้างให้อัตโนมัติทั้งในหน้าเว็บและที่ server: ตัดช่องว่าง/ขึ้นบรรทัด/เครื่องหมายคำพูด/อักขระล่องหน, ตัดคำว่า `bot` นำหน้า token, ดึง token จากลิงก์ `https://api.telegram.org/bot.../`, แปลงลิงก์ `t.me/ชื่อ` เป็น `@ชื่อ` และ `t.me/c/<id>/..` เป็น `-100<id>`. ถ้ายังผิดรูปแบบจะแจ้งชื่อช่องที่ผิด (HTTP 400) และไม่ส่งอะไร.
+### Telegram
+| ข้อความที่เห็น | สาเหตุ | วิธีแก้ |
+|---|---|---|
+| `HTTP 401: Unauthorized` | bot token ผิด/ครบไม่ครบ/ถูก revoke | คัดลอก token จาก @BotFather ใหม่ (`/mybots` → API Token) |
+| `HTTP 404: Not Found` | token ผิดรูปแบบจนไม่มีบอทนี้ | ตรวจ token ให้ครบ |
+| `HTTP 400: Bad Request: chat not found` | chat id ผิด, หรือบอทยังไม่อยู่ในห้อง, หรือผู้ใช้ยังไม่เคยกด Start | ตรวจ chat id และเพิ่มบอทเข้าห้อง (ดูด้านล่าง) |
+| `HTTP 403: Forbidden: bot was blocked by the user` | ผู้ใช้บล็อกบอท | เลิกบล็อกแล้วกด Start ใหม่ |
+| `HTTP 403: Forbidden: bot can't initiate conversation with a user` | บอทส่งหาคนที่ไม่เคยกด Start ไม่ได้ | เปิดแชทกับบอทแล้วกด **Start** ก่อน |
+| `HTTP 400/403: ... not enough rights to send text messages` / `have no rights to send a message` | บอทอยู่ในห้องแต่ไม่มีสิทธิ์โพสต์ | channel: ตั้งบอทเป็น **Administrator** ที่มีสิทธิ์โพสต์; กลุ่ม: อนุญาตให้สมาชิกส่งข้อความ |
+| `HTTP 403: ... bot is not a member of the ... chat` / `bot was kicked` | บอทถูกเอาออกจากห้อง | เพิ่มบอทเข้าห้องอีกครั้ง |
+| `HTTP 400: ... group chat was upgraded to a supergroup chat` | กลุ่มกลายเป็น supergroup, chat id เปลี่ยน | ใช้ chat id ใหม่ (ขึ้นต้น `-100`) จาก getUpdates |
+| `HTTP 429` | ส่งถี่เกินไป | รอสักครู่ |
+| `network: TypeError` / `network: timeout` | server ต่อ api.telegram.org ไม่ได้ (ไม่ใช่ที่ token/chat id ผิด เพราะยังไม่ถึง Telegram) | ลองใหม่; ถ้าเป็นซ้ำแจ้งผู้ดูแล |
+ข้อควรรู้เรื่อง chat id:
+- กลุ่มธรรมดา chat id มักเป็นเลข**ติดลบ** เช่น `-123456789`; supergroup และ channel ขึ้นต้น `-100` เช่น `-1001234567890`; แชทส่วนตัวเป็นเลขบวก
+- บอทต้องถูก**เพิ่มเข้ากลุ่ม**ก่อน. ถ้าเป็น channel ต้องตั้งบอทเป็น Administrator ที่มีสิทธิ์โพสต์ข้อความ
+- บอทส่งหาผู้ใช้ที่**ไม่เคยกด Start** กับบอทไม่ได้
+### Discord
+| ข้อความที่เห็น | สาเหตุ | วิธีแก้ |
+|---|---|---|
+| `HTTP 404: Unknown Webhook` | webhook ถูกลบ หรือ URL ผิด | สร้าง/คัดลอก Webhook URL ใหม่ (Integrations → Webhooks) |
+| `HTTP 401: Invalid Webhook Token` | token ท้าย URL ผิด/ไม่ครบ | คัดลอก URL ใหม่ทั้งเส้น |
+| `HTTP 403` | webhook ไม่มีสิทธิ์ในห้อง | ตรวจสิทธิ์ห้อง หรือสร้าง webhook ใหม่ |
+| `HTTP 400` | Discord ไม่รับข้อความ (ดูข้อความที่ Discord ตอบต่อท้าย) | แก้ตามข้อความนั้น |
+| `HTTP 429` | ส่งถี่เกินไป | รอสักครู่ |
+| `network: ...` | server ต่อ Discord ไม่ได้ | ลองใหม่ |
+หมายเหตุ: ก่อนหน้านี้ผลลัพธ์ขึ้น `ล้มเหลว (network)` ทุกครั้งแม้ค่าถูกต้อง เพราะโค้ดเรียก `fetch` ด้วย `redirect: 'error'` ซึ่ง Cloudflare Workers ไม่รองรับ (โยน TypeError ก่อนส่ง request). แก้เป็น `redirect: 'manual'` (ยังไม่ตาม redirect, ตอบ 3xx เป็น error).
 
 ## Deploy
 1. push โฟลเดอร์นี้ขึ้น Git. Cloudflare Dashboard → Workers & Pages → Create → Pages → Connect to Git

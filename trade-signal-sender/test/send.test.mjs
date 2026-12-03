@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { onRequestPost, parseQuick, parsePiece } from '../functions/api/send.js';
+import { onRequestPost, parseQuick, parsePiece, normToken, normChat, normHook } from '../functions/api/send.js';
 
 const env = { ACCESS_PASSCODE: 'pw', TELEGRAM_BOT_TOKEN: 'TOK', TELEGRAM_CHAT_ID: '123', DISCORD_WEBHOOK_URL: 'https://discord.test/hook' };
 const calls = [];
@@ -372,4 +372,115 @@ assert.equal(stt, 400); assert.match(jj.error, /อย่างน้อย 1 �
 // validation of browser destinations still applies without passcode
 [stt, jj] = await send({ ...good, passcode: undefined, destinations: { discordWebhook: 'https://evil.example/api/webhooks/1/a' } }, {});
 assert.equal(stt, 400); assert.equal(calls.length, 0);
+
+// --- diagnostics: thrown fetch vs API error replies; pasted-value normalization; no secrets in output ---
+const ZW = '\u200B', BOM = '\uFEFF';
+const SECRET_TOK = '987654321:' + 'Zz9_-'.repeat(7); // 35 chars after ':'
+const SECRET_HOOK = 'https://discord.com/api/webhooks/111222333/SECRETwebhookTOKEN_x-9';
+const mockFetch = (fn) => { globalThis.fetch = async (url, init) => { calls.push({ url, init, body: JSON.parse(init.body) }); return fn(url, init); }; };
+const jsonRes = (status, o) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+const noSecret = (o) => { const t = JSON.stringify(o); for (const x of [SECRET_TOK, '987654321', 'SECRETwebhookTOKEN', '111222333', 'api.telegram.org', 'discord.com']) assert.ok(!t.includes(x), 'leaked ' + x + ' in ' + t); };
+const TGD = { telegramToken: SECRET_TOK, telegramChatId: '555' };
+const send2 = async (b) => { calls.length = 0; const x = await onRequestPost({ request: new Request('http://x/api/send', { method: 'POST', body: JSON.stringify({ symbol: 'XAUUSD', text: 'b 47', ...b }) }), env: { ACCESS_PASSCODE: 'pw' }, now: NOW }); return [x.status, await x.json()]; };
+// the Workers runtime throws on redirect:'error' before any request; never use it
+mockFetch(() => new Response('{}'));
+await send2({ destinations: TGD });
+assert.notEqual(calls[0].init.redirect, 'error');
+assert.equal(calls[0].init.redirect, 'manual');
+// thrown fetch => distinct label (error name), no URL/token, even when the message contains them
+mockFetch(() => { throw new TypeError(`Fetch failed for https://api.telegram.org/bot${SECRET_TOK}/sendMessage`); });
+[stt, jj] = await send2({ destinations: TGD });
+assert.equal(stt, 502); assert.deepEqual(jj.telegram.ok, false); assert.equal(jj.telegram.error, 'network'); assert.equal(jj.telegram.detail, 'TypeError');
+assert.match(jj.telegram.hint, /TypeError/); noSecret(jj);
+mockFetch(() => { throw Object.assign(new Error('x'), { name: 'TimeoutError' }); });
+[stt, jj] = await send2({ destinations: TGD });
+assert.equal(jj.telegram.detail, 'timeout'); assert.match(jj.telegram.hint, /timeout/); noSecret(jj);
+mockFetch(() => { throw Object.assign(new Error('x'), { name: 'Bad Name!' }); });
+[stt, jj] = await send2({ destinations: TGD });
+assert.equal(jj.telegram.detail, 'Error');
+// Telegram API errors keep Telegram's description + Thai hint
+const tgErr = async (status, description) => { mockFetch(() => jsonRes(status, { ok: false, error_code: status, description })); return (await send2({ destinations: TGD }))[1].telegram; };
+let e = await tgErr(401, 'Unauthorized');
+assert.equal(e.ok, false); assert.equal(e.error, 'HTTP 401'); assert.equal(e.description, 'Unauthorized'); assert.match(e.hint, /token/);
+e = await tgErr(400, 'Bad Request: chat not found');
+assert.equal(e.error, 'HTTP 400'); assert.equal(e.description, 'Bad Request: chat not found'); assert.match(e.hint, /chat id/); assert.match(e.hint, /Start/);
+e = await tgErr(403, 'Forbidden: bot was blocked by the user'); assert.match(e.hint, /บล็อก/);
+e = await tgErr(403, "Forbidden: bot can't initiate conversation with a user"); assert.match(e.hint, /Start/);
+e = await tgErr(400, 'Bad Request: have no rights to send a message'); assert.match(e.hint, /สิทธิ์/);
+e = await tgErr(400, 'Bad Request: not enough rights to send text messages to the chat'); assert.match(e.hint, /สิทธิ์/);
+e = await tgErr(403, 'Forbidden: bot is not a member of the channel chat'); assert.match(e.hint, /เพิ่มบอท/);
+e = await tgErr(404, 'Not Found'); assert.match(e.hint, /token/);
+e = await tgErr(429, 'Too Many Requests: retry after 5'); assert.match(e.hint, /รอ/);
+// a reply that echoes secrets is scrubbed
+e = await tgErr(400, `Bad Request: bad ${SECRET_TOK} at https://api.telegram.org/bot${SECRET_TOK}/x`);
+noSecret(e); assert.ok(e.description.includes('***'));
+// non-JSON error body: status only
+mockFetch(() => new Response('<html>oops</html>', { status: 502 }));
+[stt, jj] = await send2({ destinations: TGD });
+assert.equal(jj.telegram.error, 'HTTP 502'); assert.equal(jj.telegram.description, undefined);
+// redirect reply is reported, not followed
+mockFetch(() => new Response('', { status: 302, headers: { location: 'https://evil.example/' } }));
+[stt, jj] = await send2({ destinations: TGD });
+assert.equal(jj.telegram.error, 'HTTP 302'); assert.match(jj.telegram.hint, /redirect/);
+// Discord: status + Discord's message
+mockFetch(() => jsonRes(404, { message: 'Unknown Webhook', code: 10015 }));
+[stt, jj] = await send2({ destinations: { discordWebhook: SECRET_HOOK } });
+assert.equal(stt, 502); assert.equal(jj.discord.error, 'HTTP 404'); assert.equal(jj.discord.description, 'Unknown Webhook'); assert.match(jj.discord.hint, /webhook/i);
+assert.deepEqual(jj.telegram, { skipped: true }); noSecret(jj);
+mockFetch(() => { throw new TypeError(`bad ${SECRET_HOOK}`); });
+[stt, jj] = await send2({ destinations: { discordWebhook: SECRET_HOOK } });
+assert.equal(jj.discord.error, 'network'); assert.equal(jj.discord.detail, 'TypeError'); noSecret(jj);
+mockFetch(() => jsonRes(429, { message: `limited ${SECRET_HOOK}`, retry_after: 1 }));
+[stt, jj] = await send2({ destinations: { discordWebhook: SECRET_HOOK } });
+assert.equal(jj.discord.error, 'HTTP 429'); noSecret(jj);
+// one room failing does not hide the other room's result
+mockFetch((url) => (url.includes('telegram') ? jsonRes(401, { ok: false, description: 'Unauthorized' }) : new Response('{}')));
+[stt, jj] = await send2({ destinations: { ...TGD, discordWebhook: SECRET_HOOK } });
+assert.equal(stt, 502); assert.equal(jj.telegram.description, 'Unauthorized'); assert.equal(jj.discord.ok, true); noSecret(jj);
+// validation errors name the field and never echo the value
+for (const [d, re] of [
+  [{ telegramToken: 'abc' + SECRET_TOK + ' extra words' }, /bot token/],
+  [{ telegramToken: SECRET_TOK + ' -1001234567' }, /bot token/],
+  [{ telegramToken: '12345:short' }, /bot token/],
+  [{ telegramChatId: 'not a chat id!' }, /chat id/],
+  [{ telegramChatId: 'https://t.me/+AbCdEfGhIjK' }, /chat id/],
+  [{ telegramChatId: 'https://t.me/joinchat/AAAAAAAA' }, /chat id/],
+  [{ discordWebhook: 'https://discord.com/api/webhooks/1/' }, /webhook/],
+  [{ discordWebhook: 'hello' }, /webhook/],
+]) {
+  calls.length = 0;
+  [stt, jj] = await send2({ destinations: d });
+  assert.equal(stt, 400, JSON.stringify(d)); assert.match(jj.error, re); assert.equal(calls.length, 0);
+  for (const v of Object.values(d)) assert.ok(!jj.error.includes(v), 'echoed value');
+}
+// normalization of pasted values (pure functions)
+const plain = '123456789:' + 'A'.repeat(35);
+for (const v of [plain, `  ${plain}\n`, `\n\t${plain}\r\n`, `"${plain}"`, `'${plain}'`, `“${plain}”`, `\`${plain}\``, `<${plain}>`, ZW + plain + ZW, BOM + plain, plain.slice(0, 6) + ZW + plain.slice(6),
+  'bot' + plain, 'BOT' + plain, ` "bot${plain}" `, `https://api.telegram.org/bot${plain}/getMe`, `api.telegram.org/bot${plain}/sendMessage?x=1`, `https://api.telegram.org/bot${plain}/`, plain + ','])
+  assert.equal(normToken(v), plain, JSON.stringify(v));
+assert.equal(normToken(undefined), ''); assert.equal(normToken(5), ''); assert.equal(normToken('   '), '');
+for (const [v, want] of [['-100123456789', '-100123456789'], ['  -1001234567890\n', '-1001234567890'], ['"-100123"', '-100123'], [ZW + '123' + ZW, '123'], ['- 100 123 456', '-100123456'],
+  ['\u2212100123', '-100123'], ['−1001234', '-1001234'], ['@mychannel', '@mychannel'], [' @mychannel ', '@mychannel'], ['mychannel', '@mychannel'],
+  ['https://t.me/mychannel', '@mychannel'], ['t.me/mychannel/', '@mychannel'], ['https://t.me/mychannel/15', '@mychannel'], ['https://t.me/c/1234567890/5', '-1001234567890'], ['https://telegram.me/mychannel', '@mychannel']])
+  assert.equal(normChat(v), want, JSON.stringify(v));
+assert.equal(normHook(` "${hook}" `), hook);
+assert.equal(normHook(`${hook}/`), hook);
+assert.equal(normHook(hook.slice(0, 30) + '\n' + hook.slice(30)), hook);
+assert.equal(normHook(ZW + hook + BOM), hook);
+assert.equal(normHook('discord.com/api/webhooks/123456/abc_DEF-1'), hook);
+// ...and end to end: pasted values are cleaned before sending
+mockFetch(() => new Response('{}'));
+[stt, jj] = await send2({ destinations: { telegramToken: ` "bot${SECRET_TOK}"\n`, telegramChatId: ' https://t.me/c/1234567890/9 ', discordWebhook: `\n${SECRET_HOOK}/?wait=true ` } });
+assert.equal(stt, 200);
+assert.equal(calls[0].url, `https://api.telegram.org/bot${SECRET_TOK}/sendMessage`);
+assert.equal(calls[0].body.chat_id, '-1001234567890');
+assert.equal(calls[1].url, SECRET_HOOK);
+// env values are cleaned too, and cannot alter the URL path
+calls.length = 0;
+await onRequestPost({ request: new Request('http://x/api/send', { method: 'POST', body: JSON.stringify({ passcode: 'pw', symbol: 'XAUUSD', text: 'b 47' }) }), env: { ACCESS_PASSCODE: 'pw', TELEGRAM_BOT_TOKEN: `bot${SECRET_TOK}\n`, TELEGRAM_CHAT_ID: ' 123 \n' }, now: NOW });
+assert.equal(calls[0].url, `https://api.telegram.org/bot${SECRET_TOK}/sendMessage`); assert.equal(calls[0].body.chat_id, '123');
+calls.length = 0;
+await onRequestPost({ request: new Request('http://x/api/send', { method: 'POST', body: JSON.stringify({ passcode: 'pw', symbol: 'XAUUSD', text: 'b 47' }) }), env: { ACCESS_PASSCODE: 'pw', TELEGRAM_BOT_TOKEN: 'a/../b?x#', TELEGRAM_CHAT_ID: '1' }, now: NOW });
+assert.equal(calls[0].url, 'https://api.telegram.org/bota%2F..%2Fb%3Fx%23/sendMessage');
+console.log('diagnostics ok');
 console.log('all tests passed');

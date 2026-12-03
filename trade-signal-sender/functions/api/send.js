@@ -309,33 +309,89 @@ export function validate(b) {
   return { value: { symbol, side, entry, add, sl, tp, note, datetime: dt } }
 }
 
-const str = (v) => (typeof v === 'string' ? v.trim() : '')
+// ---- pasted-value normalization (shared rules with public/index.html) ----
+// zero-width / bidi / BOM chars are invisible after copy-paste and break URLs and regexes
+const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF\u00AD\u202A-\u202E\u2066-\u2069]/g
+const LEAD = /^[\s"'`“”‘’‹›«»<>()[\]]+/
+const TRAIL = /[\s"'`“”‘’‹›«»<>()[\].,;]+$/
+// removes invisible chars and surrounding whitespace/newlines/quotes/brackets/trailing punctuation
+export const cleanPaste = (v) =>
+  typeof v === 'string'
+    ? v.replace(INVISIBLE, '').replace(LEAD, '').replace(TRAIL, '')
+    : ''
+// Accepts: "123:AAA", "bot123:AAA", "https://api.telegram.org/bot123:AAA/getMe". Returns the token candidate.
+export function normToken(v) {
+  let s = cleanPaste(v)
+  const m = /api\.telegram\.org\/bot([^/\s?#]+)/i.exec(s)
+  if (m) s = cleanPaste(m[1])
+  return s.replace(/^bot(?=\d)/i, '')
+}
+// Accepts: "-100123", "- 100 123", "@name", "name", "https://t.me/name", "https://t.me/c/123/45" (=> -100123).
+export function normChat(v) {
+  let s = cleanPaste(v).replace(/[\u2212\u2012-\u2015]/g, '-')
+  const m = /^(?:https?:\/\/)?(?:www\.)?(?:t|telegram)\.me\/(.+)$/i.exec(s)
+  if (m) {
+    const path = m[1].split(/[?#]/)[0]
+    const c = /^c\/(\d+)(?:\/.*)?$/.exec(path)
+    const u = /^([A-Za-z][A-Za-z0-9_]{4,31})\/?(?:\d+\/?)?$/.exec(path)
+    if (c) return '-100' + c[1]
+    if (u && !/^(joinchat|addlist|share|socks|proxy)$/i.test(u[1])) return '@' + u[1]
+    return s // invite links etc. cannot be used as chat id: fails validation
+  }
+  if (/^-?[\d\s]+$/.test(s)) return s.replace(/\s+/g, '')
+  if (/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(s)) return '@' + s
+  return s
+}
+// Webhook URLs never contain whitespace, so a line-wrapped paste is joined; scheme is added when omitted.
+export function normHook(v) {
+  let s = cleanPaste(v).replace(/\s+/g, '').replace(/\/+$/, '')
+  if (/^(?:ptb\.|canary\.)?discord(?:app)?\.com\//i.test(s)) s = 'https://' + s
+  return s
+}
+
 // Validates destinations supplied by the browser (untrusted). Empty fields are skipped (fall back to env).
+// Error texts name the field and never echo the submitted value.
 export function validateDestinations(d) {
   if (d === undefined || d === null) return { value: {} }
   if (typeof d !== 'object' || Array.isArray(d))
     return { error: 'destinations ไม่ถูกต้อง' }
   const out = {}
-  const token = str(d.telegramToken),
-    chat = str(d.telegramChatId),
-    hook = str(d.discordWebhook)
+  const token = normToken(d.telegramToken),
+    chat = normChat(d.telegramChatId),
+    hook = normHook(d.discordWebhook)
   if (token) {
+    if (/[\s,;]/.test(token))
+      return {
+        error:
+          'Telegram bot token ไม่ถูกต้อง: มีข้อความอื่นปนอยู่ (เว้นวรรค/ขึ้นบรรทัดใหม่/ลูกน้ำ) ใส่เฉพาะ token ในช่องนี้ และใส่ chat id ในช่อง chat id',
+      }
     if (!/^\d{5,15}:[A-Za-z0-9_-]{30,50}$/.test(token))
-      return { error: 'Telegram bot token ไม่ถูกต้อง' }
+      return {
+        error:
+          'Telegram bot token ไม่ถูกต้อง: ต้องเป็นรูปแบบ 123456789:AAxxxx คัดลอกจาก @BotFather (ไม่ต้องมีคำว่า bot นำหน้า)',
+      }
     out.telegramToken = token
   }
   if (chat) {
     if (!/^(-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$/.test(chat))
-      return { error: 'Telegram chat id ไม่ถูกต้อง' }
+      return {
+        error:
+          'Telegram chat id ไม่ถูกต้อง: ต้องเป็นตัวเลข (เช่น 123456789 หรือ -1001234567890) หรือ @ชื่อchannel',
+      }
     out.telegramChatId = chat
   }
   if (hook) {
+    const bad = {
+      error:
+        'Discord webhook ไม่ถูกต้อง: ต้องเป็น https://discord.com/api/webhooks/<id>/<token>',
+    }
     let u
     try {
       u = new URL(hook)
     } catch {
-      return { error: 'Discord webhook ไม่ถูกต้อง' }
+      return bad
     }
+    const path = u.pathname.replace(/\/+$/, '')
     const okHost =
       /^(discord|discordapp)\.com$/.test(u.hostname) ||
       /^(ptb|canary)\.discord\.com$/.test(u.hostname)
@@ -345,28 +401,124 @@ export function validateDestinations(d) {
       u.port ||
       u.username ||
       u.password ||
-      !/^\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+$/.test(u.pathname)
+      !/^\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+$/.test(path)
     )
-      return {
-        error: 'Discord webhook ต้องเป็น https://discord.com/api/webhooks/...',
-      }
-    out.discordWebhook = u.origin + u.pathname
+      return bad
+    out.discordWebhook = u.origin + path
   }
   return { value: out }
 }
-async function post(url, body) {
+
+// ---- sending + diagnostics ----
+// Never put a token, webhook URL or request URL in a result: scrub anything coming from a remote reply.
+const scrub = (text, secrets) => {
+  let t = String(text ?? '').replace(/\s+/g, ' ').slice(0, 200)
+  for (const x of secrets) if (x && x.length >= 3) t = t.split(x).join('***')
+  return t
+    .replace(/\d{5,15}:[A-Za-z0-9_-]{20,}/g, '***')
+    .replace(/https?:\/\/\S*/gi, '***')
+    .replace(/(?:api\.telegram\.org|discord(?:app)?\.com)\S*/gi, '***')
+    .trim()
+}
+const has = (t, ...needles) => needles.some((n) => t.includes(n))
+function telegramHint(status, desc) {
+  const t = desc.toLowerCase()
+  if (status === 401 || has(t, 'unauthorized'))
+    return 'bot token ไม่ถูกต้องหรือถูกยกเลิก: คัดลอก token จาก @BotFather ใหม่ (ไม่ต้องมีคำว่า bot นำหน้า)'
+  if (status === 404 && has(t, 'not found') && !has(t, 'chat'))
+    return 'ไม่พบบอทนี้: ตรวจ bot token ว่าครบและถูกต้อง'
+  if (has(t, 'chat not found'))
+    return 'ไม่พบห้อง: chat id ผิด หรือบอทยังไม่ได้ถูกเพิ่มเข้าห้อง (ถ้าเป็นแชทส่วนตัว ต้องกด Start กับบอทก่อน)'
+  if (has(t, 'bot was blocked'))
+    return 'ผู้ใช้บล็อกบอทอยู่: เลิกบล็อกแล้วกด Start กับบอทใหม่'
+  if (has(t, "can't initiate conversation", 'cannot initiate conversation'))
+    return 'บอทส่งหาผู้ใช้ที่ยังไม่เคยกด Start ไม่ได้: เปิดแชทกับบอทแล้วกด Start ก่อน'
+  if (has(t, 'bot was kicked', 'bot is not a member', 'bot is not a participant'))
+    return 'บอทไม่ได้อยู่ในห้องนี้แล้ว: เพิ่มบอทเข้าห้องอีกครั้ง'
+  if (has(t, 'not enough rights', 'have no rights', 'administrator rights', 'need to be an administrator', 'chat_write_forbidden'))
+    return 'บอทไม่มีสิทธิ์ส่งข้อความในห้อง: ตั้งบอทเป็นแอดมินที่มีสิทธิ์โพสต์ (ถ้าเป็น channel) หรืออนุญาตให้ส่งข้อความ'
+  if (has(t, 'upgraded to a supergroup'))
+    return 'กลุ่มถูกอัปเกรดเป็น supergroup แล้ว: chat id เปลี่ยนเป็นเลขใหม่ขึ้นต้น -100 (ดูจาก getUpdates)'
+  if (has(t, 'user is deactivated'))
+    return 'บัญชีผู้รับถูกปิดใช้งาน'
+  if (has(t, 'chat_id is empty'))
+    return 'chat id ว่าง: ใส่ chat id'
+  if (status === 429 || has(t, 'too many requests'))
+    return 'ส่งถี่เกินไป: รอสักครู่แล้วลองใหม่'
+  if (status >= 500) return 'Telegram ขัดข้องชั่วคราว: ลองใหม่อีกครั้ง'
+  return ''
+}
+function discordHint(status, desc) {
+  const t = desc.toLowerCase()
+  if (status === 404 || has(t, 'unknown webhook'))
+    return 'ไม่พบ webhook: ถูกลบไปแล้วหรือ URL ผิด สร้าง/คัดลอก Webhook URL ใหม่จาก Integrations → Webhooks'
+  if (status === 401 || has(t, 'invalid webhook token'))
+    return 'webhook token ไม่ถูกต้อง: คัดลอก Webhook URL ใหม่ทั้งเส้น'
+  if (status === 403)
+    return 'webhook ไม่มีสิทธิ์ส่งในห้องนี้: ตรวจสิทธิ์ของห้อง/สร้าง webhook ใหม่'
+  if (status === 429 || has(t, 'rate limit'))
+    return 'ส่งถี่เกินไป: รอสักครู่แล้วลองใหม่'
+  if (status === 400)
+    return 'Discord ไม่รับข้อความนี้: ดูรายละเอียดด้านบน'
+  if (status >= 500) return 'Discord ขัดข้องชั่วคราว: ลองใหม่อีกครั้ง'
+  return ''
+}
+const NET_HINT = {
+  timeout: 'ติดต่อปลายทางนานเกินไป (timeout): ลองใหม่อีกครั้ง',
+  TypeError: 'server ติดต่อปลายทางไม่ได้ (TypeError): ลองใหม่ ถ้ายังเป็นเหมือนเดิมแจ้งผู้ดูแล',
+}
+// kind: 'telegram' | 'discord'. Result: {ok:true} | {ok:false, error, description?, hint?}
+async function post(url, body, kind, secrets = []) {
+  let r
   try {
-    const r = await fetch(url, {
+    r = await fetch(url, {
       method: 'POST',
-      redirect: 'error',
+      // Workers does not implement redirect:'error' (throws TypeError before any request); 'manual' + status check
+      redirect: 'manual',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
+      signal:
+        typeof AbortSignal !== 'undefined' && AbortSignal.timeout
+          ? AbortSignal.timeout(10000)
+          : undefined,
     })
-    return r.ok ? { ok: true } : { ok: false, error: `HTTP ${r.status}` }
-  } catch {
-    return { ok: false, error: 'network' }
+  } catch (e) {
+    // only the error class name is reported: messages can contain the URL
+    const n = e && typeof e.name === 'string' ? e.name : ''
+    const detail =
+      n === 'TimeoutError' || n === 'AbortError'
+        ? 'timeout'
+        : /^[A-Za-z]{1,30}$/.test(n)
+          ? n
+          : 'Error'
+    const out = { ok: false, error: 'network', detail }
+    out.hint = NET_HINT[detail] || `ติดต่อปลายทางไม่ได้ (${detail})`
+    return out
   }
+  if (r.ok) return { ok: true }
+  let desc = ''
+  try {
+    const j = JSON.parse(await r.text())
+    desc = scrub(kind === 'telegram' ? j.description : j.message, secrets)
+  } catch {}
+  const out = { ok: false, error: `HTTP ${r.status}` }
+  if (desc) out.description = desc
+  const hint =
+    r.status >= 300 && r.status < 400
+      ? 'ปลายทางตอบ redirect (ไม่ตามไปให้): ตรวจ URL/token'
+      : kind === 'telegram'
+        ? telegramHint(r.status, desc)
+        : discordHint(r.status, desc)
+  if (hint) out.hint = hint
+  return out
 }
+// Lenient clean-up for env-provided values (not format-validated, they come from the owner)
+const envTok = (v) => normToken(typeof v === 'string' ? v : '')
+const envChat = (v) => cleanPaste(typeof v === 'string' ? v : '')
+const envHook = (v) => normHook(typeof v === 'string' ? v : '')
+// token has ':' and [A-Za-z0-9_-] only after validation; encode anything else so it cannot alter the URL path
+const tgUrl = (token) =>
+  `https://api.telegram.org/bot${encodeURIComponent(token).replace(/%3A/gi, ':')}/sendMessage`
 
 // `now` is an optional clock override (used by tests)
 export async function onRequestPost({ request, env, now }) {
@@ -383,9 +535,9 @@ export async function onRequestPost({ request, env, now }) {
   const d = validateDestinations(body.destinations)
   if (d.error) return json({ error: d.error }, 400)
   const pick = (own, fromEnv) => ({ v: own || fromEnv, env: !own && !!fromEnv })
-  const tokenR = pick(d.value.telegramToken, env.TELEGRAM_BOT_TOKEN)
-  const chatR = pick(d.value.telegramChatId, env.TELEGRAM_CHAT_ID)
-  const hookR = pick(d.value.discordWebhook, env.DISCORD_WEBHOOK_URL)
+  const tokenR = pick(d.value.telegramToken, envTok(env.TELEGRAM_BOT_TOKEN))
+  const chatR = pick(d.value.telegramChatId, envChat(env.TELEGRAM_CHAT_ID))
+  const hookR = pick(d.value.discordWebhook, envHook(env.DISCORD_WEBHOOK_URL))
   if (tokenR.env || chatR.env || hookR.env) {
     if (!env.ACCESS_PASSCODE)
       return json({ error: 'server ยังไม่ได้ตั้ง ACCESS_PASSCODE' }, 500)
@@ -462,18 +614,22 @@ export async function onRequestPost({ request, env, now }) {
     return json({ error: 'ยังไม่ได้ตั้งค่าห้องปลายทางเลย ตั้งค่า Telegram หรือ Discord อย่างน้อย 1 ห้องใน "ตั้งค่าห้องปลายทาง"' }, 400)
 
   const SKIPPED = { skipped: true }
+  const hookId = hook ? hook.split('/').pop() : ''
+  const secrets = [token, hook, hookId]
   const [telegram, discord] = await Promise.all([
     token
-      ? post(`https://api.telegram.org/bot${token}/sendMessage`, {
-          chat_id: chat,
-          text,
-        })
+      ? post(tgUrl(token), { chat_id: chat, text }, 'telegram', secrets)
       : SKIPPED,
     hook
-      ? post(hook, {
-          content: '```\n' + text.replace(/```/g, "'''") + '\n```',
-          allowed_mentions: { parse: [] },
-        })
+      ? post(
+          hook,
+          {
+            content: '```\n' + text.replace(/```/g, "'''") + '\n```',
+            allowed_mentions: { parse: [] },
+          },
+          'discord',
+          secrets,
+        )
       : SKIPPED,
   ])
   const failed = [telegram, discord].some((x) => !x.skipped && !x.ok)

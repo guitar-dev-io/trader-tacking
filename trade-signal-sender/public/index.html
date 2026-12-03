@@ -482,6 +482,39 @@
           telegramChatId: 'tgChat',
           discordWebhook: 'dcHook',
         }
+      // Pasted-value clean-up (same rules as functions/api/send.js; the server re-checks everything)
+      const cleanPaste = (v) =>
+        String(v ?? '')
+          .replace(/[\u200B-\u200D\u2060\uFEFF\u00AD\u202A-\u202E\u2066-\u2069]/g, '')
+          .replace(/^[\s"'`“”‘’‹›«»<>()[\]]+/, '')
+          .replace(/[\s"'`“”‘’‹›«»<>()[\].,;]+$/, '')
+      const norm = {
+        telegramToken: (v) => {
+          let t = cleanPaste(v)
+          const m = /api\.telegram\.org\/bot([^/\s?#]+)/i.exec(t)
+          if (m) t = cleanPaste(m[1])
+          return t.replace(/^bot(?=\d)/i, '')
+        },
+        telegramChatId: (v) => {
+          const t = cleanPaste(v).replace(/[\u2212\u2012-\u2015]/g, '-')
+          const m = /^(?:https?:\/\/)?(?:www\.)?(?:t|telegram)\.me\/(.+)$/i.exec(t)
+          if (m) {
+            const path = m[1].split(/[?#]/)[0]
+            const c = /^c\/(\d+)(?:\/.*)?$/.exec(path)
+            const u = /^([A-Za-z][A-Za-z0-9_]{4,31})\/?(?:\d+\/?)?$/.exec(path)
+            if (c) return '-100' + c[1]
+            if (u && !/^(joinchat|addlist|share|socks|proxy)$/i.test(u[1])) return '@' + u[1]
+            return t
+          }
+          if (/^-?[\d\s]+$/.test(t)) return t.replace(/\s+/g, '')
+          if (/^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(t)) return '@' + t
+          return t
+        },
+        discordWebhook: (v) => {
+          const t = cleanPaste(v).replace(/\s+/g, '').replace(/\/+$/, '')
+          return /^(?:ptb\.|canary\.)?discord(?:app)?\.com\//i.test(t) ? 'https://' + t : t
+        },
+      }
       const get = (k) => {
         try {
           return ls.getItem(k) || ''
@@ -497,7 +530,10 @@
       for (const [k, id] of Object.entries(els)) {
         const el = document.getElementById(id)
         el.value = get('ts.' + k)
-        el.addEventListener('change', () => set('ts.' + k, el.value.trim()))
+        el.addEventListener('change', () => {
+          el.value = norm[k](el.value)
+          set('ts.' + k, el.value)
+        })
       }
       document.getElementById('clearSettings').onclick = () => {
         for (const [k, id] of Object.entries(els)) {
@@ -581,7 +617,7 @@
           }
           const destinations = {}
           for (const [k, id] of Object.entries(els)) {
-            const v = document.getElementById(id).value.trim()
+            const v = norm[k](document.getElementById(id).value)
             if (v) destinations[k] = v
           }
           body.destinations = destinations
@@ -593,8 +629,16 @@
             body: JSON.stringify(body),
           })
           const j = await r.json().catch(() => ({}))
-          const line = (n, v) =>
-            `${n}: ${v && v.skipped ? 'ข้าม (ไม่ได้ตั้งค่า)' : v && v.ok ? 'ส่งแล้ว' : 'ล้มเหลว' + (v && v.error ? ' (' + v.error + ')' : '')}`
+          const line = (n, v) => {
+            if (v && v.skipped) return `${n}: ข้าม (ไม่ได้ตั้งค่า)`
+            if (v && v.ok) return `${n}: ส่งแล้ว`
+            const why = v
+              ? [v.error === 'network' && v.detail ? 'network: ' + v.detail : v.error, v.description]
+                  .filter(Boolean)
+                  .join(': ')
+              : ''
+            return `${n}: ล้มเหลว${why ? ' (' + why + ')' : ''}${v && v.hint ? '\n   → ' + v.hint : ''}`
+          }
           if (j.telegram || j.discord) {
             s.textContent =
               line('Telegram', j.telegram) + '\n' + line('Discord', j.discord)
