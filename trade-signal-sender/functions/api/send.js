@@ -444,19 +444,29 @@ export async function onRequestPost({ request, env, now }) {
   const chat = d.value.telegramChatId || env.TELEGRAM_CHAT_ID
   const hook = d.value.discordWebhook || env.DISCORD_WEBHOOK_URL
 
+  // A room is optional: no config => skipped. Half-filled Telegram (token xor chat id) is an error, not a skip.
+  if (token && !chat)
+    return json({ error: 'Telegram: ใส่ bot token แล้ว แต่ยังไม่มี chat id (ใส่ chat id หรือลบ token ออกถ้าไม่ใช้ห้องนี้)' }, 400)
+  if (chat && !token)
+    return json({ error: 'Telegram: ใส่ chat id แล้ว แต่ยังไม่มี bot token (ใส่ token หรือลบ chat id ออกถ้าไม่ใช้ห้องนี้)' }, 400)
+  if (!token && !hook)
+    return json({ error: 'ยังไม่ได้ตั้งค่าห้องปลายทางเลย ตั้งค่า Telegram หรือ Discord อย่างน้อย 1 ห้องใน "ตั้งค่าห้องปลายทาง"' }, 400)
+
+  const SKIPPED = { skipped: true }
   const [telegram, discord] = await Promise.all([
-    token && chat
+    token
       ? post(`https://api.telegram.org/bot${token}/sendMessage`, {
           chat_id: chat,
           text,
         })
-      : { ok: false, error: 'not configured' },
+      : SKIPPED,
     hook
       ? post(hook, {
           content: '```\n' + text.replace(/```/g, "'''") + '\n```',
           allowed_mentions: { parse: [] },
         })
-      : { ok: false, error: 'not configured' },
+      : SKIPPED,
   ])
-  return json({ telegram, discord, context }, telegram.ok && discord.ok ? 200 : 502)
+  const failed = [telegram, discord].some((x) => !x.skipped && !x.ok)
+  return json({ telegram, discord, context }, failed ? 502 : 200)
 }

@@ -597,13 +597,18 @@
           })
           const j = await r.json().catch(() => ({}))
           const line = (n, v) =>
-            `${n}: ${v && v.ok ? 'สำเร็จ' : 'ล้มเหลว' + (v && v.error ? ' (' + v.error + ')' : '')}`
+            `${n}: ${v && v.skipped ? 'ข้าม (ไม่ได้ตั้งค่า)' : v && v.ok ? 'ส่งแล้ว' : 'ล้มเหลว' + (v && v.error ? ' (' + v.error + ')' : '')}`
           if (j.telegram || j.discord) {
             s.textContent =
               line('Telegram', j.telegram) + '\n' + line('Discord', j.discord)
-            s.className = j.telegram?.ok && j.discord?.ok ? 'ok' : 'err'
-            // on full success: remember the order, clear the input for the next piece
-            if (quick.checked && j.telegram?.ok && j.discord?.ok && j.context) {
+            // success = every configured room sent (skipped rooms are not failures)
+            const rooms = [j.telegram, j.discord]
+            const allOk =
+              rooms.every((v) => v && (v.ok || v.skipped)) &&
+              rooms.some((v) => v && v.ok)
+            s.className = allOk ? 'ok' : 'err'
+            // on success: remember the order, clear the input for the next piece
+            if (quick.checked && allOk && j.context) {
               setCtx(j.context)
               q.value = ''
             }

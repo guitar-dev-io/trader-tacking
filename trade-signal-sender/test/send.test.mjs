@@ -47,9 +47,9 @@ assert.equal(await st('[]'), 400);
 // unconfigured channel
 calls.length = 0;
 r = await onRequestPost({ request: req(good).request, env: { ACCESS_PASSCODE: 'pw', DISCORD_WEBHOOK_URL: 'https://discord.test/hook' } });
-assert.equal(r.status, 502);
+assert.equal(r.status, 200); // unconfigured room is skipped, not an error
 j = await r.json();
-assert.deepEqual(j.telegram, { ok: false, error: 'not configured' }); assert.equal(j.discord.ok, true);
+assert.deepEqual(j.telegram, { skipped: true }); assert.equal(j.discord.ok, true);
 // browser-supplied destinations override env, and work without env
 calls.length = 0;
 r = await onRequestPost({ request: req({ ...good, destinations: { telegramToken: tok, telegramChatId: '@mychannel', discordWebhook: hook + '?x=1' } }).request, env: { ACCESS_PASSCODE: 'pw' } });
@@ -259,4 +259,59 @@ for (const [t, re] of [
 assert.equal((await pc({ text: 'b 47\nsl 35', side: 'SELL' }))[0], 400);
 assert.equal((await pc({ text: 'b 47\nsl 35', passcode: 'bad' }))[0], 401);
 assert.equal(calls.length, 0);
+// --- optional rooms: unconfigured room is skipped; only configured rooms are sent ---
+const TG = { telegramToken: tok, telegramChatId: '555' };
+const send = async (b, e) => { calls.length = 0; const x = await onRequestPost({ request: req({ passcode: 'pw', symbol: 'XAUUSD', ...b }).request, env: { ACCESS_PASSCODE: 'pw', ...e }, now: NOW }); return [x.status, await x.json()]; };
+const DC = { DISCORD_WEBHOOK_URL: 'https://discord.test/hook' };
+const TGENV = { TELEGRAM_BOT_TOKEN: 'TOK', TELEGRAM_CHAT_ID: '123' };
+// only Discord (env, then browser-set), all paths
+for (const b of [good, { text: 'xauusd buy 2350 sl 2340' }, { text: 'b 47' }, { text: 'b 47\nsl 35' }]) {
+  [stt, jj] = await send(b, DC);
+  assert.equal(stt, 200, JSON.stringify(b));
+  assert.deepEqual(jj.telegram, { skipped: true }); assert.equal(jj.discord.ok, true);
+  assert.deepEqual(calls.map((c) => c.url), ['https://discord.test/hook']);
+  assert.ok(jj.context);
+}
+[stt, jj] = await send({ ...good, destinations: { discordWebhook: hook } }, {});
+assert.equal(stt, 200); assert.deepEqual(calls.map((c) => c.url), [hook]);
+// only Telegram (env, then browser-set), all paths
+for (const b of [good, { text: 'xauusd buy 2350 sl 2340' }, { text: 'b 47' }, { text: 'b 47\nsl 35' }]) {
+  [stt, jj] = await send(b, TGENV);
+  assert.equal(stt, 200, JSON.stringify(b));
+  assert.deepEqual(jj.discord, { skipped: true }); assert.equal(jj.telegram.ok, true);
+  assert.deepEqual(calls.map((c) => c.url), ['https://api.telegram.org/botTOK/sendMessage']);
+}
+[stt, jj] = await send({ ...good, destinations: TG }, {});
+assert.equal(stt, 200); assert.deepEqual(calls.map((c) => c.url), [`https://api.telegram.org/bot${tok}/sendMessage`]);
+// per-field priority: browser chat id + env token => half from each is fine
+[stt, jj] = await send({ ...good, destinations: { telegramChatId: '999' } }, TGENV);
+assert.equal(stt, 200); assert.equal(calls[0].body.chat_id, '999'); assert.equal(calls[0].url, 'https://api.telegram.org/botTOK/sendMessage');
+// short-piece context advances when the only configured room succeeds
+[stt, jj] = await send({ text: 'b 47' }, DC);
+[stt, jj] = await send({ text: 'เติม 45', context: jj.context }, DC);
+assert.equal(stt, 200); assert.deepEqual(jj.context.add, [45]);
+// none configured: clear error, nothing sent
+for (const b of [good, { text: 'xauusd buy 2350 sl 2340' }, { text: 'b 47' }, { text: 'b 47\nsl 35' }, { ...good, destinations: {} }]) {
+  [stt, jj] = await send(b, {});
+  assert.equal(stt, 400, JSON.stringify(b)); assert.match(jj.error, /อย่างน้อย 1 ห้อง/);
+  assert.equal(jj.telegram, undefined); assert.equal(calls.length, 0);
+}
+// half-filled Telegram: validation error naming the missing field, nothing sent (even if Discord is set)
+[stt, jj] = await send({ ...good, destinations: { telegramToken: tok } }, DC);
+assert.equal(stt, 400); assert.match(jj.error, /chat id/); assert.equal(calls.length, 0);
+[stt, jj] = await send({ ...good, destinations: { telegramChatId: '555' } }, DC);
+assert.equal(stt, 400); assert.match(jj.error, /bot token/); assert.equal(calls.length, 0);
+[stt, jj] = await send(good, { TELEGRAM_BOT_TOKEN: 'TOK', ...DC }); // env half-filled
+assert.equal(stt, 400); assert.match(jj.error, /chat id/); assert.equal(calls.length, 0);
+// a configured room that fails is still a failure (502); the other configured room is still sent
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); return new Response('', { status: url.includes('telegram') ? 500 : 200 }); };
+[stt, jj] = await send(good, { ...TGENV, ...DC });
+assert.equal(stt, 502); assert.equal(jj.telegram.ok, false); assert.equal(jj.discord.ok, true);
+[stt, jj] = await send(good, TGENV); // only Telegram configured and it fails => 502, Discord skipped
+assert.equal(stt, 502); assert.equal(jj.telegram.ok, false); assert.deepEqual(jj.discord, { skipped: true });
+globalThis.fetch = async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); return new Response('', { status: url.includes('discord') ? 500 : 200 }); };
+[stt, jj] = await send({ text: 'b 47' }, { ...TGENV, ...DC });
+assert.equal(stt, 502); assert.equal(jj.discord.ok, false); assert.equal(jj.telegram.ok, true);
+globalThis.fetch = realFetch;
 console.log('all tests passed');
