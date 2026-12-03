@@ -226,4 +226,37 @@ assert.equal((await pc({ text: 'b 47', destinations: { discordWebhook: 'https://
 assert.equal(calls.length, 0);
 assert.equal((await pc({ text: 'b 47', destinations: { discordWebhook: hook } }))[0], 200);
 assert.ok(calls.some((c) => c.url === hook));
+
+// --- multi-line: one piece per line => ONE combined message ---
+[stt, jj] = await pc({ text: 'b 47\nเติม 45\nเติม 40\nsl 35' });
+assert.equal(stt, 200);
+assert.equal(calls.length, 2);
+const comb = '🟢 BUY XAUUSD\n📅 15/05/2025 14:30\nจุดเข้า: 47\nจุดเติม 1: 45\nจุดเติม 2: 40\nSL: 35';
+assert.equal(calls[0].body.text, comb);
+assert.equal(calls[1].body.content, '```\n' + comb + '\n```');
+assert.deepEqual(jj.context, { symbol: 'XAUUSD', side: 'BUY', entry: 47, add: [45, 40], sl: 35, tp: null });
+// CRLF, blank lines, tp, inline symbol, out-of-order lines, SELL
+[stt, jj] = await pc({ text: 's eurusd 100\r\n\r\nsl 105\r\nเติม 102 101\r\ntp 90' });
+assert.equal(stt, 200);
+assert.equal(calls[0].body.text, '🔴 SELL EURUSD\n📅 15/05/2025 14:30\nจุดเข้า: 100\nจุดเติม 1: 101\nจุดเติม 2: 102\nSL: 105\nTP: 90');
+assert.equal(jj.context.symbol, 'EURUSD');
+// errors send nothing
+for (const [t, re] of [
+  ['เติม 45\nsl 35', /บรรทัดแรก/],
+  ['b 47\nเติม 45', /ต้องมี sl/],
+  ['b 47\nเติม 48\nsl 35', /บรรทัดที่ 2.*ต่ำกว่า Entry/],
+  ['b 47\nเติม 45\nsl 46', /บรรทัดที่ 3/],
+  ['b 47\nsl 35\nเติม 30', /บรรทัดที่ 3.*ระหว่าง/],
+  ['b 47\nsl 48', /บรรทัดที่ 2/],
+  ['b 47\nb 46\nsl 40', /บรรทัดเดียว/],
+  ['b 47\nhello\nsl 40', /บรรทัดที่ 2 อ่านไม่ออก/],
+  ['b 47\nxauusd buy 2350 sl 2340', /บรรทัดที่ 2 อ่านไม่ออก/],
+  ['b 47\ntp 40\nsl 35', /บรรทัดที่ 2/],
+]) {
+  [stt, jj] = await pc({ text: t });
+  assert.equal(stt, 400, t); assert.match(jj.error, re, t); assert.equal(calls.length, 0);
+}
+assert.equal((await pc({ text: 'b 47\nsl 35', side: 'SELL' }))[0], 400);
+assert.equal((await pc({ text: 'b 47\nsl 35', passcode: 'bad' }))[0], 401);
+assert.equal(calls.length, 0);
 console.log('all tests passed');

@@ -97,8 +97,11 @@
         font-size: 20px;
         margin: 0;
       }
+      #q {
+        resize: vertical;
+        font-family: inherit;
+      }
       button,
-      #q,
       summary {
         min-height: 48px;
       }
@@ -150,14 +153,15 @@
       </div>
       <div class="qonly hint" id="ctxView"></div>
       <label class="qonly"
-        >ข้อความสัญญาณ<input
+        >ข้อความสัญญาณ<textarea
           id="q"
+          rows="2"
           autocomplete="off"
           autocapitalize="none"
-          placeholder="XAUUSD buy 2350 add 2340 2330 sl 2320 tp 2370"
-        />
+          placeholder="b 47"
+        ></textarea>
         <span class="hint"
-          >บรรทัดเดียวทั้งออเดอร์ (กด Enter) หรือส่งทีละชิ้น: b 47 &rarr; เติม 45 &rarr; เติม 40 &rarr; sl 35 (tp 60 ได้). s = ขาย. พิมพ์ ใหม่ หรือกด "ออเดอร์ใหม่" เพื่อเริ่มออเดอร์ใหม่</span
+          >บรรทัดเดียวทั้งออเดอร์ (กด Enter) หรือส่งทีละชิ้น: b 47 &rarr; เติม 45 &rarr; เติม 40 &rarr; sl 35 (tp 60 ได้). s = ขาย. Shift+Enter = ขึ้นบรรทัดใหม่: พิมพ์หลายบรรทัด (บรรทัดละชิ้น b/เติม/sl) แล้วกด Enter = ส่งเป็นข้อความเดียว. พิมพ์ ใหม่ หรือกด "ออเดอร์ใหม่" เพื่อเริ่มออเดอร์ใหม่</span
         ></label
       >
       <div class="row full">
@@ -340,7 +344,7 @@
         set('ts.quick', quick.checked ? '' : '0')
       }
       q.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
           e.preventDefault()
           f.requestSubmit()
         }

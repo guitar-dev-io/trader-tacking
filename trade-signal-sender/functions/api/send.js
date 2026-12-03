@@ -241,6 +241,24 @@ export function applyPiece(piece, ctx, symbolFallback) {
   }
   return { context: next, lines }
 }
+// Multi-line text, one piece per line (first line = b/s entry). Returns { error } or { context } (all lines applied in order).
+export function applyLines(text, symbolFallback) {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+  let ctx = null
+  for (let i = 0; i < lines.length; i++) {
+    const piece = parsePiece(lines[i])
+    if (!piece) return { error: `บรรทัดที่ ${i + 1} อ่านไม่ออก: "${lines[i].slice(0, 40)}" (ต้องเป็น b/s, เติม, sl, tp บรรทัดละชิ้น)` }
+    if (i === 0 && piece.kind !== 'entry') return { error: 'หลายบรรทัด: บรรทัดแรกต้องเป็นจุดเข้า เช่น b 47' }
+    if (i > 0 && piece.kind === 'entry') return { error: `บรรทัดที่ ${i + 1}: มีจุดเข้าได้บรรทัดเดียว` }
+    const a = applyPiece(piece, ctx, symbolFallback)
+    if (a.error) return { error: `บรรทัดที่ ${i + 1}: ${a.error}` }
+    ctx = a.context
+  }
+  if (ctx.sl === null) return { error: 'หลายบรรทัด: ต้องมี sl (เช่น sl 35) หรือส่งทีละบรรทัด' }
+  const buy = ctx.side === 'BUY'
+  ctx.add.sort((x, y) => (buy ? y - x : x - y)) // nearest to entry first, as in the full template
+  return { context: ctx }
+}
 export function validate(b) {
   const symbol = String(b.symbol || '')
     .trim()
@@ -365,8 +383,18 @@ export async function onRequestPost({ request, env, now }) {
     return json({ error: 'passcode ไม่ถูกต้อง' }, 401)
   const dt = formatBangkok(now ?? new Date())
   let text, context
-  const piece = typeof body.text === 'string' ? parsePiece(body.text) : null
-  if (piece) {
+  const multi = typeof body.text === 'string' && body.text.trim().split(/\r?\n/).filter((l) => l.trim()).length > 1
+  const piece = typeof body.text === 'string' && !multi ? parsePiece(body.text) : null
+  if (multi) {
+    if (body.text.length > 1000) return json({ error: 'ข้อความยาวเกินไป' }, 400)
+    const btn = String(body.side || '').toUpperCase()
+    const a = applyLines(body.text, body.symbol)
+    if (a.error) return json({ error: a.error }, 400)
+    if ((btn === 'BUY' || btn === 'SELL') && btn !== a.context.side)
+      return json({ error: `ข้อความระบุ ${a.context.side} แต่กดปุ่ม ${btn} กรุณาตรวจสอบ` }, 400)
+    context = a.context
+    text = buildMessage({ ...context, datetime: dt })
+  } else if (piece) {
     const c = validateContext(body.context)
     if (c.error) return json({ error: c.error }, 400)
     const btn = String(body.side || '').toUpperCase()
