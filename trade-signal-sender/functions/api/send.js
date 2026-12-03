@@ -1,5 +1,6 @@
 // Cloudflare Pages Function: POST /api/send
 // Env: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, DISCORD_WEBHOOK_URL, ACCESS_PASSCODE
+// Request may also carry body.destinations {telegramToken, telegramChatId, discordWebhook}; these override env per field.
 
 const json = (obj, status = 200) =>
   new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json' } });
@@ -48,9 +49,34 @@ export function validate(b) {
   return { value: { symbol, side, entry, sl, tp, note } };
 }
 
+const str = (v) => (typeof v === 'string' ? v.trim() : '');
+// Validates destinations supplied by the browser (untrusted). Empty fields are skipped (fall back to env).
+export function validateDestinations(d) {
+  if (d === undefined || d === null) return { value: {} };
+  if (typeof d !== 'object' || Array.isArray(d)) return { error: 'destinations ไม่ถูกต้อง' };
+  const out = {};
+  const token = str(d.telegramToken), chat = str(d.telegramChatId), hook = str(d.discordWebhook);
+  if (token) {
+    if (!/^\d{5,15}:[A-Za-z0-9_-]{30,50}$/.test(token)) return { error: 'Telegram bot token ไม่ถูกต้อง' };
+    out.telegramToken = token;
+  }
+  if (chat) {
+    if (!/^(-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$/.test(chat)) return { error: 'Telegram chat id ไม่ถูกต้อง' };
+    out.telegramChatId = chat;
+  }
+  if (hook) {
+    let u;
+    try { u = new URL(hook); } catch { return { error: 'Discord webhook ไม่ถูกต้อง' }; }
+    const okHost = /^(discord|discordapp)\.com$/.test(u.hostname) || /^(ptb|canary)\.discord\.com$/.test(u.hostname);
+    if (u.protocol !== 'https:' || !okHost || u.port || u.username || u.password || !/^\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+$/.test(u.pathname))
+      return { error: 'Discord webhook ต้องเป็น https://discord.com/api/webhooks/...' };
+    out.discordWebhook = u.origin + u.pathname;
+  }
+  return { value: out };
+}
 async function post(url, body) {
   try {
-    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await fetch(url, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     return r.ok ? { ok: true } : { ok: false, error: `HTTP ${r.status}` };
   } catch {
     return { ok: false, error: 'network' };
@@ -61,17 +87,23 @@ export async function onRequestPost({ request, env }) {
   if (!env.ACCESS_PASSCODE) return json({ error: 'server ยังไม่ได้ตั้ง ACCESS_PASSCODE' }, 500);
   let body;
   try { body = await request.json(); } catch { return json({ error: 'JSON ไม่ถูกต้อง' }, 400); }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'JSON ไม่ถูกต้อง' }, 400);
   if (!(await safeEqual(body.passcode ?? '', env.ACCESS_PASSCODE))) return json({ error: 'passcode ไม่ถูกต้อง' }, 401);
   const v = validate(body);
   if (v.error) return json({ error: v.error }, 400);
+  const d = validateDestinations(body.destinations);
+  if (d.error) return json({ error: d.error }, 400);
+  const token = d.value.telegramToken || env.TELEGRAM_BOT_TOKEN;
+  const chat = d.value.telegramChatId || env.TELEGRAM_CHAT_ID;
+  const hook = d.value.discordWebhook || env.DISCORD_WEBHOOK_URL;
   const text = buildMessage(v.value);
 
   const [telegram, discord] = await Promise.all([
-    env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID
-      ? post(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, { chat_id: env.TELEGRAM_CHAT_ID, text })
+    token && chat
+      ? post(`https://api.telegram.org/bot${token}/sendMessage`, { chat_id: chat, text })
       : { ok: false, error: 'not configured' },
-    env.DISCORD_WEBHOOK_URL
-      ? post(env.DISCORD_WEBHOOK_URL, { content: '```\n' + text.replace(/```/g, "'''") + '\n```', allowed_mentions: { parse: [] } })
+    hook
+      ? post(hook, { content: '```\n' + text.replace(/```/g, "'''") + '\n```', allowed_mentions: { parse: [] } })
       : { ok: false, error: 'not configured' },
   ]);
   return json({ telegram, discord }, telegram.ok && discord.ok ? 200 : 502);

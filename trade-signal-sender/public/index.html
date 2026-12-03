@@ -1,56 +1,282 @@
 <!doctype html>
 <html lang="th">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex">
-<title>Trade Signal Sender</title>
-<style>
-body{font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;margin:0;padding:16px}
-form{max-width:420px;margin:auto;display:grid;gap:12px}
-label{display:grid;gap:4px;font-size:14px}
-input,select,textarea,button{padding:10px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:inherit;font-size:16px}
-button{background:#2563eb;border:0;font-weight:600;cursor:pointer}
-button:disabled{opacity:.5}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-#status{white-space:pre-wrap;font-size:14px}
-.ok{color:#4ade80}.err{color:#f87171}
-</style>
-</head>
-<body>
-<form id="f">
-  <h1>ส่งสัญญาณเทรด</h1>
-  <label>Passcode<input name="passcode" type="password" required autocomplete="current-password"></label>
-  <div class="row">
-    <label>Symbol<input name="symbol" required placeholder="XAUUSD" autocapitalize="characters"></label>
-    <label>Side<select name="side"><option>BUY</option><option>SELL</option></select></label>
-  </div>
-  <div class="row">
-    <label>ราคาเข้า (Entry)<input name="entry" type="number" step="any" required inputmode="decimal"></label>
-    <label>SL<input name="sl" type="number" step="any" required inputmode="decimal"></label>
-  </div>
-  <label>TP (ไม่บังคับ)<input name="tp" type="number" step="any" inputmode="decimal"></label>
-  <label>Note (ไม่บังคับ)<textarea name="note" rows="2" maxlength="500"></textarea></label>
-  <button id="b">ส่งไป Telegram + Discord</button>
-  <div id="status"></div>
-</form>
-<script>
-const f = document.getElementById('f'), s = document.getElementById('status'), b = document.getElementById('b');
-f.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  b.disabled = true; s.className = ''; s.textContent = 'กำลังส่ง...';
-  try {
-    const body = Object.fromEntries(new FormData(f));
-    const r = await fetch('/api/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    const j = await r.json().catch(() => ({}));
-    const line = (n, v) => `${n}: ${v && v.ok ? 'สำเร็จ' : 'ล้มเหลว' + (v && v.error ? ' (' + v.error + ')' : '')}`;
-    if (j.telegram || j.discord) {
-      s.textContent = line('Telegram', j.telegram) + '\n' + line('Discord', j.discord);
-      s.className = j.telegram?.ok && j.discord?.ok ? 'ok' : 'err';
-    } else { s.textContent = j.error || 'error ' + r.status; s.className = 'err'; }
-  } catch (err) { s.textContent = 'เชื่อมต่อไม่ได้'; s.className = 'err'; }
-  b.disabled = false;
-});
-</script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Trade Signal Sender</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        background: #0f172a;
+        color: #e2e8f0;
+        margin: 0;
+        padding: 16px;
+      }
+      form {
+        max-width: 420px;
+        margin: auto;
+        display: grid;
+        gap: 12px;
+      }
+      label {
+        display: grid;
+        gap: 4px;
+        font-size: 14px;
+      }
+      input,
+      select,
+      textarea,
+      button {
+        padding: 10px;
+        border-radius: 6px;
+        border: 1px solid #334155;
+        background: #1e293b;
+        color: inherit;
+        font-size: 16px;
+      }
+      button {
+        background: #2563eb;
+        border: 0;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.5;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      #status {
+        white-space: pre-wrap;
+        font-size: 14px;
+      }
+      details {
+        border: 1px solid #334155;
+        border-radius: 6px;
+        padding: 8px 10px;
+        display: grid;
+        gap: 8px;
+      }
+      details label {
+        margin-top: 8px;
+      }
+      .hint {
+        font-size: 12px;
+        color: #94a3b8;
+      }
+      .quick .full {
+        display: none;
+      }
+      .qbtns {
+        display: none;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .quick .qbtns {
+        display: grid;
+      }
+      .quick #b {
+        display: none;
+      }
+      #qbuy {
+        background: #16a34a;
+      }
+      #qsell {
+        background: #dc2626;
+      }
+      .ok {
+        color: #4ade80;
+      }
+      .err {
+        color: #f87171;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="f">
+      <h1>ส่งสัญญาณเทรด</h1>
+      <label style="display: flex; gap: 8px; align-items: center"
+        ><input type="checkbox" id="quick" style="width: auto" />
+        โหมดด่วน (กรอกแค่ Symbol / ราคาเข้า / SL แล้วกด BUY หรือ SELL ส่งทันที)</label
+      >
+      <details id="settings">
+        <summary>ตั้งค่าห้องปลายทาง (Telegram / Discord)</summary>
+        <label
+          >Telegram bot token<input
+            id="tgToken"
+            type="password"
+            autocomplete="off"
+            placeholder="123456:ABC..."
+        /></label>
+        <label
+          >Telegram chat id<input
+            id="tgChat"
+            autocomplete="off"
+            placeholder="-100123456789 หรือ @channel"
+        /></label>
+        <label
+          >Discord webhook URL<input
+            id="dcHook"
+            type="password"
+            autocomplete="off"
+            placeholder="https://discord.com/api/webhooks/..."
+        /></label>
+        <div class="hint">
+          เก็บในเบราว์เซอร์เครื่องนี้ (localStorage) เท่านั้น. เว้นว่าง = ใช้ค่าที่ตั้งไว้ฝั่ง
+          server. อย่าใช้บนเครื่องสาธารณะ
+        </div>
+        <button type="button" id="clearSettings">ล้างค่าที่ตั้งไว้</button>
+      </details>
+      <label
+        >Passcode<input
+          name="passcode"
+          type="password"
+          required
+          autocomplete="current-password"
+      /></label>
+      <div class="row">
+        <label
+          >Symbol<input
+            name="symbol"
+            required
+            placeholder="XAUUSD"
+            autocapitalize="characters"
+        /></label>
+        <label
+          >Side<select name="side" id="side">
+            <option>BUY</option>
+            <option>SELL</option>
+          </select></label
+        >
+      </div>
+      <div class="row">
+        <label
+          >ราคาเข้า (Entry)<input
+            name="entry"
+            type="number"
+            step="any"
+            required
+            inputmode="decimal"
+        /></label>
+        <label
+          >SL<input
+            name="sl"
+            type="number"
+            step="any"
+            required
+            inputmode="decimal"
+        /></label>
+      </div>
+      <label class="full"
+        >TP (ไม่บังคับ)<input
+          name="tp"
+          type="number"
+          step="any"
+          inputmode="decimal"
+      /></label>
+      <label class="full"
+        >Note (ไม่บังคับ)<textarea
+          name="note"
+          rows="2"
+          maxlength="500"
+        ></textarea>
+      </label>
+      <button id="b">ส่งไป Telegram + Discord</button>
+      <div class="qbtns">
+        <button type="submit" id="qbuy" value="BUY">BUY</button>
+        <button type="submit" id="qsell" value="SELL">SELL</button>
+      </div>
+      <div id="status"></div>
+    </form>
+    <script>
+      const f = document.getElementById('f'),
+        s = document.getElementById('status'),
+        b = document.getElementById('b'),
+        quick = document.getElementById('quick'),
+        qb = document.querySelectorAll('.qbtns button'),
+        side = document.getElementById('side'),
+        ls = window.localStorage,
+        els = { telegramToken: 'tgToken', telegramChatId: 'tgChat', discordWebhook: 'dcHook' }
+      const get = (k) => {
+        try {
+          return ls.getItem(k) || ''
+        } catch {
+          return ''
+        }
+      }
+      const set = (k, v) => {
+        try {
+          v ? ls.setItem(k, v) : ls.removeItem(k)
+        } catch {}
+      }
+      for (const [k, id] of Object.entries(els)) {
+        const el = document.getElementById(id)
+        el.value = get('ts.' + k)
+        el.addEventListener('change', () => set('ts.' + k, el.value.trim()))
+      }
+      document.getElementById('clearSettings').onclick = () => {
+        for (const [k, id] of Object.entries(els)) {
+          set('ts.' + k, '')
+          document.getElementById(id).value = ''
+        }
+      }
+      f.passcode.value = sessionStorage.getItem('ts.pass') || ''
+      f.symbol.value = get('ts.symbol')
+      quick.checked = get('ts.quick') === '1'
+      const applyMode = () => {
+        f.classList.toggle('quick', quick.checked)
+        side.closest('label').style.display = quick.checked ? 'none' : ''
+        set('ts.quick', quick.checked ? '1' : '')
+      }
+      quick.addEventListener('change', applyMode)
+      applyMode()
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault()
+        b.disabled = true
+        qb.forEach((x) => (x.disabled = true))
+        s.className = ''
+        s.textContent = 'กำลังส่ง...'
+        try {
+          const body = Object.fromEntries(new FormData(f))
+          if (quick.checked) {
+            body.side = e.submitter?.value || body.side
+            delete body.tp
+            delete body.note
+          }
+          const destinations = {}
+          for (const [k, id] of Object.entries(els)) {
+            const v = document.getElementById(id).value.trim()
+            if (v) destinations[k] = v
+          }
+          body.destinations = destinations
+          sessionStorage.setItem('ts.pass', body.passcode || '')
+          set('ts.symbol', body.symbol)
+          const r = await fetch('/api/send', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+          })
+          const j = await r.json().catch(() => ({}))
+          const line = (n, v) =>
+            `${n}: ${v && v.ok ? 'สำเร็จ' : 'ล้มเหลว' + (v && v.error ? ' (' + v.error + ')' : '')}`
+          if (j.telegram || j.discord) {
+            s.textContent =
+              line('Telegram', j.telegram) + '\n' + line('Discord', j.discord)
+            s.className = j.telegram?.ok && j.discord?.ok ? 'ok' : 'err'
+          } else {
+            s.textContent = j.error || 'error ' + r.status
+            s.className = 'err'
+          }
+        } catch (err) {
+          s.textContent = 'เชื่อมต่อไม่ได้'
+          s.className = 'err'
+        }
+        b.disabled = false
+        qb.forEach((x) => (x.disabled = false))
+      })
+    </script>
+  </body>
 </html>

@@ -11,6 +11,11 @@ Deploy บน Cloudflare Pages. Token ไม่อยู่ใน client เล�
 | `TELEGRAM_CHAT_ID` | chat id ของห้อง/กลุ่ม/channel (เพิ่มบอทเข้าห้องและให้สิทธิ์ส่งข้อความก่อน) |
 | `DISCORD_WEBHOOK_URL` | Webhook URL ของ channel (Channel settings → Integrations → Webhooks) |
 
+## โหมดด่วน
+ติ๊ก "โหมดด่วน" บนหน้าเว็บ: เหลือแค่ Passcode / Symbol / Entry / SL กับปุ่ม BUY และ SELL ใหญ่ๆ กดแล้วส่งทันที (ไม่ส่ง TP/Note). เบราว์เซอร์จำ Symbol ล่าสุด, โหมดที่เลือก และ Passcode (ตลอด session ของแท็บ) ให้. Server ยังเช็ค SL ฝั่งถูกต้องเหมือนเดิม
+## ตั้งค่าห้องปลายทางจากหน้าเว็บ
+เปิดส่วน "ตั้งค่าห้องปลายทาง" ใส่ Telegram bot token, Telegram chat id, Discord webhook URL ได้เอง. ค่าเก็บใน localStorage ของเบราว์เซอร์และส่งไปกับทุก request. ช่องที่เว้นว่างจะใช้ env var ด้านบนเป็นค่าเริ่มต้น (ตั้งทีละช่องได้). ยังต้องใส่ Passcode เสมอ
+ข้อจำกัดด้านความปลอดภัย: webhook ต้องเป็น `https://discord.com|discordapp.com/api/webhooks/<id>/<token>` เท่านั้น (ไม่ตาม redirect), chat id เป็นตัวเลขหรือ `@username`, token ต้องตรงรูปแบบ BotFather. ไม่มีการ log ค่าเหล่านี้ และ error ที่ส่งกลับไม่มี token. ผู้ที่ได้ Passcode ส่งเข้าห้องใดก็ได้ผ่านบอท/webhook ของตัวเอง จึงควรใช้ Passcode ยาวและอย่ากรอกค่าบนเครื่องสาธารณะ (XSS ในหน้านี้จะอ่าน localStorage ได้)
 ## Deploy
 1. push โฟลเดอร์นี้ขึ้น Git. Cloudflare Dashboard → Workers & Pages → Create → Pages → Connect to Git
 2. Build command: ว่าง. Build output directory: `public`. Root directory: `trade-signal-sender` (ถ้าเป็น subfolder ของ repo)
