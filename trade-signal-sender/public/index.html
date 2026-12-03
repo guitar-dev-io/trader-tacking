@@ -94,17 +94,14 @@
       .quick .full {
         display: none;
       }
-      .qonly,
-      .qbtns {
+      .qonly {
         display: none;
       }
       .quick .qonly {
         display: grid;
       }
-      .quick .qbtns {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 12px;
+      .quick button.qonly {
+        display: block;
       }
       .quick #b {
         display: none;
@@ -138,13 +135,7 @@
         resize: vertical;
         min-height: 72px;
       }
-      #qbuy {
-        background: #16a34a;
-      }
-      #qsell {
-        background: #dc2626;
-      }
-      .qbtns button {
+      #qsend {
         min-height: 60px;
         font-size: 20px;
       }
@@ -264,12 +255,11 @@
         rows="2"
         autocomplete="off"
         autocapitalize="none"
-        placeholder="b 47 · sl 40 · เติม 45 · หรือพิมพ์อะไรก็ได้"
+        placeholder="พิมพ์อะไรก็ได้ เช่น b 47, เติม 45, sl 40 หรือข้อความทั่วไป"
         aria-label="ข้อความสัญญาณ"
       ></textarea>
       <div class="qonly hint">
-        Enter = ส่ง &middot; Shift+Enter = ขึ้นบรรทัดใหม่ &middot; SL
-        ไม่บังคับ พิมพ์อะไรก็ส่งได้
+        พิมพ์แล้วกด ส่ง (หรือ Enter) &middot; Shift+Enter = ขึ้นบรรทัดใหม่
       </div>
       <details class="qonly plain" id="howto">
         <summary>วิธีใช้</summary>
@@ -343,10 +333,7 @@
         ></textarea>
       </label>
       <button id="b">ส่งไป Telegram + Discord</button>
-      <div class="qbtns">
-        <button type="submit" id="qbuy" value="BUY">BUY</button>
-        <button type="submit" id="qsell" value="SELL">SELL</button>
-      </div>
+      <button type="submit" id="qsend" class="qonly">ส่ง</button>
       <div id="status" role="status" aria-live="polite"></div>
       <details id="settings">
         <summary>
@@ -466,7 +453,7 @@
         s = document.getElementById('status'),
         b = document.getElementById('b'),
         quick = document.getElementById('quick'),
-        qb = document.querySelectorAll('.qbtns button'),
+        qsend = document.getElementById('qsend'),
         side = document.getElementById('side'),
         q = document.getElementById('q'),
         ctxView = document.getElementById('ctxView'),
@@ -590,7 +577,7 @@
           return
         }
         b.disabled = true
-        qb.forEach((x) => (x.disabled = true))
+        qsend.disabled = true
         s.className = ''
         s.textContent = 'กำลังส่ง...'
         try {
@@ -600,7 +587,6 @@
               passcode: body.passcode,
               text: q.value,
             }
-            if (e.submitter?.value) body.side = e.submitter.value
             if (ctx) body.context = ctx
           }
           const destinations = {}
@@ -655,7 +641,7 @@
           s.className = 'err'
         }
         b.disabled = false
-        qb.forEach((x) => (x.disabled = false))
+        qsend.disabled = false
         if (quick.checked) q.focus()
       })
     </script>
