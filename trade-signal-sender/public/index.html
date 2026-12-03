@@ -93,6 +93,40 @@
       #qsell {
         background: #dc2626;
       }
+      h1 {
+        font-size: 20px;
+        margin: 0;
+      }
+      button,
+      #q,
+      summary {
+        min-height: 48px;
+      }
+      summary {
+        display: flex;
+        align-items: center;
+        cursor: pointer;
+      }
+      .qbtns button {
+        min-height: 64px;
+        font-size: 20px;
+      }
+      .toggle {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        font-size: 13px;
+        color: #94a3b8;
+      }
+      .toggle input {
+        width: 22px;
+        height: 22px;
+        padding: 0;
+      }
+      #status {
+        min-height: 20px;
+        font-size: 16px;
+      }
       .ok {
         color: #4ade80;
       }
@@ -104,45 +138,6 @@
   <body>
     <form id="f">
       <h1>ส่งสัญญาณเทรด</h1>
-      <label style="display: flex; gap: 8px; align-items: center"
-        ><input type="checkbox" id="quick" style="width: auto" />
-        โหมดด่วน (พิมพ์บรรทัดเดียว เช่น XAUUSD buy 2350 sl 2340 tp 2370 แล้วกด Enter)</label
-      >
-      <details id="settings">
-        <summary>ตั้งค่าห้องปลายทาง (Telegram / Discord)</summary>
-        <label
-          >Telegram bot token<input
-            id="tgToken"
-            type="password"
-            autocomplete="off"
-            placeholder="123456:ABC..."
-        /></label>
-        <label
-          >Telegram chat id<input
-            id="tgChat"
-            autocomplete="off"
-            placeholder="-100123456789 หรือ @channel"
-        /></label>
-        <label
-          >Discord webhook URL<input
-            id="dcHook"
-            type="password"
-            autocomplete="off"
-            placeholder="https://discord.com/api/webhooks/..."
-        /></label>
-        <div class="hint">
-          เก็บในเบราว์เซอร์เครื่องนี้ (localStorage) เท่านั้น. เว้นว่าง = ใช้ค่าที่ตั้งไว้ฝั่ง
-          server. อย่าใช้บนเครื่องสาธารณะ
-        </div>
-        <button type="button" id="clearSettings">ล้างค่าที่ตั้งไว้</button>
-      </details>
-      <label
-        >Passcode<input
-          name="passcode"
-          type="password"
-          required
-          autocomplete="current-password"
-      /></label>
       <label class="qonly"
         >ข้อความสัญญาณ<input
           id="q"
@@ -151,7 +146,7 @@
           placeholder="XAUUSD buy 2350 sl 2340 tp 2370"
         />
         <span class="hint"
-          >ใส่ buy/sell ในข้อความ หรือเว้นไว้แล้วกดปุ่ม BUY / SELL (Enter = ใช้ side ในข้อความเท่านั้น)</span
+          >กด BUY / SELL เพื่อส่ง (หรือพิมพ์ buy/sell ในข้อความแล้วกด Enter)</span
         ></label
       >
       <div class="row full">
@@ -206,7 +201,46 @@
         <button type="submit" id="qbuy" value="BUY">BUY</button>
         <button type="submit" id="qsell" value="SELL">SELL</button>
       </div>
-      <div id="status"></div>
+      <div id="status" role="status" aria-live="polite"></div>
+      <details id="settings">
+        <summary>⚙ ตั้งค่า (Passcode / Telegram / Discord)</summary>
+        <label
+          >Passcode<input
+            name="passcode"
+            type="password"
+            required
+            autocomplete="current-password"
+        /></label>
+        <label
+          >Telegram bot token<input
+            id="tgToken"
+            type="password"
+            autocomplete="off"
+            placeholder="123456:ABC..."
+        /></label>
+        <label
+          >Telegram chat id<input
+            id="tgChat"
+            autocomplete="off"
+            placeholder="-100123456789 หรือ @channel"
+        /></label>
+        <label
+          >Discord webhook URL<input
+            id="dcHook"
+            type="password"
+            autocomplete="off"
+            placeholder="https://discord.com/api/webhooks/..."
+        /></label>
+        <div class="hint">
+          เก็บในเบราว์เซอร์เครื่องนี้ (localStorage) เท่านั้น. เว้นว่าง = ใช้ค่าที่ตั้งไว้ฝั่ง
+          server. อย่าใช้บนเครื่องสาธารณะ
+        </div>
+        <button type="button" id="clearSettings">ล้างค่าที่ตั้งไว้</button>
+      </details>
+      <label class="toggle"
+        ><input type="checkbox" id="quick" />
+        โหมดด่วน (ช่องเดียว) &mdash; เอาออกเพื่อใช้ฟอร์มเต็ม</label
+      >
     </form>
     <script>
       const f = document.getElementById('f'),
@@ -243,11 +277,11 @@
       }
       f.passcode.value = sessionStorage.getItem('ts.pass') || ''
       f.symbol.value = get('ts.symbol')
-      quick.checked = get('ts.quick') === '1'
+      quick.checked = get('ts.quick') !== '0'
       const applyMode = () => {
         f.classList.toggle('quick', quick.checked)
         for (const n of ['symbol', 'entry', 'sl']) f[n].required = !quick.checked
-        set('ts.quick', quick.checked ? '1' : '')
+        set('ts.quick', quick.checked ? '' : '0')
       }
       q.value = get('ts.q')
       q.addEventListener('keydown', (e) => {
@@ -260,6 +294,13 @@
       applyMode()
       f.addEventListener('submit', async (e) => {
         e.preventDefault()
+        if (!f.passcode.value) {
+          document.getElementById('settings').open = true
+          f.passcode.focus()
+          s.className = 'err'
+          s.textContent = 'กรอก Passcode ในส่วนตั้งค่าก่อน'
+          return
+        }
         b.disabled = true
         qb.forEach((x) => (x.disabled = true))
         s.className = ''
@@ -293,6 +334,7 @@
             s.className = j.telegram?.ok && j.discord?.ok ? 'ok' : 'err'
           } else {
             s.textContent = j.error || 'error ' + r.status
+            if (r.status === 401) document.getElementById('settings').open = true
             s.className = 'err'
           }
         } catch (err) {
