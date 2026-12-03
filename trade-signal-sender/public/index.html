@@ -361,9 +361,13 @@
           >Passcode<input
             name="passcode"
             type="password"
-            required
             autocomplete="current-password"
-        /></label>
+        />
+          <span class="hint"
+            >ไม่ต้องกรอกถ้าตั้งห้องเองในหน้านี้ (ต้องใช้เมื่อส่งผ่านห้องที่ตั้งไว้ฝั่ง
+            server)</span
+          ></label
+        >
         <label
           >Telegram bot token<input
             id="tgToken"
@@ -560,13 +564,6 @@
           q.focus()
           return
         }
-        if (!f.passcode.value) {
-          document.getElementById('settings').open = true
-          f.passcode.focus()
-          s.className = 'err'
-          s.textContent = 'กรอก Passcode ในส่วนตั้งค่าก่อน'
-          return
-        }
         b.disabled = true
         qb.forEach((x) => (x.disabled = true))
         s.className = ''
@@ -614,9 +611,13 @@
             }
           } else {
             s.textContent = j.error || 'error ' + r.status
-            if (r.status === 401)
-              document.getElementById('settings').open = true
             s.className = 'err'
+            if (r.status === 401) {
+              s.textContent =
+                'ต้องกรอก Passcode (หรือ Passcode ไม่ถูกต้อง) เพราะห้องที่ใช้ส่งมาจากฝั่ง server. กรอก Passcode ในตั้งค่า หรือใส่ห้อง Telegram/Discord ของคุณเองในตั้งค่าแทน จะไม่ต้องใช้ Passcode'
+              document.getElementById('settings').open = true
+              f.passcode.focus()
+            }
           }
         } catch (err) {
           s.textContent = 'เชื่อมต่อไม่ได้'

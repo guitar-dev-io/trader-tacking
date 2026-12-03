@@ -1,6 +1,7 @@
 // Cloudflare Pages Function: POST /api/send
 // Env: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, DISCORD_WEBHOOK_URL, ACCESS_PASSCODE
 // Request may also carry body.destinations {telegramToken, telegramChatId, discordWebhook}; these override env per field.
+// ACCESS_PASSCODE is required only when a value used for sending comes from env (decided server-side from the resolved destinations).
 
 const json = (obj, status = 200) =>
   new Response(JSON.stringify(obj), {
@@ -369,8 +370,6 @@ async function post(url, body) {
 
 // `now` is an optional clock override (used by tests)
 export async function onRequestPost({ request, env, now }) {
-  if (!env.ACCESS_PASSCODE)
-    return json({ error: 'server ยังไม่ได้ตั้ง ACCESS_PASSCODE' }, 500)
   let body
   try {
     body = await request.json()
@@ -379,8 +378,20 @@ export async function onRequestPost({ request, env, now }) {
   }
   if (!body || typeof body !== 'object' || Array.isArray(body))
     return json({ error: 'JSON ไม่ถูกต้อง' }, 400)
-  if (!(await safeEqual(body.passcode ?? '', env.ACCESS_PASSCODE)))
-    return json({ error: 'passcode ไม่ถูกต้อง' }, 401)
+  // Resolve destinations first (browser value wins per field, else env). Passcode is needed only if any
+  // resolved value comes from env; a room with no config at all is skipped and never forces it.
+  const d = validateDestinations(body.destinations)
+  if (d.error) return json({ error: d.error }, 400)
+  const pick = (own, fromEnv) => ({ v: own || fromEnv, env: !own && !!fromEnv })
+  const tokenR = pick(d.value.telegramToken, env.TELEGRAM_BOT_TOKEN)
+  const chatR = pick(d.value.telegramChatId, env.TELEGRAM_CHAT_ID)
+  const hookR = pick(d.value.discordWebhook, env.DISCORD_WEBHOOK_URL)
+  if (tokenR.env || chatR.env || hookR.env) {
+    if (!env.ACCESS_PASSCODE)
+      return json({ error: 'server ยังไม่ได้ตั้ง ACCESS_PASSCODE' }, 500)
+    if (!(await safeEqual(body.passcode ?? '', env.ACCESS_PASSCODE)))
+      return json({ error: 'passcode ไม่ถูกต้อง' }, 401)
+  }
   const dt = formatBangkok(now ?? new Date())
   let text, context
   const multi = typeof body.text === 'string' && body.text.trim().split(/\r?\n/).filter((l) => l.trim()).length > 1
@@ -438,11 +449,9 @@ export async function onRequestPost({ request, env, now }) {
     context = { symbol, side, entry, add, sl, tp }
     text = buildMessage({ ...v.value, datetime: v.value.datetime || dt })
   }
-  const d = validateDestinations(body.destinations)
-  if (d.error) return json({ error: d.error }, 400)
-  const token = d.value.telegramToken || env.TELEGRAM_BOT_TOKEN
-  const chat = d.value.telegramChatId || env.TELEGRAM_CHAT_ID
-  const hook = d.value.discordWebhook || env.DISCORD_WEBHOOK_URL
+  const token = tokenR.v
+  const chat = chatR.v
+  const hook = hookR.v
 
   // A room is optional: no config => skipped. Half-filled Telegram (token xor chat id) is an error, not a skip.
   if (token && !chat)

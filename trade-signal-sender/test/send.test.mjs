@@ -18,7 +18,7 @@ console.log(calls[0].body.text);
 calls.length = 0;
 assert.equal((await onRequestPost(req({ ...good, passcode: 'bad' }))).status, 401);
 assert.equal((await onRequestPost(req({ ...good, sl: '2400' }))).status, 400);
-assert.equal((await onRequestPost({ ...req(good), env: {} })).status, 500);
+assert.equal((await onRequestPost({ ...req(good), env: { ...env, ACCESS_PASSCODE: undefined } })).status, 500); // env room but no ACCESS_PASSCODE => fail closed
 assert.equal(calls.length, 0);
 
 globalThis.fetch = async (url) => new Response('', { status: url.includes('telegram') ? 500 : 200 });
@@ -314,4 +314,62 @@ globalThis.fetch = async (url, init) => { calls.push({ url, body: JSON.parse(ini
 [stt, jj] = await send({ text: 'b 47' }, { ...TGENV, ...DC });
 assert.equal(stt, 502); assert.equal(jj.discord.ok, false); assert.equal(jj.telegram.ok, true);
 globalThis.fetch = realFetch;
+
+// --- passcode only when a value used for sending comes from env ---
+const DCB = { discordWebhook: hook };
+const PC_ALL = [good, { text: 'xauusd buy 2350 sl 2340' }, { text: 'b 47' }, { text: 'b 47\nsl 35' }];
+// browser-only destinations, no passcode: succeeds on every send path (env has no room values)
+for (const b of PC_ALL) {
+  [stt, jj] = await send({ ...b, passcode: undefined, destinations: { ...TG, ...DCB } }, {});
+  assert.equal(stt, 200, JSON.stringify(b));
+  assert.deepEqual(calls.map((c) => c.url), [`https://api.telegram.org/bot${tok}/sendMessage`, hook]);
+}
+// browser-only destinations fully supplied even though env has other values for the same fields (browser wins, env unused)
+[stt, jj] = await send({ ...good, passcode: undefined, destinations: { ...TG, ...DCB } }, { ...TGENV, ...DC });
+assert.equal(stt, 200); assert.equal(calls[0].url, `https://api.telegram.org/bot${tok}/sendMessage`); assert.equal(calls[1].url, hook);
+// only one room, from browser, wrong passcode ignored
+[stt, jj] = await send({ ...good, passcode: 'bad', destinations: DCB }, {});
+assert.equal(stt, 200); assert.deepEqual(calls.map((c) => c.url), [hook]);
+// env-resolved room: missing / wrong passcode => 401, nothing sent (all paths)
+for (const b of PC_ALL) {
+  for (const p of [undefined, '', 'bad']) {
+    [stt, jj] = await send({ ...b, passcode: p }, DC);
+    assert.equal(stt, 401, JSON.stringify([b, p])); assert.equal(calls.length, 0);
+    [stt, jj] = await send({ ...b, passcode: p }, TGENV);
+    assert.equal(stt, 401); assert.equal(calls.length, 0);
+  }
+}
+// mixed: Telegram from browser, Discord from env => passcode required
+[stt, jj] = await send({ ...good, passcode: undefined, destinations: TG }, DC);
+assert.equal(stt, 401); assert.equal(calls.length, 0);
+[stt, jj] = await send({ ...good, passcode: 'bad', destinations: TG }, DC);
+assert.equal(stt, 401); assert.equal(calls.length, 0);
+[stt, jj] = await send({ ...good, destinations: TG }, DC); // correct passcode
+assert.equal(stt, 200); assert.deepEqual(calls.map((c) => c.url), [`https://api.telegram.org/bot${tok}/sendMessage`, 'https://discord.test/hook']);
+// mixed per field: browser token + env chat id => env value used => passcode required
+[stt, jj] = await send({ ...good, passcode: undefined, destinations: { telegramToken: tok } }, { TELEGRAM_CHAT_ID: '123' });
+assert.equal(stt, 401); assert.equal(calls.length, 0);
+// env-only with correct passcode succeeds
+[stt, jj] = await send(good, { ...TGENV, ...DC });
+assert.equal(stt, 200); assert.equal(calls.length, 2);
+// ACCESS_PASSCODE unset + env room => 500 (fail closed), even if a passcode is sent
+[stt, jj] = await send(good, { ...DC, ACCESS_PASSCODE: undefined });
+assert.equal(stt, 500); assert.match(jj.error, /ACCESS_PASSCODE/); assert.equal(calls.length, 0);
+[stt, jj] = await send({ ...good, destinations: TG }, { ...DC, ACCESS_PASSCODE: undefined });
+assert.equal(stt, 500); assert.equal(calls.length, 0);
+// ACCESS_PASSCODE unset + browser-only => succeeds
+[stt, jj] = await send({ ...good, passcode: undefined, destinations: { ...TG, ...DCB } }, { ACCESS_PASSCODE: undefined });
+assert.equal(stt, 200); assert.equal(calls.length, 2);
+// a room skipped for no config never forces the passcode: Discord from browser, Telegram has no config anywhere
+[stt, jj] = await send({ ...good, passcode: undefined, destinations: DCB }, { ACCESS_PASSCODE: undefined });
+assert.equal(stt, 200); assert.deepEqual(jj.telegram, { skipped: true }); assert.deepEqual(calls.map((c) => c.url), [hook]);
+// ...while a room resolved from env does force it (Telegram skipped, Discord from env)
+[stt, jj] = await send({ ...good, passcode: undefined }, DC);
+assert.equal(stt, 401);
+// no config at all, no passcode: config error (400), not 401/500
+[stt, jj] = await send({ ...good, passcode: undefined }, { ACCESS_PASSCODE: undefined });
+assert.equal(stt, 400); assert.match(jj.error, /อย่างน้อย 1 ห้อง/);
+// validation of browser destinations still applies without passcode
+[stt, jj] = await send({ ...good, passcode: undefined, destinations: { discordWebhook: 'https://evil.example/api/webhooks/1/a' } }, {});
+assert.equal(stt, 400); assert.equal(calls.length, 0);
 console.log('all tests passed');
