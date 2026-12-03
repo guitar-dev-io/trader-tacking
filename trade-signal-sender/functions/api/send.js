@@ -37,7 +37,7 @@ const SIDE_KW = { buy: 'BUY', long: 'BUY', 'ซื้อ': 'BUY', sell: 'SELL', 
 const FIELD_KW = {
   sl: 'sl', stop: 'sl', stoploss: 'sl', 'สต็อป': 'sl', 'สตอป': 'sl',
   tp: 'tp', target: 'tp', takeprofit: 'tp', 'ทีพี': 'tp',
-  entry: 'entry', e: 'entry', '@': 'entry', 'เข้า': 'entry', 'ราคาเข้า': 'entry',
+  entry: 'entry', '@': 'entry', 'เข้า': 'entry', 'ราคาเข้า': 'entry',
 };
 const NUM_RE = /^\d+(\.\d+)?$/;
 // Parses one line like "XAUUSD buy 2350 sl 2340 tp 2370" (order-tolerant, case-insensitive).
@@ -137,7 +137,10 @@ export async function onRequestPost({ request, env }) {
     const q = parseQuick(body.text);
     if (q.error) return json({ error: q.error }, 400);
     const btn = String(body.side || '').toUpperCase();
-    const side = q.value.side || (btn === 'BUY' || btn === 'SELL' ? btn : null);
+    const btnSide = btn === 'BUY' || btn === 'SELL' ? btn : null;
+    if (q.value.side && btnSide && q.value.side !== btnSide)
+      return json({ error: `ข้อความระบุ ${q.value.side} แต่กดปุ่ม ${btnSide} กรุณาตรวจสอบ` }, 400);
+    const side = q.value.side || btnSide;
     if (!side) return json({ error: 'ไม่พบ BUY/SELL ในข้อความ (พิมพ์ buy/sell หรือกดปุ่ม BUY/SELL)' }, 400);
     body = { ...q.value, side };
   }
