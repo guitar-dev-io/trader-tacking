@@ -130,6 +130,38 @@
         min-height: 20px;
         font-size: 16px;
       }
+      .guide {
+        font-size: 14px;
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+      }
+      .guide h2 {
+        font-size: 16px;
+        margin: 12px 0 4px;
+      }
+      .guide ol,
+      .guide ul {
+        margin: 4px 0;
+        padding-left: 20px;
+      }
+      .guide code {
+        background: #1e293b;
+        padding: 1px 4px;
+        border-radius: 4px;
+        font-size: 12px;
+      }
+      .lvl {
+        font-size: 12px;
+        padding: 2px 8px;
+        border-radius: 10px;
+        color: #0f172a;
+      }
+      .lvl.easy {
+        background: #4ade80;
+      }
+      .lvl.mid {
+        background: #fbbf24;
+      }
       .ok {
         color: #4ade80;
       }
@@ -161,7 +193,11 @@
           placeholder="b 47"
         ></textarea>
         <span class="hint"
-          >บรรทัดเดียวทั้งออเดอร์ (กด Enter) หรือส่งทีละชิ้น: b 47 &rarr; เติม 45 &rarr; เติม 40 &rarr; sl 35 (tp 60 ได้). s = ขาย. Shift+Enter = ขึ้นบรรทัดใหม่: พิมพ์หลายบรรทัด (บรรทัดละชิ้น b/เติม/sl) แล้วกด Enter = ส่งเป็นข้อความเดียว. พิมพ์ ใหม่ หรือกด "ออเดอร์ใหม่" เพื่อเริ่มออเดอร์ใหม่</span
+          >บรรทัดเดียวทั้งออเดอร์ (กด Enter) หรือส่งทีละชิ้น: b 47 &rarr; เติม
+          45 &rarr; เติม 40 &rarr; sl 35 (tp 60 ได้). s = ขาย. Shift+Enter =
+          ขึ้นบรรทัดใหม่: พิมพ์หลายบรรทัด (บรรทัดละชิ้น b/เติม/sl) แล้วกด Enter
+          = ส่งเป็นข้อความเดียว. พิมพ์ ใหม่ หรือกด "ออเดอร์ใหม่"
+          เพื่อเริ่มออเดอร์ใหม่</span
         ></label
       >
       <div class="row full">
@@ -260,14 +296,84 @@
             placeholder="https://discord.com/api/webhooks/..."
         /></label>
         <div class="hint">
-          เก็บในเบราว์เซอร์เครื่องนี้ (localStorage) เท่านั้น. เว้นว่าง = ใช้ค่าที่ตั้งไว้ฝั่ง
-          server. อย่าใช้บนเครื่องสาธารณะ
+          เก็บในเบราว์เซอร์เครื่องนี้ (localStorage) เท่านั้น. เว้นว่าง =
+          ใช้ค่าที่ตั้งไว้ฝั่ง server. อย่าใช้บนเครื่องสาธารณะ
         </div>
+        <details id="guide">
+          <summary>📖 วิธีหา config (Discord ง่าย / Telegram ปานกลาง)</summary>
+          <div class="guide">
+            <h2>
+              Discord <span class="lvl easy">ง่าย</span>
+              <span class="hint">~1 นาที, 1 ค่า</span>
+            </h2>
+            <ol>
+              <li>ต้องมีสิทธิ์ Manage Webhooks ในเซิร์ฟเวอร์</li>
+              <li>
+                ตั้งค่าเซิร์ฟเวอร์/ห้อง &rarr; Integrations &rarr; Webhooks
+                &rarr; New Webhook
+              </li>
+              <li>
+                เลือกห้องที่จะให้ส่งเข้า แล้วกด Copy Webhook URL (หน้าตา
+                <code
+                  >https://discord.com/api/webhooks/&lt;id&gt;/&lt;token&gt;</code
+                >)
+              </li>
+              <li>วางในช่อง "Discord webhook URL" ด้านบน</li>
+            </ol>
+            <p class="hint">
+              URL นี้เป็นความลับ ใครได้ไปก็ส่งข้อความเข้าห้องได้ อย่าแชร์
+            </p>
+            <h2>
+              Telegram <span class="lvl mid">ปานกลาง</span>
+              <span class="hint">4 ขั้น, 2 ค่า</span>
+            </h2>
+            <ol>
+              <li>
+                เปิดแชท <b>@BotFather</b> พิมพ์ <code>/newbot</code> ตั้งชื่อและ
+                username (ลงท้ายด้วย bot) แล้วคัดลอก bot token (หน้าตา
+                <code>123456:ABC...</code>)
+              </li>
+              <li>
+                เพิ่มบอทเข้ากลุ่ม หรือถ้าเป็น channel ให้เพิ่มบอทเป็น
+                Administrator ที่มีสิทธิ์โพสต์ข้อความ
+              </li>
+              <li>
+                หา chat id:
+                <ul>
+                  <li>
+                    channel/กลุ่มสาธารณะ ใช้ <code>@ชื่อchannel</code> ได้เลย
+                  </li>
+                  <li>
+                    กรณีอื่น: พิมพ์ข้อความอะไรก็ได้ในกลุ่ม แล้วเปิด
+                    <code
+                      >https://api.telegram.org/bot&lt;TOKEN&gt;/getUpdates</code
+                    >
+                    ในเบราว์เซอร์ (แทน &lt;TOKEN&gt; ด้วย token ของคุณ) หาค่า
+                    <code>message.chat.id</code> (กลุ่มเป็นเลขติดลบ,
+                    supergroup/channel มักขึ้นต้น <code>-100</code>)
+                  </li>
+                </ul>
+              </li>
+              <li>วาง token และ chat id ในสองช่อง Telegram ด้านบน</li>
+            </ol>
+            <p class="hint">
+              ⚠ URL getUpdates มี token อยู่ในลิงก์ อย่าแชร์หรือแคปหน้าจอ.
+              ถ้าหน้าว่าง (<code>"result":[]</code>)
+              แปลว่าบอทยังไม่ได้ถูกเพิ่มเข้าห้อง หรือยังไม่มีข้อความใหม่
+              ให้พิมพ์ข้อความในห้องแล้วรีเฟรช
+            </p>
+            <p class="hint">
+              สรุป: Discord ใช้ 1 ค่า ก๊อปมาวางจบ. Telegram ต้องสร้างบอท +
+              เพิ่มเข้าห้อง + หา chat id จึงยากกว่า.
+              ค่าที่กรอกต้องไม่ว่างทั้งคู่ หรือให้ server ตั้ง env ไว้แทน
+            </p>
+          </div>
+        </details>
         <button type="button" id="clearSettings">ล้างค่าที่ตั้งไว้</button>
       </details>
       <label class="toggle"
-        ><input type="checkbox" id="quick" />
-        โหมดด่วน (ช่องเดียว) &mdash; เอาออกเพื่อใช้ฟอร์มเต็ม</label
+        ><input type="checkbox" id="quick" /> โหมดด่วน (ช่องเดียว) &mdash;
+        เอาออกเพื่อใช้ฟอร์มเต็ม</label
       >
     </form>
     <script>
@@ -281,7 +387,11 @@
         qsym = document.getElementById('qsym'),
         ctxView = document.getElementById('ctxView'),
         ls = window.localStorage,
-        els = { telegramToken: 'tgToken', telegramChatId: 'tgChat', discordWebhook: 'dcHook' }
+        els = {
+          telegramToken: 'tgToken',
+          telegramChatId: 'tgChat',
+          discordWebhook: 'dcHook',
+        }
       const get = (k) => {
         try {
           return ls.getItem(k) || ''
@@ -336,11 +446,14 @@
         s.textContent = 'เริ่มออเดอร์ใหม่แล้ว'
         q.focus()
       }
-      qsym.addEventListener('change', () => set('ts.symbol', qsym.value.trim().toUpperCase()))
+      qsym.addEventListener('change', () =>
+        set('ts.symbol', qsym.value.trim().toUpperCase()),
+      )
       quick.checked = get('ts.quick') !== '0'
       const applyMode = () => {
         f.classList.toggle('quick', quick.checked)
-        for (const n of ['symbol', 'entry', 'sl']) f[n].required = !quick.checked
+        for (const n of ['symbol', 'entry', 'sl'])
+          f[n].required = !quick.checked
         set('ts.quick', quick.checked ? '' : '0')
       }
       q.addEventListener('keydown', (e) => {
@@ -375,7 +488,11 @@
         try {
           let body = Object.fromEntries(new FormData(f))
           if (quick.checked) {
-            body = { passcode: body.passcode, text: q.value, symbol: qsym.value.trim() }
+            body = {
+              passcode: body.passcode,
+              text: q.value,
+              symbol: qsym.value.trim(),
+            }
             if (e.submitter?.value) body.side = e.submitter.value
             if (ctx) body.context = ctx
           }
@@ -406,7 +523,8 @@
             }
           } else {
             s.textContent = j.error || 'error ' + r.status
-            if (r.status === 401) document.getElementById('settings').open = true
+            if (r.status === 401)
+              document.getElementById('settings').open = true
             s.className = 'err'
           }
         } catch (err) {

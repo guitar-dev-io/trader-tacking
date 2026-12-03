@@ -75,6 +75,22 @@ SL: 35
 ## ตั้งค่าห้องปลายทางจากหน้าเว็บ
 เปิดส่วน "ตั้งค่าห้องปลายทาง" ใส่ Telegram bot token, Telegram chat id, Discord webhook URL ได้เอง. ค่าเก็บใน localStorage ของเบราว์เซอร์และส่งไปกับทุก request. ช่องที่เว้นว่างจะใช้ env var ด้านบนเป็นค่าเริ่มต้น (ตั้งทีละช่องได้). ยังต้องใส่ Passcode เสมอ
 ข้อจำกัดด้านความปลอดภัย: webhook ต้องเป็น `https://discord.com|discordapp.com/api/webhooks/<id>/<token>` เท่านั้น (ไม่ตาม redirect), chat id เป็นตัวเลขหรือ `@username`, token ต้องตรงรูปแบบ BotFather. ไม่มีการ log ค่าเหล่านี้ และ error ที่ส่งกลับไม่มี token. ผู้ที่ได้ Passcode ส่งเข้าห้องใดก็ได้ผ่านบอท/webhook ของตัวเอง จึงควรใช้ Passcode ยาวและอย่ากรอกค่าบนเครื่องสาธารณะ (XSS ในหน้านี้จะอ่าน localStorage ได้)
+## วิธีหา config (มีคู่มือเดียวกันในหน้าเว็บ: ตั้งค่า → "วิธีหา config")
+ความยาก: **Discord ง่าย** (1 ค่า ~1 นาที) / **Telegram ปานกลาง** (2 ค่า 4 ขั้น)
+
+### Discord webhook URL
+1. ต้องมีสิทธิ์ Manage Webhooks ในเซิร์ฟเวอร์
+2. ตั้งค่าเซิร์ฟเวอร์/ห้อง → Integrations → Webhooks → New Webhook
+3. เลือกห้อง แล้วกด Copy Webhook URL (`https://discord.com/api/webhooks/<id>/<token>`)
+4. วางในช่อง "Discord webhook URL" (URL นี้เป็นความลับ อย่าแชร์)
+
+### Telegram bot token และ chat id
+1. เปิด @BotFather พิมพ์ `/newbot` ตั้งชื่อและ username แล้วคัดลอก bot token (`123456:ABC...`)
+2. เพิ่มบอทเข้ากลุ่ม หรือเพิ่มเป็น Administrator ของ channel ที่มีสิทธิ์โพสต์
+3. หา chat id: channel/กลุ่มสาธารณะใช้ `@ชื่อchannel` ได้. กรณีอื่นให้พิมพ์ข้อความในกลุ่ม แล้วเปิด `https://api.telegram.org/bot<TOKEN>/getUpdates` ในเบราว์เซอร์ อ่านค่า `message.chat.id` (กลุ่มเป็นเลขติดลบ, supergroup/channel มักขึ้นต้น `-100`)
+   - URL นี้มี token อย่าแชร์. ถ้า `result` ว่าง แปลว่าบอทยังไม่ได้ถูกเพิ่มเข้าห้อง หรือยังไม่มีข้อความใหม่
+4. วาง token และ chat id ในสองช่อง Telegram
+
 ## Deploy
 1. push โฟลเดอร์นี้ขึ้น Git. Cloudflare Dashboard → Workers & Pages → Create → Pages → Connect to Git
 2. Build command: ว่าง. Build output directory: `public`. Root directory: `trade-signal-sender` (ถ้าเป็น subfolder ของ repo)
