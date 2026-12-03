@@ -47,30 +47,32 @@ export function formatBangkok(date) {
   )
   return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`
 }
-// Template (Telegram and Discord share the same text):
+// Template (Telegram and Discord share the same text). Every line except the date is optional:
 // 🟢 BUY XAUUSD / 📅 dd/mm/yyyy HH:mm / จุดเข้า / จุดเติม 1..n / SL / TP / Note
+const headerLine = (p) =>
+  [p.side ? (p.side === 'BUY' ? '🟢 BUY' : '🔴 SELL') : '', p.symbol || ''].filter(Boolean).join(' ')
+// lines = already formatted body lines. Header is omitted when neither side nor symbol is known.
+const frame = (p, datetime, lines) =>
+  [headerLine(p), `📅 ${datetime}`, ...lines].filter(Boolean).join('\n')
 export function buildMessage(p) {
-  const lines = [
-    `${p.side === 'BUY' ? '🟢' : '🔴'} ${p.side} ${p.symbol}`,
-    `📅 ${p.datetime}`,
-    `จุดเข้า: ${p.entry}`,
-  ]
-  const add = p.add || []
-  add.forEach((a, i) => lines.push(`จุดเติม ${i + 1}: ${a}`))
-  lines.push(`SL: ${p.sl}`)
-  if (p.tp !== null) lines.push(`TP: ${p.tp}`)
+  const lines = []
+  if (p.entry !== null && p.entry !== undefined) lines.push(`จุดเข้า: ${p.entry}`)
+  ;(p.add || []).forEach((a, i) => lines.push(`จุดเติม ${i + 1}: ${a}`))
+  if (p.sl !== null && p.sl !== undefined) lines.push(`SL: ${p.sl}`)
+  if (p.tp !== null && p.tp !== undefined) lines.push(`TP: ${p.tp}`)
   if (p.note) lines.push(`Note: ${p.note}`)
-  return lines.join('\n')
+  return frame(p, p.datetime, lines)
 }
 
-const QUICK_EXAMPLE = 'XAUUSD buy 2350 add 2345 2340 sl 2330 tp 2370'
 const SIDE_KW = {
   buy: 'BUY',
   long: 'BUY',
   ซื้อ: 'BUY',
+  b: 'BUY',
   sell: 'SELL',
   short: 'SELL',
   ขาย: 'SELL',
+  s: 'SELL',
 }
 const FIELD_KW = {
   sl: 'sl',
@@ -92,11 +94,14 @@ const FIELD_KW = {
 const ADD_KW = new Set(['add', 'avg', 'averaging', 'เติม', 'จุดเติม'])
 const MAX_ADD = 5
 const NUM_RE = /^\d+(\.\d+)?$/
-// Parses one line like "XAUUSD buy 2350 sl 2340 tp 2370" (order-tolerant, case-insensitive).
-// Returns { value: {symbol, side|null, entry, add[], sl, tp|null} } or { error }. Side is optional here (buttons may supply it).
+const SYMBOL_RE = /^[A-Z0-9._\/-]{1,20}$/
+// a symbol word inside free text must look like a ticker (starts with a letter, 3+ chars) so that short words are not taken as one
+const WORD_SYMBOL_RE = /^[a-z][a-z0-9._\/-]{2,19}$/
+// Parses one line like "XAUUSD buy 2350 sl 2340 tp 2370" (order-tolerant, case-insensitive). Every part is optional.
+// Returns null when the line is not a trade line (=> plain text), else { value: {symbol|null, side|null, entry|null, add[], sl|null, tp|null},
+// strong } where strong = the line contains a side/sl/tp/add/entry keyword (a bare "word 5" is not strong).
 export function parseQuick(text) {
-  const bad = { error: `อ่านไม่ออก ลองรูปแบบ: ${QUICK_EXAMPLE}` }
-  if (typeof text !== 'string' || !text.trim() || text.length > 200) return bad
+  if (typeof text !== 'string' || !text.trim() || text.length > 200) return null
   const toks = text
     .toLowerCase()
     .replace(/[:=,]/g, ' ')
@@ -104,53 +109,55 @@ export function parseQuick(text) {
     .split(/\s+/)
     .filter(Boolean)
   const out = { symbol: null, side: null, entry: null, add: [], sl: null, tp: null }
+  let strong = false
   for (let i = 0; i < toks.length; i++) {
     let t = toks[i]
-    if (SIDE_KW[t]) {
-      if (out.side && out.side !== SIDE_KW[t]) return bad
-      out.side = SIDE_KW[t]
-      continue
-    }
-    // keyword glued to number, e.g. sl2340
+    // keyword glued to number, e.g. sl2340, b47
     const m = /^([a-z]+)(\d+(?:\.\d+)?)$/.exec(t)
-    if (m && (FIELD_KW[m[1]] || ADD_KW.has(m[1]))) {
+    if (m && (FIELD_KW[m[1]] || ADD_KW.has(m[1]) || SIDE_KW[m[1]])) {
       toks.splice(i, 1, m[1], m[2])
       t = m[1]
     }
+    if (SIDE_KW[t]) {
+      if (out.side && out.side !== SIDE_KW[t]) return null
+      out.side = SIDE_KW[t]
+      strong = true
+      continue
+    }
     const f = FIELD_KW[t]
     if (ADD_KW.has(t)) {
+      strong = true
       let n = 0
       while (toks[i + 1] !== undefined && NUM_RE.test(toks[i + 1])) {
         out.add.push(Number(toks[++i]))
         n++
       }
-      if (!n || out.add.length > MAX_ADD) return bad
+      if (!n || out.add.length > MAX_ADD) return null
     } else if (f) {
+      strong = true
       const v = toks[i + 1]
-      if (v === undefined || !NUM_RE.test(v) || out[f] !== null) return bad
+      if (v === undefined || !NUM_RE.test(v) || out[f] !== null) return null
       out[f] = Number(v)
       i++
     } else if (NUM_RE.test(t)) {
-      if (out.entry !== null) return bad
+      if (out.entry !== null) return null
       out.entry = Number(t)
-    } else if (out.symbol === null && /^[a-z0-9._\/-]{1,20}$/.test(t)) {
+    } else if (out.symbol === null && WORD_SYMBOL_RE.test(t)) {
       out.symbol = t.toUpperCase()
-    } else return bad
+    } else return null
   }
-  if (!out.symbol) return { error: 'ไม่พบ Symbol ในข้อความ' }
-  if (out.entry === null) return { error: 'ไม่พบราคาเข้า (Entry) ในข้อความ' }
-  if (out.sl === null) return { error: 'ไม่พบ SL ในข้อความ (เช่น sl 2340)' }
-  if (!(out.entry > 0) || !(out.sl > 0) || (out.tp !== null && !(out.tp > 0)))
-    return bad
-  return { value: out }
+  // a lone symbol word ("hello") carries no trade information
+  if (out.side === null && out.entry === null && out.sl === null && out.tp === null && !out.add.length) return null
+  return { value: out, strong }
 }
-// ---- short single-piece messages: "b 47", "เติม 45", "sl 40", "tp 60" ----
+// ---- short single-piece messages: "b 47", "b", "เติม 45", "sl 40", "tp 60" ----
 // The server is stateless: the client sends the current order as body.context and gets the updated one back.
+// Every part of an order is optional (symbol, side, entry, add, sl, tp).
 const PIECE_SIDE = { b: 'BUY', buy: 'BUY', ซื้อ: 'BUY', s: 'SELL', sell: 'SELL', ขาย: 'SELL' }
 const PIECE_FIELD = { sl: 'sl', สต็อป: 'sl', สตอป: 'sl', tp: 'tp', ทีพี: 'tp' }
 const PIECE_ADD = new Set(['add', 'เติม', 'จุดเติม'])
-const NO_ORDER = 'ยังไม่มีออเดอร์ ส่งจุดเข้าก่อน เช่น b 2350 หรือ s 2350'
-// Returns null when text is not a short piece, else { kind: 'entry'|'add'|'sl'|'tp', side?, symbol?, prices[] }
+const blankCtx = () => ({ symbol: null, side: null, entry: null, add: [], sl: null, tp: null })
+// Returns null when text is not a short piece, else { kind: 'entry'|'side'|'add'|'sl'|'tp', side?, symbol?, prices[] }
 export function parsePiece(text) {
   if (typeof text !== 'string' || !text.trim() || text.length > 200) return null
   const toks = text
@@ -163,6 +170,7 @@ export function parsePiece(text) {
   const [kw, ...rest] = toks
   const nums = (a) => a.length > 0 && a.every((x) => NUM_RE.test(x))
   if (PIECE_SIDE[kw]) {
+    if (rest.length === 0) return { kind: 'side', side: PIECE_SIDE[kw], symbol: null, prices: [] }
     if (rest.length === 1 && nums(rest))
       return { kind: 'entry', side: PIECE_SIDE[kw], symbol: null, prices: [Number(rest[0])] }
     if (rest.length === 2 && nums(rest.slice(1)) && /^[a-z][a-z0-9._\/-]{0,19}$/.test(rest[0]))
@@ -174,13 +182,14 @@ export function parsePiece(text) {
     return { kind: PIECE_FIELD[kw], prices: [Number(rest[0])] }
   return null
 }
-// Validates the order context sent by the client (untrusted). null/undefined => no order.
+// Validates the order context sent by the client (untrusted). null/undefined => no order. Missing symbol/side/entry are fine.
 export function validateContext(c) {
   if (c === undefined || c === null) return { value: null }
-  const bad = { error: 'context ไม่ถูกต้อง (กด "ออเดอร์ใหม่" แล้วส่งจุดเข้าอีกครั้ง)' }
+  const bad = { error: 'context ไม่ถูกต้อง (กด "ออเดอร์ใหม่" แล้วส่งใหม่อีกครั้ง)' }
   if (typeof c !== 'object' || Array.isArray(c)) return bad
-  const side = String(c.side || '').toUpperCase()
-  const symbol = String(c.symbol || '').toUpperCase()
+  const empty = (v) => v === undefined || v === null || v === ''
+  const side = empty(c.side) ? null : String(c.side).toUpperCase()
+  const symbol = empty(c.symbol) ? null : String(c.symbol).toUpperCase()
   const entry = num(c.entry)
   const sl = num(c.sl),
     tp = num(c.tp)
@@ -188,83 +197,85 @@ export function validateContext(c) {
   if (!Array.isArray(addRaw) || addRaw.length > MAX_ADD) return bad
   const add = addRaw.map((x) => num(x))
   if (
-    (side !== 'BUY' && side !== 'SELL') ||
-    !/^[A-Z0-9._\/-]{1,20}$/.test(symbol) ||
-    !entry ||
+    (side !== null && side !== 'BUY' && side !== 'SELL') ||
+    (symbol !== null && !SYMBOL_RE.test(symbol)) ||
     add.some((x) => !x) ||
+    Number.isNaN(entry) ||
     Number.isNaN(sl) ||
     Number.isNaN(tp)
   )
     return bad
   return { value: { symbol, side, entry, add, sl, tp } }
 }
-// ctx: validated context or null. Returns { error } or { context, lines[] } (lines = message body after the header/date lines)
-export function applyPiece(piece, ctx, symbolFallback) {
+// ctx: validated context or null. Returns { error } or { context, lines[] } (lines = message body after the header/date lines).
+// A side rule is checked only when both values it compares are known (earlier pieces count through ctx).
+export function applyPiece(piece, ctx) {
   if (piece.kind === 'entry') {
-    const symbol = piece.symbol || String(symbolFallback || '').trim().toUpperCase()
-    if (!symbol) return { error: 'ไม่พบ Symbol (ตั้ง Symbol ในหน้าเว็บ หรือพิมพ์ เช่น b xauusd 2350)' }
-    if (!/^[A-Z0-9._\/-]{1,20}$/.test(symbol)) return { error: 'symbol ไม่ถูกต้อง' }
     const entry = piece.prices[0]
     if (!(entry > 0)) return { error: 'ราคาต้องมากกว่า 0' }
     return {
-      context: { symbol, side: piece.side, entry, add: [], sl: null, tp: null },
+      context: { ...blankCtx(), symbol: piece.symbol || null, side: piece.side, entry },
       lines: [`จุดเข้า: ${entry}`],
     }
   }
-  if (!ctx) return { error: NO_ORDER }
-  const buy = ctx.side === 'BUY'
-  const next = { ...ctx, add: [...ctx.add] }
+  if (piece.kind === 'side') return { context: { ...blankCtx(), side: piece.side }, lines: [] }
+  const base = ctx || blankCtx()
+  const side = base.side
+  const buy = side === 'BUY'
+  const known = (v) => v !== null && v !== undefined
+  const next = { ...base, add: [...base.add] }
   const lines = []
   for (const p of piece.prices) {
     if (!(p > 0)) return { error: 'ราคาต้องมากกว่า 0' }
     if (piece.kind === 'add') {
-      const past = buy ? p < ctx.entry : p > ctx.entry
-      if (!past) return { error: `${ctx.side}: จุดเติมต้อง${buy ? 'ต่ำกว่า' : 'สูงกว่า'} Entry (${ctx.entry})` }
-      if (next.sl !== null && !(buy ? p > next.sl : p < next.sl))
-        return { error: `จุดเติมต้องอยู่ระหว่าง Entry กับ SL (${next.sl})` }
+      if (side && known(base.entry) && !(buy ? p < base.entry : p > base.entry))
+        return { error: `${side}: จุดเติมต้อง${buy ? 'ต่ำกว่า' : 'สูงกว่า'} Entry (${base.entry})` }
+      if (side && known(next.sl) && !(buy ? p > next.sl : p < next.sl))
+        return { error: `จุดเติมต้องอยู่ก่อนถึง SL (${next.sl}) และอยู่ถัดจาก Entry` }
       if (next.add.includes(p)) return { error: 'จุดเติมซ้ำกัน' }
       if (next.add.length >= MAX_ADD) return { error: 'จุดเติมได้สูงสุด 5 จุด' }
       next.add.push(p)
       lines.push(`จุดเติม ${next.add.length}: ${p}`)
     } else if (piece.kind === 'sl') {
-      if (buy ? p >= ctx.entry : p <= ctx.entry)
-        return { error: `${ctx.side}: SL ต้อง${buy ? 'ต่ำกว่า' : 'สูงกว่า'} Entry (${ctx.entry})` }
-      if (next.add.some((a) => (buy ? a <= p : a >= p)))
+      if (side && known(base.entry) && (buy ? p >= base.entry : p <= base.entry))
+        return { error: `${side}: SL ต้อง${buy ? 'ต่ำกว่า' : 'สูงกว่า'} Entry (${base.entry})` }
+      if (side && next.add.some((a) => (buy ? a <= p : a >= p)))
         return { error: 'SL ต้องอยู่เลยจุดเติมทุกจุด' }
-      lines.push(`${ctx.sl !== null ? 'SL ใหม่' : 'SL'}: ${p}`)
+      lines.push(`${known(base.sl) ? 'SL ใหม่' : 'SL'}: ${p}`)
       next.sl = p
     } else {
-      if (buy ? p <= ctx.entry : p >= ctx.entry)
-        return { error: `${ctx.side}: TP ต้อง${buy ? 'สูงกว่า' : 'ต่ำกว่า'} Entry (${ctx.entry})` }
-      lines.push(`${ctx.tp !== null ? 'TP ใหม่' : 'TP'}: ${p}`)
+      if (side && known(base.entry) && (buy ? p <= base.entry : p >= base.entry))
+        return { error: `${side}: TP ต้อง${buy ? 'สูงกว่า' : 'ต่ำกว่า'} Entry (${base.entry})` }
+      lines.push(`${known(base.tp) ? 'TP ใหม่' : 'TP'}: ${p}`)
       next.tp = p
     }
   }
   return { context: next, lines }
 }
-// Multi-line text, one piece per line (first line = b/s entry). Returns { error } or { context } (all lines applied in order).
-export function applyLines(text, symbolFallback) {
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+// Multi-line text, one piece per line. Returns { plain: true } when any line is not a piece (the whole text is then free text),
+// { error } for a rule violation, or { context } (all lines applied in order).
+export function applyLines(lines) {
+  const pieces = lines.map(parsePiece)
+  if (pieces.some((p) => !p)) return { plain: true }
   let ctx = null
-  for (let i = 0; i < lines.length; i++) {
-    const piece = parsePiece(lines[i])
-    if (!piece) return { error: `บรรทัดที่ ${i + 1} อ่านไม่ออก: "${lines[i].slice(0, 40)}" (ต้องเป็น b/s, เติม, sl, tp บรรทัดละชิ้น)` }
-    if (i === 0 && piece.kind !== 'entry') return { error: 'หลายบรรทัด: บรรทัดแรกต้องเป็นจุดเข้า เช่น b 47' }
-    if (i > 0 && piece.kind === 'entry') return { error: `บรรทัดที่ ${i + 1}: มีจุดเข้าได้บรรทัดเดียว` }
-    const a = applyPiece(piece, ctx, symbolFallback)
+  for (let i = 0; i < pieces.length; i++) {
+    const piece = pieces[i]
+    if (i > 0 && (piece.kind === 'entry' || piece.kind === 'side'))
+      return { error: `บรรทัดที่ ${i + 1}: จุดเข้า/ทิศทาง (b, s) มีได้เฉพาะบรรทัดแรก` }
+    const a = applyPiece(piece, ctx)
     if (a.error) return { error: `บรรทัดที่ ${i + 1}: ${a.error}` }
     ctx = a.context
   }
-  if (ctx.sl === null) return { error: 'หลายบรรทัด: ต้องมี sl (เช่น sl 35) หรือส่งทีละบรรทัด' }
-  const buy = ctx.side === 'BUY'
-  ctx.add.sort((x, y) => (buy ? y - x : x - y)) // nearest to entry first, as in the full template
+  if (ctx.side) ctx.add.sort((x, y) => (ctx.side === 'BUY' ? y - x : x - y)) // nearest to entry first, as in the full template
   return { context: ctx }
 }
+// Full-form / full-line validation. Everything except side (when given) is optional; side rules apply only to known values.
 export function validate(b) {
   const symbol = String(b.symbol || '')
     .trim()
     .toUpperCase()
-  const side = String(b.side || '').toUpperCase()
+  const sideRaw = String(b.side || '').toUpperCase()
+  const side = sideRaw === '' ? null : sideRaw
   const entry = num(b.entry),
     sl = num(b.sl),
     tp = num(b.tp)
@@ -280,33 +291,35 @@ export function validate(b) {
   const note = String(b.note || '')
     .trim()
     .slice(0, 500)
-  if (!/^[A-Z0-9._\/-]{1,20}$/.test(symbol))
+  if (symbol && !SYMBOL_RE.test(symbol))
     return { error: 'symbol ไม่ถูกต้อง' }
-  if (side !== 'BUY' && side !== 'SELL')
+  if (side !== null && side !== 'BUY' && side !== 'SELL')
     return { error: 'side ต้องเป็น BUY หรือ SELL' }
-  if (entry === null || Number.isNaN(entry))
-    return { error: 'entry ไม่ถูกต้อง' }
-  if (sl === null || Number.isNaN(sl)) return { error: 'sl ไม่ถูกต้อง' }
+  if (Number.isNaN(entry)) return { error: 'entry ไม่ถูกต้อง' }
+  if (Number.isNaN(sl)) return { error: 'sl ไม่ถูกต้อง' }
   if (Number.isNaN(tp)) return { error: 'tp ไม่ถูกต้อง' }
-  if (side === 'BUY' && sl >= entry)
-    return { error: 'BUY: SL ต้องต่ำกว่า Entry' }
-  if (side === 'SELL' && sl <= entry)
-    return { error: 'SELL: SL ต้องสูงกว่า Entry' }
-  if (
-    tp !== null &&
-    ((side === 'BUY' && tp <= entry) || (side === 'SELL' && tp >= entry))
-  )
-    return { error: 'TP อยู่ผิดฝั่งของ Entry' }
-  for (const a of add) {
-    const inside = side === 'BUY' ? a < entry && a > sl : a > entry && a < sl
-    if (!inside) return { error: 'จุดเติมต้องอยู่ระหว่าง Entry กับ SL' }
+  if (side && entry !== null) {
+    if (sl !== null && side === 'BUY' && sl >= entry)
+      return { error: 'BUY: SL ต้องต่ำกว่า Entry' }
+    if (sl !== null && side === 'SELL' && sl <= entry)
+      return { error: 'SELL: SL ต้องสูงกว่า Entry' }
+    if (tp !== null && ((side === 'BUY' && tp <= entry) || (side === 'SELL' && tp >= entry)))
+      return { error: 'TP อยู่ผิดฝั่งของ Entry' }
+  }
+  if (side) {
+    for (const a of add) {
+      if (entry !== null && (side === 'BUY' ? a >= entry : a <= entry))
+        return { error: `${side}: จุดเติมต้อง${side === 'BUY' ? 'ต่ำกว่า' : 'สูงกว่า'} Entry` }
+      if (sl !== null && (side === 'BUY' ? a <= sl : a >= sl))
+        return { error: 'จุดเติมต้องอยู่ก่อนถึง SL' }
+    }
   }
   if (new Set(add).size !== add.length) return { error: 'จุดเติมซ้ำกัน' }
   // nearest to entry first
-  add.sort((x, y) => (side === 'BUY' ? y - x : x - y))
+  if (side) add.sort((x, y) => (side === 'BUY' ? y - x : x - y))
   if (dt && !/^(0[1-9]|[12]\d|3[01])\/(0[1-9]|1[0-2])\/\d{4} ([01]\d|2[0-3]):[0-5]\d$/.test(dt))
     return { error: 'วันเวลาต้องเป็นรูปแบบ dd/mm/yyyy HH:mm' }
-  return { value: { symbol, side, entry, add, sl, tp, note, datetime: dt } }
+  return { value: { symbol: symbol || null, side, entry, add, sl, tp, note, datetime: dt } }
 }
 
 // ---- pasted-value normalization (shared rules with public/index.html) ----
@@ -545,59 +558,64 @@ export async function onRequestPost({ request, env, now }) {
       return json({ error: 'passcode ไม่ถูกต้อง' }, 401)
   }
   const dt = formatBangkok(now ?? new Date())
-  let text, context
-  const multi = typeof body.text === 'string' && body.text.trim().split(/\r?\n/).filter((l) => l.trim()).length > 1
-  const piece = typeof body.text === 'string' && !multi ? parsePiece(body.text) : null
-  if (multi) {
-    if (body.text.length > 1000) return json({ error: 'ข้อความยาวเกินไป' }, 400)
+  // Plain text length cap (rejected, never truncated). Discord wraps the text in a ``` code block (8 chars) and allows 2000; Telegram allows 4096.
+  const LIMIT = hookR.v ? 1992 : 4096
+  let text,
+    context,
+    plain = false
+  if (typeof body.text === 'string') {
+    const raw = body.text.trim()
+    if (!raw) return json({ error: 'ข้อความว่าง: พิมพ์ข้อความก่อนส่ง' }, 400)
+    if (raw.length > LIMIT)
+      return json(
+        {
+          error: `ข้อความยาวเกินไป (${raw.length} ตัวอักษร) ส่งได้สูงสุด ${LIMIT} ตัวอักษร${hookR.v ? ' (Discord จำกัด 2000 รวมกรอบ code block)' : ' (Telegram จำกัด 4096)'}. ไม่ได้ส่งอะไร ตัดให้สั้นลงแล้วส่งใหม่`,
+        },
+        400,
+      )
     const btn = String(body.side || '').toUpperCase()
-    const a = applyLines(body.text, body.symbol)
-    if (a.error) return json({ error: a.error }, 400)
-    if ((btn === 'BUY' || btn === 'SELL') && btn !== a.context.side)
-      return json({ error: `ข้อความระบุ ${a.context.side} แต่กดปุ่ม ${btn} กรุณาตรวจสอบ` }, 400)
-    context = a.context
-    text = buildMessage({ ...context, datetime: dt })
-  } else if (piece) {
-    const c = validateContext(body.context)
-    if (c.error) return json({ error: c.error }, 400)
-    const btn = String(body.side || '').toUpperCase()
-    if (piece.kind === 'entry' && (btn === 'BUY' || btn === 'SELL') && btn !== piece.side)
-      return json({ error: `ข้อความระบุ ${piece.side} แต่กดปุ่ม ${btn} กรุณาตรวจสอบ` }, 400)
-    const a = applyPiece(piece, c.value, body.symbol)
-    if (a.error) return json({ error: a.error }, 400)
-    context = a.context
-    text = [
-      `${context.side === 'BUY' ? '🟢' : '🔴'} ${context.side} ${context.symbol}`,
-      `📅 ${dt}`,
-      ...a.lines,
-    ].join('\n')
-  } else {
-    if (typeof body.text === 'string') {
-      const q = parseQuick(body.text)
-      if (q.error) return json({ error: q.error }, 400)
-      const btn = String(body.side || '').toUpperCase()
-      const btnSide = btn === 'BUY' || btn === 'SELL' ? btn : null
-      if (q.value.side && btnSide && q.value.side !== btnSide)
-        return json(
-          {
-            error: `ข้อความระบุ ${q.value.side} แต่กดปุ่ม ${btnSide} กรุณาตรวจสอบ`,
-          },
-          400,
-        )
-      const side = q.value.side || btnSide
-      if (!side)
-        return json(
-          {
-            error:
-              'ไม่พบ BUY/SELL ในข้อความ (พิมพ์ buy/sell หรือกดปุ่ม BUY/SELL)',
-          },
-          400,
-        )
-      body = { ...body, ...q.value, side }
+    const btnSide = btn === 'BUY' || btn === 'SELL' ? btn : null
+    const conflict = (side) => json({ error: `ข้อความระบุ ${side} แต่กดปุ่ม ${btn} กรุณาตรวจสอบ` }, 400)
+    const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+    if (lines.length > 1) {
+      const a = applyLines(lines)
+      if (a.error) return json({ error: a.error }, 400)
+      if (a.context) {
+        if (btnSide && a.context.side && btnSide !== a.context.side) return conflict(a.context.side)
+        context = a.context
+        text = buildMessage({ ...context, datetime: dt })
+      } else plain = true
+    } else {
+      const piece = parsePiece(lines[0])
+      if (piece) {
+        const c = validateContext(body.context)
+        if (c.error) return json({ error: c.error }, 400)
+        if ((piece.kind === 'entry' || piece.kind === 'side') && btnSide && btnSide !== piece.side)
+          return conflict(piece.side)
+        const a = applyPiece(piece, c.value)
+        if (a.error) return json({ error: a.error }, 400)
+        context = a.context
+        text = frame(context, dt, a.lines)
+      } else {
+        const q = parseQuick(lines[0])
+        if (q && (q.strong || btnSide)) {
+          if (q.value.side && btnSide && q.value.side !== btnSide) return conflict(q.value.side)
+          const v = validate({ ...q.value, side: q.value.side || btnSide })
+          if (v.error) return json({ error: v.error }, 400)
+          const { symbol, side, entry, add, sl, tp } = v.value
+          context = { symbol, side, entry, add, sl, tp }
+          text = buildMessage({ ...v.value, datetime: dt })
+        } else plain = true
+      }
     }
+    // not a trade message: send exactly what was typed (no header, no date), context is left untouched
+    if (plain) text = raw
+  } else {
     const v = validate(body)
     if (v.error) return json({ error: v.error }, 400)
-    const { symbol, side, entry, add, sl, tp } = v.value
+    const { symbol, side, entry, add, sl, tp, note } = v.value
+    if (!symbol && entry === null && sl === null && tp === null && !add.length && !note)
+      return json({ error: 'กรอกอย่างน้อย 1 ช่อง (Symbol, ราคาเข้า, SL, TP, จุดเติม หรือ Note)' }, 400)
     context = { symbol, side, entry, add, sl, tp }
     text = buildMessage({ ...v.value, datetime: v.value.datetime || dt })
   }
@@ -633,5 +651,5 @@ export async function onRequestPost({ request, env, now }) {
       : SKIPPED,
   ])
   const failed = [telegram, discord].some((x) => !x.skipped && !x.ok)
-  return json({ telegram, discord, context }, failed ? 502 : 200)
+  return json(plain ? { telegram, discord, plain: true } : { telegram, discord, context }, failed ? 502 : 200)
 }

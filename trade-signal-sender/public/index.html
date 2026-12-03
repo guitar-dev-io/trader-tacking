@@ -258,40 +258,37 @@
         <div id="ctxView"></div>
         <button type="button" id="newOrder" class="ghost">ออเดอร์ใหม่</button>
       </div>
-      <label class="qonly inline"
-        >Symbol<input
-          id="qsym"
-          autocomplete="off"
-          autocapitalize="characters"
-          placeholder="XAUUSD"
-      /></label>
       <textarea
         class="qonly"
         id="q"
         rows="2"
         autocomplete="off"
         autocapitalize="none"
-        placeholder="b 47"
+        placeholder="b 47 · sl 40 · เติม 45 · หรือพิมพ์อะไรก็ได้"
         aria-label="ข้อความสัญญาณ"
       ></textarea>
       <div class="qonly hint">
-        Enter = ส่ง &middot; Shift+Enter = ขึ้นบรรทัดใหม่
+        Enter = ส่ง &middot; Shift+Enter = ขึ้นบรรทัดใหม่ &middot; SL
+        ไม่บังคับ พิมพ์อะไรก็ส่งได้
       </div>
       <details class="qonly plain" id="howto">
         <summary>วิธีใช้</summary>
         <div class="hint">
-          ส่งทีละชิ้น: b 47 &rarr; เติม 45 &rarr; เติม 40 &rarr; sl 35 (tp 60
-          ได้). s = ขาย.<br />
-          หรือพิมพ์หลายบรรทัด (บรรทัดละชิ้น b/เติม/sl) แล้วกด Enter =
-          ส่งเป็นข้อความเดียว.<br />
+          ทุกส่วนไม่บังคับ (Symbol, ราคาเข้า, SL, TP): ส่งแค่ b 47, b, sl 40, เติม
+          45 หรือ tp 60 ชิ้นเดียวก็ได้. s = ขาย.<br />
+          ส่งทีละชิ้น: b 47 &rarr; เติม 45 &rarr; sl 35 (ไม่ใส่ sl ก็ได้). ใส่
+          Symbol ได้เอง เช่น b xauusd 47.<br />
+          หรือพิมพ์หลายบรรทัด (บรรทัดละชิ้น) แล้วกด Enter = ส่งเป็นข้อความเดียว.
+          ถ้าใส่ SL/เติม/TP ต้องอยู่ฝั่งที่ถูกเมื่อเทียบกับจุดเข้า ไม่งั้นจะไม่ส่ง.<br />
+          ข้อความอื่นที่ไม่ใช่สัญญาณ (เช่น ปิดครึ่งที่ 55) ส่งเป็นข้อความธรรมดา
+          ตามที่พิมพ์ (ไม่เกิน 1992 ตัวอักษรถ้าใช้ Discord, 4096 ถ้า Telegram อย่างเดียว).<br />
           พิมพ์ ใหม่ หรือกด "ออเดอร์ใหม่" เพื่อเริ่มออเดอร์ใหม่
         </div>
       </details>
       <div class="row full">
         <label
-          >Symbol<input
+          >Symbol (ไม่บังคับ)<input
             name="symbol"
-            required
             placeholder="XAUUSD"
             autocapitalize="characters"
         /></label>
@@ -304,19 +301,17 @@
       </div>
       <div class="row full">
         <label
-          >ราคาเข้า (Entry)<input
+          >ราคาเข้า (ไม่บังคับ)<input
             name="entry"
             type="number"
             step="any"
-            required
             inputmode="decimal"
         /></label>
         <label
-          >SL<input
+          >SL (ไม่บังคับ)<input
             name="sl"
             type="number"
             step="any"
-            required
             inputmode="decimal"
         /></label>
       </div>
@@ -474,7 +469,6 @@
         qb = document.querySelectorAll('.qbtns button'),
         side = document.getElementById('side'),
         q = document.getElementById('q'),
-        qsym = document.getElementById('qsym'),
         ctxView = document.getElementById('ctxView'),
         ls = window.localStorage,
         els = {
@@ -542,27 +536,27 @@
         }
       }
       f.passcode.value = sessionStorage.getItem('ts.pass') || ''
-      f.symbol.value = get('ts.symbol')
-      qsym.value = get('ts.symbol')
       let ctx = null
       try {
         ctx = JSON.parse(get('ts.ctx') || 'null')
       } catch {}
       const showCtx = () => {
-        ctxView.textContent = ctx
-          ? `ออเดอร์ปัจจุบัน: ${ctx.side} ${ctx.symbol} เข้า ${ctx.entry}` +
-            (ctx.add.length ? ' | เติม ' + ctx.add.join(', ') : '') +
-            (ctx.sl !== null ? ' | SL ' + ctx.sl : '') +
-            (ctx.tp !== null ? ' | TP ' + ctx.tp : '')
-          : 'ยังไม่มีออเดอร์ (ส่งจุดเข้าก่อน เช่น b 47)'
+        const parts = ctx
+          ? [
+              [ctx.side, ctx.symbol].filter(Boolean).join(' '),
+              ctx.entry != null ? 'เข้า ' + ctx.entry : '',
+              ctx.add && ctx.add.length ? 'เติม ' + ctx.add.join(', ') : '',
+              ctx.sl != null ? 'SL ' + ctx.sl : '',
+              ctx.tp != null ? 'TP ' + ctx.tp : '',
+            ].filter(Boolean)
+          : []
+        ctxView.textContent = parts.length
+          ? 'ออเดอร์ปัจจุบัน: ' + parts.join(' | ')
+          : 'ยังไม่มีออเดอร์ (เช่น b 47 หรือ sl 40 หรือพิมพ์อะไรก็ได้)'
       }
       const setCtx = (c) => {
         ctx = c
         set('ts.ctx', c ? JSON.stringify(c) : '')
-        if (c) {
-          qsym.value = c.symbol
-          set('ts.symbol', c.symbol)
-        }
         showCtx()
       }
       showCtx()
@@ -572,14 +566,9 @@
         s.textContent = 'เริ่มออเดอร์ใหม่แล้ว'
         q.focus()
       }
-      qsym.addEventListener('change', () =>
-        set('ts.symbol', qsym.value.trim().toUpperCase()),
-      )
       quick.checked = get('ts.quick') !== '0'
       const applyMode = () => {
         f.classList.toggle('quick', quick.checked)
-        for (const n of ['symbol', 'entry', 'sl'])
-          f[n].required = !quick.checked
         set('ts.quick', quick.checked ? '' : '0')
       }
       q.addEventListener('keydown', (e) => {
@@ -610,7 +599,6 @@
             body = {
               passcode: body.passcode,
               text: q.value,
-              symbol: qsym.value.trim(),
             }
             if (e.submitter?.value) body.side = e.submitter.value
             if (ctx) body.context = ctx
@@ -622,7 +610,6 @@
           }
           body.destinations = destinations
           sessionStorage.setItem('ts.pass', body.passcode || '')
-          if (!quick.checked) set('ts.symbol', body.symbol)
           const r = await fetch('/api/send', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -648,9 +635,9 @@
               rooms.every((v) => v && (v.ok || v.skipped)) &&
               rooms.some((v) => v && v.ok)
             s.className = allOk ? 'ok' : 'err'
-            // on success: remember the order, clear the input for the next piece
-            if (quick.checked && allOk && j.context) {
-              setCtx(j.context)
+            // on success: remember the order (trade pieces only; plain text leaves it as is), clear the input
+            if (quick.checked && allOk) {
+              if (j.context) setCtx(j.context)
               q.value = ''
             }
           } else {

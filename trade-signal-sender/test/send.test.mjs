@@ -77,29 +77,40 @@ for (const bad of [
 assert.equal(await st({ ...good, passcode: 'bad', destinations: { discordWebhook: hook } }), 401);
 assert.equal(calls.length, 0);
 
-// --- quick single-field parser ---
+// --- quick single-line parser: every part optional, null = not a trade line (=> plain text) ---
 assert.deepEqual(parseQuick('XAUUSD buy 2350 sl 2340 tp 2370').value, { symbol: 'XAUUSD', side: 'BUY', entry: 2350, add: [], sl: 2340, tp: 2370 });
 assert.deepEqual(parseQuick('SL: 1.0900 sell eurusd @1.0850').value, { symbol: 'EURUSD', side: 'SELL', entry: 1.085, add: [], sl: 1.09, tp: null });
 assert.deepEqual(parseQuick('ซื้อ btcusd เข้า 60000 sl59000').value, { symbol: 'BTCUSD', side: 'BUY', entry: 60000, add: [], sl: 59000, tp: null });
+assert.deepEqual(parseQuick('b 47 sl 40').value, { symbol: null, side: 'BUY', entry: 47, add: [], sl: 40, tp: null });
+assert.deepEqual(parseQuick('s47 tp 30').value, { symbol: null, side: 'SELL', entry: 47, add: [], sl: null, tp: 30 });
+assert.deepEqual(parseQuick('sl 40 tp 60').value, { symbol: null, side: null, entry: null, add: [], sl: 40, tp: 60 });
 assert.equal(parseQuick('xauusd 2350 sl 2340').value.side, null);
-assert.match(parseQuick('xauusd buy 2350').error, /SL/);
-assert.ok(parseQuick('hello world !!!').error);
-assert.ok(parseQuick('').error);
-assert.ok(parseQuick('xauusd buy sell 2350 sl 2340').error);
+assert.equal(parseQuick('xauusd buy 2350').value.sl, null); // SL is optional
+assert.equal(parseQuick('xauusd 2350').strong, false); // bare symbol + number: only a trade when a button gives the side
+assert.equal(parseQuick('xauusd buy').strong, true);
+for (const t of ['hello world !!!', '', 'hello', 'ok 5', 'xauusd buy sell 2350 sl 2340', 'ปิดครึ่งที่ 55', 'เลื่อน sl มาที่ 45', 'sl', 'xauusd buy 2,350 sl 2340', '🔥🔥', 'sl 40 sl 38'])
+  assert.equal(parseQuick(t), null, t);
 const qs = async (b) => { calls.length = 0; const x = await onRequestPost(req({ passcode: 'pw', ...b })); return [x.status, (await x.json())]; };
 assert.equal((await qs({ text: 'xauusd buy 2350 sl 2340 tp 2370' }))[0], 200);
-assert.match(calls[0].body.text, /^🟢 BUY XAUUSD\n📅 15\/05\/2025 14:30\nจุดเข้า: 2350\nSL: 2340\nTP: 2370$/);
+assert.equal(calls[0].body.text, '🟢 BUY XAUUSD\n📅 15/05/2025 14:30\nจุดเข้า: 2350\nSL: 2340\nTP: 2370');
 assert.equal((await qs({ text: 'xauusd 2350 sl 2360', side: 'SELL' }))[0], 200);
-assert.equal((await qs({ text: 'xauusd buy 2350 sl 2360' }))[0], 400); // wrong-side SL
+assert.equal((await qs({ text: 'xauusd buy 2350 sl 2360' }))[0], 400); // SL on the wrong side is still rejected
 assert.equal((await qs({ text: 'xauusd sell 2350 sl 2340' }))[0], 400);
 assert.equal((await qs({ text: 'xauusd buy 2350 sl 2340 tp 2300' }))[0], 400); // wrong-side TP
 assert.equal((await qs({ text: 'xauusd buy 2350 sl 2340', side: 'SELL' }))[0], 400); // text/button side conflict
 assert.equal((await qs({ text: 'xauusd buy 2350 sl 2340', side: 'BUY' }))[0], 200);
-calls.length = 0;
-assert.equal((await qs({ text: 'xauusd 2350 sl 2340' }))[0], 400); // no side anywhere
-assert.equal((await qs({ text: 'xauusd buy 2350' }))[0], 400); // missing SL
-assert.equal((await qs({ text: 'garbage !!!' }))[0], 400);
-assert.equal(calls.length, 0);
+// SL optional on a full line; side and symbol optional too
+assert.equal((await qs({ text: 'xauusd buy 2350' }))[0], 200);
+assert.equal(calls[0].body.text, '🟢 BUY XAUUSD\n📅 15/05/2025 14:30\nจุดเข้า: 2350');
+let [stt, jj] = await qs({ text: 'xauusd 2350 sl 2340' }); // no side anywhere: still sent, no side check possible
+assert.equal(stt, 200); assert.equal(calls[0].body.text, 'XAUUSD\n📅 15/05/2025 14:30\nจุดเข้า: 2350\nSL: 2340');
+[stt, jj] = await qs({ text: 'sl 40 tp 60' }); // full line with no symbol, no side, no entry
+assert.equal(stt, 200); assert.equal(calls[0].body.text, '📅 15/05/2025 14:30\nSL: 40\nTP: 60');
+assert.deepEqual(jj.context, { symbol: null, side: null, entry: null, add: [], sl: 40, tp: 60 });
+[stt, jj] = await qs({ text: 'b sl 40 tp 60' }); // side + sl/tp, no entry: compared values unknown, so no side check
+assert.equal(stt, 200); assert.equal(calls[0].body.text, '🟢 BUY\n📅 15/05/2025 14:30\nSL: 40\nTP: 60');
+[stt, jj] = await qs({ text: 'xauusd 2350', side: 'BUY' }); // button supplies the side for a bare symbol + number
+assert.equal(stt, 200); assert.equal(calls[0].body.text, '🟢 BUY XAUUSD\n📅 15/05/2025 14:30\nจุดเข้า: 2350');
 // text + browser destinations
 calls.length = 0;
 assert.equal((await qs({ text: 'xauusd buy 2350 sl 2340', destinations: { discordWebhook: hook } }))[0], 200);
@@ -107,15 +118,14 @@ assert.ok(calls.some((c) => c.url === hook));
 calls.length = 0;
 assert.equal((await qs({ text: 'xauusd buy 2350 sl 2340', destinations: { discordWebhook: 'https://evil.example/api/webhooks/1/a' } }))[0], 400);
 assert.equal(calls.length, 0);
-assert.ok(parseQuick('xauusd buy 2,350 sl 2340').error); // thousands separator not accepted
 console.log('quick parser ok');
 
 // --- add points, date/time, template ---
 assert.deepEqual(parseQuick('xauusd buy 2350 add 2345 2340 sl 2330').value.add, [2345, 2340]);
 assert.deepEqual(parseQuick('ซื้อ xauusd จุดเข้า 2350 เติม 2345 2340 sl2330 tp 2370').value, { symbol: 'XAUUSD', side: 'BUY', entry: 2350, add: [2345, 2340], sl: 2330, tp: 2370 });
 assert.deepEqual(parseQuick('xauusd sell 2350 add2355 sl 2360').value.add, [2355]);
-assert.ok(parseQuick('xauusd buy 2350 add sl 2330').error); // add without number
-assert.ok(parseQuick('xauusd buy 2350 add 1 2 3 4 5 6 sl 2330').error); // too many
+assert.equal(parseQuick('xauusd buy 2350 add sl 2330'), null); // add without number
+assert.equal(parseQuick('xauusd buy 2350 add 1 2 3 4 5 6 sl 2330'), null); // too many
 calls.length = 0;
 assert.equal((await qs({ text: 'xauusd buy 2350 add 2340 2345 sl 2330 tp 2370' }))[0], 200);
 const full = '🟢 BUY XAUUSD\n📅 15/05/2025 14:30\nจุดเข้า: 2350\nจุดเติม 1: 2345\nจุดเติม 2: 2340\nSL: 2330\nTP: 2370';
@@ -143,21 +153,29 @@ assert.deepEqual(parsePiece('b 47'), { kind: 'entry', side: 'BUY', symbol: null,
 assert.deepEqual(parsePiece('S 1.085'), { kind: 'entry', side: 'SELL', symbol: null, prices: [1.085] });
 assert.deepEqual(parsePiece('b xauusd 47'), { kind: 'entry', side: 'BUY', symbol: 'XAUUSD', prices: [47] });
 assert.deepEqual(parsePiece('b47').prices, [47]);
+assert.deepEqual(parsePiece('b'), { kind: 'side', side: 'BUY', symbol: null, prices: [] }); // bare side is a piece, not plain text
+assert.equal(parsePiece('sell').side, 'SELL');
 assert.deepEqual(parsePiece('เติม 45'), { kind: 'add', prices: [45] });
 assert.deepEqual(parsePiece('add 45 40').prices, [45, 40]);
 assert.deepEqual(parsePiece('sl: 30'), { kind: 'sl', prices: [30] });
 assert.deepEqual(parsePiece('sl30'), { kind: 'sl', prices: [30] });
 assert.deepEqual(parsePiece('tp 60'), { kind: 'tp', prices: [60] });
-for (const t of ['xauusd buy 2350 sl 2340', 'b', 'sl', 'sl abc', 'b 47 sl 40', 'tp 1 2', 'hello', '']) assert.equal(parsePiece(t), null, t);
+for (const t of ['xauusd buy 2350 sl 2340', 'sl', 'sl abc', 'b 47 sl 40', 'tp 1 2', 'hello', '', 'b c d']) assert.equal(parsePiece(t), null, t);
 
-const pc = async (b) => { calls.length = 0; const x = await onRequestPost(req({ passcode: 'pw', symbol: 'XAUUSD', ...b })); return [x.status, await x.json()]; };
+const pc = async (b) => { calls.length = 0; const x = await onRequestPost(req({ passcode: 'pw', ...b })); return [x.status, await x.json()]; };
 let ctx;
-let [stt, jj] = await pc({ text: 'b 47' });
+[stt, jj] = await pc({ text: 'b 47' }); // no SL, no symbol
 assert.equal(stt, 200);
-assert.equal(calls[0].body.text, '🟢 BUY XAUUSD\n📅 15/05/2025 14:30\nจุดเข้า: 47');
-assert.equal(calls[1].body.content, '```\n🟢 BUY XAUUSD\n📅 15/05/2025 14:30\nจุดเข้า: 47\n```');
+assert.equal(calls[0].body.text, '🟢 BUY\n📅 15/05/2025 14:30\nจุดเข้า: 47');
+assert.equal(calls[1].body.content, '```\n🟢 BUY\n📅 15/05/2025 14:30\nจุดเข้า: 47\n```');
+assert.deepEqual(calls[1].body.allowed_mentions, { parse: [] });
 ctx = jj.context;
-assert.deepEqual(ctx, { symbol: 'XAUUSD', side: 'BUY', entry: 47, add: [], sl: null, tp: null });
+assert.deepEqual(ctx, { symbol: null, side: 'BUY', entry: 47, add: [], sl: null, tp: null });
+[stt, jj] = await pc({ text: 'b 47', symbol: 'XAUUSD' }); // the symbol field is no longer used by quick mode
+assert.equal(calls[0].body.text, '🟢 BUY\n📅 15/05/2025 14:30\nจุดเข้า: 47');
+[stt, jj] = await pc({ text: 'b xauusd 47' }); // a typed symbol is shown
+assert.equal(calls[0].body.text, '🟢 BUY XAUUSD\n📅 15/05/2025 14:30\nจุดเข้า: 47');
+ctx = jj.context;
 [stt, jj] = await pc({ text: 'เติม 45', context: ctx });
 assert.equal(stt, 200);
 assert.equal(calls[0].body.text, '🟢 BUY XAUUSD\n📅 15/05/2025 14:30\nจุดเติม 1: 45');
@@ -175,7 +193,7 @@ assert.equal(calls[0].body.text, '🟢 BUY XAUUSD\n📅 15/05/2025 14:30\nTP: 60
 assert.equal(jj.context.tp, 60);
 [stt, jj] = await pc({ text: 'sl 36', context: ctx }); // SL moved
 assert.match(calls[0].body.text, /SL ใหม่: 36$/);
-// SELL + inline symbol overrides remembered symbol; multiple adds in one piece
+// SELL + inline symbol; multiple adds in one piece
 [stt, jj] = await pc({ text: 's eurusd 1.085' });
 assert.match(calls[0].body.text, /^🔴 SELL EURUSD\n📅 .*\nจุดเข้า: 1.085$/);
 [stt, jj] = await pc({ text: 'add 1.086 1.087', context: jj.context });
@@ -186,20 +204,46 @@ assert.equal(stt, 200);
 assert.deepEqual(jj.context, { symbol: 'XAUUSD', side: 'BUY', entry: 2350, add: [2345], sl: 2330, tp: null });
 [stt, jj] = await pc({ text: 'tp 2400', context: jj.context });
 assert.equal(stt, 200);
-// errors: nothing is sent
+
+// every piece may be sent alone, without an order, entry, side or symbol
+[stt, jj] = await pc({ text: 'sl 40' });
+assert.equal(stt, 200); assert.equal(calls[0].body.text, '📅 15/05/2025 14:30\nSL: 40'); // no header when side and symbol are unknown
+assert.deepEqual(jj.context, { symbol: null, side: null, entry: null, add: [], sl: 40, tp: null });
+[stt, jj] = await pc({ text: 'เติม 45' });
+assert.equal(stt, 200); assert.equal(calls[0].body.text, '📅 15/05/2025 14:30\nจุดเติม 1: 45');
+[stt, jj] = await pc({ text: 'tp 60' });
+assert.equal(stt, 200); assert.equal(calls[0].body.text, '📅 15/05/2025 14:30\nTP: 60');
+[stt, jj] = await pc({ text: 'b' });
+assert.equal(stt, 200); assert.equal(calls[0].body.text, '🟢 BUY\n📅 15/05/2025 14:30');
+assert.deepEqual(jj.context, { symbol: null, side: 'BUY', entry: null, add: [], sl: null, tp: null });
+ctx = jj.context;
+[stt, jj] = await pc({ text: 'sl 40', context: ctx }); // side known, entry unknown: sl accepted
+assert.equal(stt, 200); assert.equal(calls[0].body.text, '🟢 BUY\n📅 15/05/2025 14:30\nSL: 40');
+[stt, jj] = await pc({ text: 'เติม 45', context: jj.context }); // add must still be before the SL (BUY: above it)
+assert.equal(stt, 200);
+[stt, jj] = await pc({ text: 'เติม 39', context: { ...ctx, sl: 40 } });
+assert.equal(stt, 400); assert.match(jj.error, /ก่อนถึง SL/); assert.equal(calls.length, 0);
+[stt, jj] = await pc({ text: 'เติม 30', context: { symbol: null, side: null, entry: null, add: [], sl: 40, tp: null } }); // side unknown: cannot compare
+assert.equal(stt, 200);
+[stt, jj] = await pc({ text: 'sl 50', context: { ...ctx, add: [45] } }); // side + add known: SL must be beyond it
+assert.equal(stt, 400); assert.match(jj.error, /เลยจุดเติม/);
+[stt, jj] = await pc({ text: 'b 47', side: 'SELL' }); // button vs text conflict
+assert.equal(stt, 400); assert.match(jj.error, /กดปุ่ม/);
+[stt, jj] = await pc({ text: 'b', side: 'SELL' });
+assert.equal(stt, 400);
+
+// errors (rule violations on known values): nothing is sent
 const badCtx = { symbol: 'XAUUSD', side: 'BUY', entry: 47, add: [45], sl: null, tp: null };
 const withSl = { ...badCtx, sl: 40 };
 for (const [t, c, re] of [
-  ['เติม 45', undefined, /ยังไม่มีออเดอร์/],
-  ['sl 40', null, /ยังไม่มีออเดอร์/],
-  ['tp 60', undefined, /ยังไม่มีออเดอร์/],
   ['เติม 48', badCtx, /ต่ำกว่า Entry/],
   ['เติม 45', badCtx, /ซ้ำ/],
-  ['เติม 39', withSl, /ระหว่าง Entry กับ SL/],
+  ['เติม 39', withSl, /ก่อนถึง SL/],
   ['sl 48', badCtx, /ต่ำกว่า Entry/],
   ['sl 45', badCtx, /เลยจุดเติม/],
   ['tp 46', badCtx, /สูงกว่า Entry/],
   ['b 0', undefined, /มากกว่า 0/],
+  ['sl 0', undefined, /มากกว่า 0/],
   ['เติม 44', { ...badCtx, add: [46, 45.5, 45.4, 45.3, 45.2] }, /สูงสุด 5/],
   ['sl 40', { ...badCtx, side: 'HOLD' }, /context/],
   ['sl 40', { ...badCtx, entry: 'x' }, /context/],
@@ -210,8 +254,6 @@ for (const [t, c, re] of [
   assert.match(jj.error, re, t);
   assert.equal(calls.length, 0);
 }
-[stt, jj] = await pc({ text: 'b 47', symbol: '' }); // no symbol anywhere
-assert.equal(stt, 400); assert.match(jj.error, /Symbol/);
 [stt, jj] = await pc({ text: 'sell 100 ', context: undefined, side: 'BUY' }); // button vs text conflict
 assert.equal(stt, 400);
 // SELL side checks
@@ -231,26 +273,33 @@ assert.ok(calls.some((c) => c.url === hook));
 [stt, jj] = await pc({ text: 'b 47\nเติม 45\nเติม 40\nsl 35' });
 assert.equal(stt, 200);
 assert.equal(calls.length, 2);
-const comb = '🟢 BUY XAUUSD\n📅 15/05/2025 14:30\nจุดเข้า: 47\nจุดเติม 1: 45\nจุดเติม 2: 40\nSL: 35';
+const comb = '🟢 BUY\n📅 15/05/2025 14:30\nจุดเข้า: 47\nจุดเติม 1: 45\nจุดเติม 2: 40\nSL: 35';
 assert.equal(calls[0].body.text, comb);
 assert.equal(calls[1].body.content, '```\n' + comb + '\n```');
-assert.deepEqual(jj.context, { symbol: 'XAUUSD', side: 'BUY', entry: 47, add: [45, 40], sl: 35, tp: null });
+assert.deepEqual(jj.context, { symbol: null, side: 'BUY', entry: 47, add: [45, 40], sl: 35, tp: null });
+// without SL
+[stt, jj] = await pc({ text: 'b 47\nเติม 45' });
+assert.equal(stt, 200); assert.equal(calls[0].body.text, '🟢 BUY\n📅 15/05/2025 14:30\nจุดเข้า: 47\nจุดเติม 1: 45');
+assert.equal(jj.context.sl, null);
+// no entry / no side: lines are still sent, side rules only where both values are known
+[stt, jj] = await pc({ text: 'เติม 45\nsl 35' });
+assert.equal(stt, 200); assert.equal(calls[0].body.text, '📅 15/05/2025 14:30\nจุดเติม 1: 45\nSL: 35');
+[stt, jj] = await pc({ text: 'b\nsl 35\ntp 60' });
+assert.equal(stt, 200); assert.equal(calls[0].body.text, '🟢 BUY\n📅 15/05/2025 14:30\nSL: 35\nTP: 60');
 // CRLF, blank lines, tp, inline symbol, out-of-order lines, SELL
 [stt, jj] = await pc({ text: 's eurusd 100\r\n\r\nsl 105\r\nเติม 102 101\r\ntp 90' });
 assert.equal(stt, 200);
 assert.equal(calls[0].body.text, '🔴 SELL EURUSD\n📅 15/05/2025 14:30\nจุดเข้า: 100\nจุดเติม 1: 101\nจุดเติม 2: 102\nSL: 105\nTP: 90');
 assert.equal(jj.context.symbol, 'EURUSD');
-// errors send nothing
+// rule violations send nothing
 for (const [t, re] of [
-  ['เติม 45\nsl 35', /บรรทัดแรก/],
-  ['b 47\nเติม 45', /ต้องมี sl/],
   ['b 47\nเติม 48\nsl 35', /บรรทัดที่ 2.*ต่ำกว่า Entry/],
   ['b 47\nเติม 45\nsl 46', /บรรทัดที่ 3/],
-  ['b 47\nsl 35\nเติม 30', /บรรทัดที่ 3.*ระหว่าง/],
+  ['b 47\nsl 35\nเติม 30', /บรรทัดที่ 3.*ก่อนถึง SL/],
   ['b 47\nsl 48', /บรรทัดที่ 2/],
-  ['b 47\nb 46\nsl 40', /บรรทัดเดียว/],
-  ['b 47\nhello\nsl 40', /บรรทัดที่ 2 อ่านไม่ออก/],
-  ['b 47\nxauusd buy 2350 sl 2340', /บรรทัดที่ 2 อ่านไม่ออก/],
+  ['b 47\nsl 50', /บรรทัดที่ 2.*ต่ำกว่า Entry/],
+  ['b 47\nb 46\nsl 40', /บรรทัดที่ 2.*เฉพาะบรรทัดแรก/],
+  ['sl 40\nb 47', /บรรทัดที่ 2/],
   ['b 47\ntp 40\nsl 35', /บรรทัดที่ 2/],
 ]) {
   [stt, jj] = await pc({ text: t });
@@ -259,6 +308,26 @@ for (const [t, re] of [
 assert.equal((await pc({ text: 'b 47\nsl 35', side: 'SELL' }))[0], 400);
 assert.equal((await pc({ text: 'b 47\nsl 35', passcode: 'bad' }))[0], 401);
 assert.equal(calls.length, 0);
+// a multi-line text where any line is not a piece is plain text, sent as typed
+for (const t of ['b 47\nhello\nsl 40', 'b 47\nxauusd buy 2350 sl 2340']) {
+  [stt, jj] = await pc({ text: t });
+  assert.equal(stt, 200, t); assert.equal(calls[0].body.text, t); assert.equal(jj.plain, true); assert.equal(jj.context, undefined);
+}
+
+// --- full form: SL, entry and symbol are optional ---
+[stt, jj] = await pc({ ...good, sl: '' });
+assert.equal(stt, 200);
+assert.equal(calls[0].body.text, '🟢 BUY XAUUSD\n📅 15/05/2025 14:30\nจุดเข้า: 2300.5\nTP: 2310\nNote: test');
+[stt, jj] = await pc({ side: 'BUY', sl: '40' }); // no symbol, no entry
+assert.equal(stt, 200); assert.equal(calls[0].body.text, '🟢 BUY\n📅 15/05/2025 14:30\nSL: 40');
+[stt, jj] = await pc({ side: 'SELL', symbol: 'xauusd' }); // symbol only
+assert.equal(stt, 200); assert.equal(calls[0].body.text, '🔴 SELL XAUUSD\n📅 15/05/2025 14:30');
+assert.equal((await pc({ side: 'BUY' }))[0], 400); // nothing filled in
+assert.equal((await pc({ side: 'BUY', entry: '47', sl: '50' }))[0], 400); // a given SL must still be on the right side
+assert.equal((await pc({ side: 'BUY', sl: '40', add: '45' }))[0], 200);
+assert.equal((await pc({ side: 'BUY', sl: '40', add: '39' }))[0], 400);
+assert.equal(calls.length, 0);
+console.log('pieces ok');
 // --- optional rooms: unconfigured room is skipped; only configured rooms are sent ---
 const TG = { telegramToken: tok, telegramChatId: '555' };
 const send = async (b, e) => { calls.length = 0; const x = await onRequestPost({ request: req({ passcode: 'pw', symbol: 'XAUUSD', ...b }).request, env: { ACCESS_PASSCODE: 'pw', ...e }, now: NOW }); return [x.status, await x.json()]; };
@@ -372,6 +441,80 @@ assert.equal(stt, 400); assert.match(jj.error, /อย่างน้อย 1 �
 // validation of browser destinations still applies without passcode
 [stt, jj] = await send({ ...good, passcode: undefined, destinations: { discordWebhook: 'https://evil.example/api/webhooks/1/a' } }, {});
 assert.equal(stt, 400); assert.equal(calls.length, 0);
+
+// --- plain text: anything that is not a trade piece/line is sent as typed to every configured room ---
+const PLAIN = ['ปิดครึ่งที่ 55', 'เลื่อน sl มาที่ 45', 'move sl to 45', '🔥🚀 ok', 'hello', '47', 'ok 5', 'sl', '@everyone ปิดครึ่ง', 'ปิดครึ่ง\nเดี๋ยวกลับมา'];
+for (const t of PLAIN) {
+  [stt, jj] = await send({ text: t }, { ...TGENV, ...DC });
+  assert.equal(stt, 200, t);
+  assert.deepEqual(calls.map((c) => c.url), ['https://api.telegram.org/botTOK/sendMessage', 'https://discord.test/hook'], t);
+  assert.equal(calls[0].body.text, t); // unmodified: no header, no date
+  assert.equal(calls[1].body.content, '```\n' + t + '\n```');
+  assert.deepEqual(calls[1].body.allowed_mentions, { parse: [] });
+  assert.equal(jj.plain, true); assert.equal(jj.context, undefined);
+  assert.equal(jj.telegram.ok, true); assert.equal(jj.discord.ok, true);
+}
+// surrounding whitespace is trimmed, code fences are neutralised for Discord only
+[stt, jj] = await send({ text: '  ปิดครึ่ง ```x``` \n' }, { ...TGENV, ...DC });
+assert.equal(calls[0].body.text, 'ปิดครึ่ง ```x```');
+assert.equal(calls[1].body.content, "```\nปิดครึ่ง '''x'''\n```");
+// the symbol field and the button do not turn free text into a trade message; a stale/garbage context is ignored
+[stt, jj] = await send({ text: 'ปิดครึ่งที่ 55', symbol: 'XAUUSD', side: 'BUY', context: 'garbage' }, { ...TGENV, ...DC });
+assert.equal(stt, 200); assert.equal(calls[0].body.text, 'ปิดครึ่งที่ 55'); assert.equal(jj.context, undefined);
+// mixed: a trade piece, then free text, then another piece: free text never touches the order context
+[stt, jj] = await send({ text: 'b 47' }, DC);
+const order = jj.context;
+assert.deepEqual(order, { symbol: null, side: 'BUY', entry: 47, add: [], sl: null, tp: null });
+[stt, jj] = await send({ text: 'ปิดครึ่งที่ 55', context: order }, DC);
+assert.equal(stt, 200); assert.equal(jj.context, undefined); assert.equal(jj.plain, true);
+[stt, jj] = await send({ text: 'เติม 45', context: order }, DC); // the client still holds the same order
+assert.equal(stt, 200); assert.deepEqual(jj.context, { ...order, add: [45] });
+// a rule violation on a trade-looking text sends nothing (likely a typo): buy with SL above entry
+[stt, jj] = await send({ text: 'b 47 sl 50' }, { ...TGENV, ...DC });
+assert.equal(stt, 400); assert.match(jj.error, /SL/); assert.equal(calls.length, 0);
+// empty / whitespace-only
+for (const t of ['', '   ', '\n \n\t']) {
+  [stt, jj] = await send({ text: t }, { ...TGENV, ...DC });
+  assert.equal(stt, 400, JSON.stringify(t)); assert.match(jj.error, /ว่าง/); assert.equal(calls.length, 0);
+}
+// length cap: 1992 with Discord configured (2000 minus the 8-char code block), 4096 for Telegram only; over the cap is rejected, never truncated
+[stt, jj] = await send({ text: 'ก'.repeat(1992) }, { ...TGENV, ...DC });
+assert.equal(stt, 200); assert.equal(calls[1].body.content.length, 2000);
+[stt, jj] = await send({ text: 'ก'.repeat(1993) }, { ...TGENV, ...DC });
+assert.equal(stt, 400); assert.match(jj.error, /ยาวเกินไป/); assert.match(jj.error, /1992/); assert.equal(calls.length, 0);
+[stt, jj] = await send({ text: 'ก'.repeat(4096) }, TGENV);
+assert.equal(stt, 200); assert.equal(calls[0].body.text.length, 4096);
+[stt, jj] = await send({ text: 'ก'.repeat(4097) }, TGENV);
+assert.equal(stt, 400); assert.match(jj.error, /4096/); assert.equal(calls.length, 0);
+[stt, jj] = await send({ text: 'ก'.repeat(1993), destinations: { telegramToken: tok, telegramChatId: '555' } }, {}); // browser Telegram only
+assert.equal(stt, 200);
+// passcode rules are unchanged for plain text
+for (const p of [undefined, '', 'bad']) {
+  [stt, jj] = await send({ text: 'ปิดครึ่ง', passcode: p }, { ...TGENV, ...DC });
+  assert.equal(stt, 401); assert.equal(calls.length, 0);
+}
+[stt, jj] = await send({ text: 'ปิดครึ่ง', passcode: undefined, destinations: { ...TG, ...DCB } }, {}); // browser-only rooms need no passcode
+assert.equal(stt, 200); assert.deepEqual(calls.map((c) => c.url), [`https://api.telegram.org/bot${tok}/sendMessage`, hook]);
+[stt, jj] = await send({ text: 'ปิดครึ่ง', passcode: undefined }, DC);
+assert.equal(stt, 401); assert.equal(calls.length, 0);
+[stt, jj] = await send({ text: 'ปิดครึ่ง' }, { ...DC, ACCESS_PASSCODE: undefined });
+assert.equal(stt, 500); assert.equal(calls.length, 0);
+// optional rooms, no rooms, bad destinations, per-room failures: same behaviour as trade messages
+[stt, jj] = await send({ text: 'ปิดครึ่ง' }, DC);
+assert.equal(stt, 200); assert.deepEqual(jj.telegram, { skipped: true }); assert.deepEqual(calls.map((c) => c.url), ['https://discord.test/hook']);
+[stt, jj] = await send({ text: 'ปิดครึ่ง' }, TGENV);
+assert.equal(stt, 200); assert.deepEqual(jj.discord, { skipped: true });
+[stt, jj] = await send({ text: 'ปิดครึ่ง' }, {});
+assert.equal(stt, 400); assert.match(jj.error, /อย่างน้อย 1 ห้อง/); assert.equal(calls.length, 0);
+[stt, jj] = await send({ text: 'ปิดครึ่ง', destinations: { telegramToken: tok } }, DC);
+assert.equal(stt, 400); assert.match(jj.error, /chat id/); assert.equal(calls.length, 0);
+[stt, jj] = await send({ text: 'ปิดครึ่ง', destinations: { discordWebhook: 'https://evil.example/api/webhooks/1/a' } }, DC);
+assert.equal(stt, 400); assert.equal(calls.length, 0);
+globalThis.fetch = async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); return new Response('', { status: url.includes('telegram') ? 500 : 200 }); };
+[stt, jj] = await send({ text: 'ปิดครึ่ง' }, { ...TGENV, ...DC });
+assert.equal(stt, 502); assert.equal(jj.telegram.ok, false); assert.equal(jj.discord.ok, true); assert.equal(jj.plain, true);
+globalThis.fetch = realFetch;
+console.log('plain text ok');
 
 // --- diagnostics: thrown fetch vs API error replies; pasted-value normalization; no secrets in output ---
 const ZW = '\u200B', BOM = '\uFEFF';
