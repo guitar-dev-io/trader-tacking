@@ -6,12 +6,23 @@
     <meta name="robots" content="noindex" />
     <title>Trade Signal Sender</title>
     <style>
+      :root {
+        --muted: #94a3b8;
+        --line: #334155;
+        --panel: #1e293b;
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
       body {
         font-family: system-ui, sans-serif;
         background: #0f172a;
         color: #e2e8f0;
         margin: 0;
         padding: 16px;
+        font-size: 16px;
       }
       form {
         max-width: 420px;
@@ -19,63 +30,72 @@
         display: grid;
         gap: 12px;
       }
+      .head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      h1 {
+        font-size: 18px;
+        margin: 0;
+      }
       label {
         display: grid;
         gap: 4px;
-        font-size: 14px;
+        font-size: 13px;
+        color: var(--muted);
       }
       input,
       select,
       textarea,
       button {
-        padding: 10px;
-        border-radius: 6px;
-        border: 1px solid #334155;
-        background: #1e293b;
-        color: inherit;
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: #e2e8f0;
         font-size: 16px;
+        font-family: inherit;
+        min-width: 0;
+        width: 100%;
       }
       button {
         background: #2563eb;
         border: 0;
         font-weight: 600;
         cursor: pointer;
+        min-height: 48px;
       }
       button:disabled {
         opacity: 0.5;
       }
+      button.ghost {
+        background: transparent;
+        border: 1px solid var(--line);
+        color: var(--muted);
+        font-weight: 400;
+        font-size: 14px;
+        min-height: 36px;
+        padding: 4px 12px;
+        width: auto;
+        justify-self: start;
+      }
       .row {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
         gap: 12px;
       }
-      #status {
-        white-space: pre-wrap;
-        font-size: 14px;
-      }
-      details {
-        border: 1px solid #334155;
-        border-radius: 6px;
-        padding: 8px 10px;
-        display: grid;
-        gap: 8px;
-      }
-      details label {
-        margin-top: 8px;
-      }
       .hint {
-        font-size: 12px;
-        color: #94a3b8;
+        font-size: 13px;
+        color: var(--muted);
+        line-height: 1.4;
       }
       .quick .full {
         display: none;
       }
+      .qonly,
       .qbtns {
-        display: none;
-        grid-template-columns: 1fr 1fr;
-        gap: 12px;
-      }
-      .qonly {
         display: none;
       }
       .quick .qonly {
@@ -83,9 +103,40 @@
       }
       .quick .qbtns {
         display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
       }
       .quick #b {
         display: none;
+      }
+      .quick .qonly.inline {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .inline input {
+        width: 9em;
+        text-transform: uppercase;
+      }
+      .bar {
+        align-items: center;
+        gap: 8px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 6px 6px 6px 12px;
+      }
+      .quick .qonly.bar {
+        display: flex;
+      }
+      #ctxView {
+        flex: 1;
+        font-size: 14px;
+        color: #cbd5e1;
+        overflow-wrap: anywhere;
+      }
+      #q {
+        resize: vertical;
+        min-height: 72px;
       }
       #qbuy {
         background: #16a34a;
@@ -93,47 +144,72 @@
       #qsell {
         background: #dc2626;
       }
-      h1 {
+      .qbtns button {
+        min-height: 60px;
         font-size: 20px;
-        margin: 0;
       }
-      #q {
-        resize: vertical;
-        font-family: inherit;
+      #status {
+        white-space: pre-wrap;
+        font-size: 15px;
+        line-height: 1.5;
       }
-      button,
-      summary {
-        min-height: 48px;
+      #status:empty {
+        display: none;
+      }
+      details {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 0 12px;
+      }
+      details[open] {
+        padding-bottom: 12px;
+        display: grid;
+        gap: 12px;
+      }
+      details.plain {
+        border: 0;
+        padding: 0;
+      }
+      details.plain[open] {
+        padding-bottom: 0;
       }
       summary {
         display: flex;
         align-items: center;
+        gap: 8px;
         cursor: pointer;
+        min-height: 44px;
+        font-size: 14px;
+        color: var(--muted);
       }
-      .qbtns button {
-        min-height: 64px;
-        font-size: 20px;
+      summary::before {
+        content: '\203A';
+        display: inline-block;
+        width: 10px;
+      }
+      details[open] > summary::before {
+        transform: rotate(90deg);
+      }
+      details.plain summary {
+        min-height: 32px;
+        font-size: 13px;
       }
       .toggle {
         display: flex;
-        gap: 8px;
+        gap: 6px;
         align-items: center;
         font-size: 13px;
-        color: #94a3b8;
       }
       .toggle input {
-        width: 22px;
-        height: 22px;
+        width: 18px;
+        height: 18px;
         padding: 0;
-      }
-      #status {
-        min-height: 20px;
-        font-size: 16px;
       }
       .guide {
         font-size: 14px;
         line-height: 1.5;
         overflow-wrap: anywhere;
+        color: #e2e8f0;
       }
       .guide h2 {
         font-size: 16px;
@@ -145,7 +221,7 @@
         padding-left: 20px;
       }
       .guide code {
-        background: #1e293b;
+        background: var(--panel);
         padding: 1px 4px;
         border-radius: 4px;
         font-size: 12px;
@@ -172,34 +248,45 @@
   </head>
   <body>
     <form id="f">
-      <h1>ส่งสัญญาณเทรด</h1>
-      <div class="qonly row">
-        <label
-          >Symbol (ใช้กับ b / s)<input
-            id="qsym"
-            autocomplete="off"
-            autocapitalize="characters"
-            placeholder="XAUUSD"
-        /></label>
-        <button type="button" id="newOrder">ออเดอร์ใหม่</button>
+      <div class="head">
+        <h1>ส่งสัญญาณเทรด</h1>
+        <label class="toggle"
+          ><input type="checkbox" id="quick" /> โหมดด่วน</label
+        >
       </div>
-      <div class="qonly hint" id="ctxView"></div>
-      <label class="qonly"
-        >ข้อความสัญญาณ<textarea
-          id="q"
-          rows="2"
+      <div class="qonly bar">
+        <div id="ctxView"></div>
+        <button type="button" id="newOrder" class="ghost">ออเดอร์ใหม่</button>
+      </div>
+      <label class="qonly inline"
+        >Symbol<input
+          id="qsym"
           autocomplete="off"
-          autocapitalize="none"
-          placeholder="b 47"
-        ></textarea>
-        <span class="hint"
-          >บรรทัดเดียวทั้งออเดอร์ (กด Enter) หรือส่งทีละชิ้น: b 47 &rarr; เติม
-          45 &rarr; เติม 40 &rarr; sl 35 (tp 60 ได้). s = ขาย. Shift+Enter =
-          ขึ้นบรรทัดใหม่: พิมพ์หลายบรรทัด (บรรทัดละชิ้น b/เติม/sl) แล้วกด Enter
-          = ส่งเป็นข้อความเดียว. พิมพ์ ใหม่ หรือกด "ออเดอร์ใหม่"
-          เพื่อเริ่มออเดอร์ใหม่</span
-        ></label
-      >
+          autocapitalize="characters"
+          placeholder="XAUUSD"
+      /></label>
+      <textarea
+        class="qonly"
+        id="q"
+        rows="2"
+        autocomplete="off"
+        autocapitalize="none"
+        placeholder="b 47"
+        aria-label="ข้อความสัญญาณ"
+      ></textarea>
+      <div class="qonly hint">
+        Enter = ส่ง &middot; Shift+Enter = ขึ้นบรรทัดใหม่
+      </div>
+      <details class="qonly plain" id="howto">
+        <summary>วิธีใช้</summary>
+        <div class="hint">
+          ส่งทีละชิ้น: b 47 &rarr; เติม 45 &rarr; เติม 40 &rarr; sl 35 (tp 60
+          ได้). s = ขาย.<br />
+          หรือพิมพ์หลายบรรทัด (บรรทัดละชิ้น b/เติม/sl) แล้วกด Enter =
+          ส่งเป็นข้อความเดียว.<br />
+          พิมพ์ ใหม่ หรือกด "ออเดอร์ใหม่" เพื่อเริ่มออเดอร์ใหม่
+        </div>
+      </details>
       <div class="row full">
         <label
           >Symbol<input
@@ -267,7 +354,9 @@
       </div>
       <div id="status" role="status" aria-live="polite"></div>
       <details id="settings">
-        <summary>⚙ ตั้งค่า (Passcode / Telegram / Discord)</summary>
+        <summary>
+          ⚙ ตั้งค่า <span class="hint">Passcode · Telegram · Discord</span>
+        </summary>
         <label
           >Passcode<input
             name="passcode"
@@ -299,7 +388,7 @@
           เก็บในเบราว์เซอร์เครื่องนี้ (localStorage) เท่านั้น. เว้นว่าง =
           ใช้ค่าที่ตั้งไว้ฝั่ง server. อย่าใช้บนเครื่องสาธารณะ
         </div>
-        <details id="guide">
+        <details id="guide" class="plain">
           <summary>📖 วิธีหา config (Discord ง่าย / Telegram ปานกลาง)</summary>
           <div class="guide">
             <h2>
@@ -368,12 +457,10 @@
             </p>
           </div>
         </details>
-        <button type="button" id="clearSettings">ล้างค่าที่ตั้งไว้</button>
+        <button type="button" id="clearSettings" class="ghost">
+          ล้างค่าที่ตั้งไว้
+        </button>
       </details>
-      <label class="toggle"
-        ><input type="checkbox" id="quick" /> โหมดด่วน (ช่องเดียว) &mdash;
-        เอาออกเพื่อใช้ฟอร์มเต็ม</label
-      >
     </form>
     <script>
       const f = document.getElementById('f'),
