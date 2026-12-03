@@ -143,10 +143,10 @@
           id="q"
           autocomplete="off"
           autocapitalize="none"
-          placeholder="XAUUSD buy 2350 sl 2340 tp 2370"
+          placeholder="XAUUSD buy 2350 add 2340 2330 sl 2320 tp 2370"
         />
         <span class="hint"
-          >กด BUY / SELL เพื่อส่ง (หรือพิมพ์ buy/sell ในข้อความแล้วกด Enter)</span
+          >จุดเติม: add 2340 2330 (หรือ เติม). กด BUY / SELL เพื่อส่ง (หรือพิมพ์ buy/sell ในข้อความแล้วกด Enter)</span
         ></label
       >
       <div class="row full">
@@ -183,11 +183,24 @@
         /></label>
       </div>
       <label class="full"
+        >จุดเติม (ไม่บังคับ คั่นด้วยเว้นวรรค ได้สูงสุด 5 จุด)<input
+          name="add"
+          autocomplete="off"
+          inputmode="decimal"
+          placeholder="2340 2330"
+      /></label>
+      <label class="full"
         >TP (ไม่บังคับ)<input
           name="tp"
           type="number"
           step="any"
           inputmode="decimal"
+      /></label>
+      <label class="full"
+        >วันที่-เวลา (ไม่บังคับ เว้นว่าง = เวลาตอนส่ง, เวลาไทย)<input
+          name="datetime"
+          autocomplete="off"
+          placeholder="dd/mm/yyyy HH:mm"
       /></label>
       <label class="full"
         >Note (ไม่บังคับ)<textarea

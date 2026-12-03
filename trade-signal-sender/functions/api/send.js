@@ -29,18 +29,40 @@ async function safeEqual(a, b) {
   return d === 0
 }
 
+// dd/mm/yyyy HH:mm in Asia/Bangkok
+export function formatBangkok(date) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Bangkok',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(date)
+      .map((x) => [x.type, x.value]),
+  )
+  return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`
+}
+// Template (Telegram and Discord share the same text):
+// 🟢 BUY XAUUSD / 📅 dd/mm/yyyy HH:mm / จุดเข้า / จุดเติม 1..n / SL / TP / Note
 export function buildMessage(p) {
   const lines = [
     `${p.side === 'BUY' ? '🟢' : '🔴'} ${p.side} ${p.symbol}`,
-    `Entry: ${p.entry}`,
-    `SL: ${p.sl}`,
+    `📅 ${p.datetime}`,
+    `จุดเข้า: ${p.entry}`,
   ]
+  const add = p.add || []
+  add.forEach((a, i) => lines.push(`จุดเติม ${i + 1}: ${a}`))
+  lines.push(`SL: ${p.sl}`)
   if (p.tp !== null) lines.push(`TP: ${p.tp}`)
   if (p.note) lines.push(`Note: ${p.note}`)
   return lines.join('\n')
 }
 
-const QUICK_EXAMPLE = 'XAUUSD buy 2350 sl 2340 tp 2370'
+const QUICK_EXAMPLE = 'XAUUSD buy 2350 add 2345 2340 sl 2330 tp 2370'
 const SIDE_KW = {
   buy: 'BUY',
   long: 'BUY',
@@ -63,10 +85,14 @@ const FIELD_KW = {
   '@': 'entry',
   เข้า: 'entry',
   ราคาเข้า: 'entry',
+  จุดเข้า: 'entry',
 }
+// add / averaging points: keyword followed by one or more numbers
+const ADD_KW = new Set(['add', 'avg', 'averaging', 'เติม', 'จุดเติม'])
+const MAX_ADD = 5
 const NUM_RE = /^\d+(\.\d+)?$/
 // Parses one line like "XAUUSD buy 2350 sl 2340 tp 2370" (order-tolerant, case-insensitive).
-// Returns { value: {symbol, side|null, entry, sl, tp|null} } or { error }. Side is optional here (buttons may supply it).
+// Returns { value: {symbol, side|null, entry, add[], sl, tp|null} } or { error }. Side is optional here (buttons may supply it).
 export function parseQuick(text) {
   const bad = { error: `อ่านไม่ออก ลองรูปแบบ: ${QUICK_EXAMPLE}` }
   if (typeof text !== 'string' || !text.trim() || text.length > 200) return bad
@@ -76,7 +102,7 @@ export function parseQuick(text) {
     .replace(/@/g, ' @ ')
     .split(/\s+/)
     .filter(Boolean)
-  const out = { symbol: null, side: null, entry: null, sl: null, tp: null }
+  const out = { symbol: null, side: null, entry: null, add: [], sl: null, tp: null }
   for (let i = 0; i < toks.length; i++) {
     let t = toks[i]
     if (SIDE_KW[t]) {
@@ -86,12 +112,19 @@ export function parseQuick(text) {
     }
     // keyword glued to number, e.g. sl2340
     const m = /^([a-z]+)(\d+(?:\.\d+)?)$/.exec(t)
-    if (m && FIELD_KW[m[1]]) {
+    if (m && (FIELD_KW[m[1]] || ADD_KW.has(m[1]))) {
       toks.splice(i, 1, m[1], m[2])
       t = m[1]
     }
     const f = FIELD_KW[t]
-    if (f) {
+    if (ADD_KW.has(t)) {
+      let n = 0
+      while (toks[i + 1] !== undefined && NUM_RE.test(toks[i + 1])) {
+        out.add.push(Number(toks[++i]))
+        n++
+      }
+      if (!n || out.add.length > MAX_ADD) return bad
+    } else if (f) {
       const v = toks[i + 1]
       if (v === undefined || !NUM_RE.test(v) || out[f] !== null) return bad
       out[f] = Number(v)
@@ -118,6 +151,15 @@ export function validate(b) {
   const entry = num(b.entry),
     sl = num(b.sl),
     tp = num(b.tp)
+  let addRaw = b.add
+  if (addRaw === undefined || addRaw === null || addRaw === '') addRaw = []
+  else if (typeof addRaw === 'string') addRaw = addRaw.split(/[\s,]+/).filter(Boolean)
+  if (!Array.isArray(addRaw) || addRaw.length > MAX_ADD)
+    return { error: 'จุดเติมไม่ถูกต้อง (ได้สูงสุด 5 จุด)' }
+  const add = addRaw.map((x) => num(x))
+  if (add.some((x) => x === null || Number.isNaN(x)))
+    return { error: 'จุดเติมต้องเป็นตัวเลขมากกว่า 0' }
+  const dt = String(b.datetime ?? '').trim()
   const note = String(b.note || '')
     .trim()
     .slice(0, 500)
@@ -138,7 +180,16 @@ export function validate(b) {
     ((side === 'BUY' && tp <= entry) || (side === 'SELL' && tp >= entry))
   )
     return { error: 'TP อยู่ผิดฝั่งของ Entry' }
-  return { value: { symbol, side, entry, sl, tp, note } }
+  for (const a of add) {
+    const inside = side === 'BUY' ? a < entry && a > sl : a > entry && a < sl
+    if (!inside) return { error: 'จุดเติมต้องอยู่ระหว่าง Entry กับ SL' }
+  }
+  if (new Set(add).size !== add.length) return { error: 'จุดเติมซ้ำกัน' }
+  // nearest to entry first
+  add.sort((x, y) => (side === 'BUY' ? y - x : x - y))
+  if (dt && !/^(0[1-9]|[12]\d|3[01])\/(0[1-9]|1[0-2])\/\d{4} ([01]\d|2[0-3]):[0-5]\d$/.test(dt))
+    return { error: 'วันเวลาต้องเป็นรูปแบบ dd/mm/yyyy HH:mm' }
+  return { value: { symbol, side, entry, add, sl, tp, note, datetime: dt } }
 }
 
 const str = (v) => (typeof v === 'string' ? v.trim() : '')
@@ -200,7 +251,8 @@ async function post(url, body) {
   }
 }
 
-export async function onRequestPost({ request, env }) {
+// `now` is an optional clock override (used by tests)
+export async function onRequestPost({ request, env, now }) {
   if (!env.ACCESS_PASSCODE)
     return json({ error: 'server ยังไม่ได้ตั้ง ACCESS_PASSCODE' }, 500)
   let body
@@ -243,7 +295,10 @@ export async function onRequestPost({ request, env }) {
   const token = d.value.telegramToken || env.TELEGRAM_BOT_TOKEN
   const chat = d.value.telegramChatId || env.TELEGRAM_CHAT_ID
   const hook = d.value.discordWebhook || env.DISCORD_WEBHOOK_URL
-  const text = buildMessage(v.value)
+  const text = buildMessage({
+    ...v.value,
+    datetime: v.value.datetime || formatBangkok(now ?? new Date()),
+  })
 
   const [telegram, discord] = await Promise.all([
     token && chat
