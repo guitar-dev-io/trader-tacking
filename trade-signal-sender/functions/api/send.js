@@ -146,8 +146,8 @@ export function parseQuick(text) {
       out.symbol = t.toUpperCase()
     } else return null
   }
-  // a lone symbol word ("hello") carries no trade information
-  if (out.side === null && out.entry === null && out.sl === null && out.tp === null && !out.add.length) return null
+  // a line without any price ("long term", "buy gold", "hello") is ordinary text, not a trade line
+  if (out.entry === null && out.sl === null && out.tp === null && !out.add.length) return null
   return { value: out, strong }
 }
 // ---- short single-piece messages: "b 47", "b", "เติม 45", "sl 40", "tp 60" ----
@@ -157,7 +157,7 @@ const PIECE_SIDE = { b: 'BUY', buy: 'BUY', ซื้อ: 'BUY', s: 'SELL', sell:
 const PIECE_FIELD = { sl: 'sl', สต็อป: 'sl', สตอป: 'sl', tp: 'tp', ทีพี: 'tp' }
 const PIECE_ADD = new Set(['add', 'เติม', 'จุดเติม'])
 const blankCtx = () => ({ symbol: null, side: null, entry: null, add: [], sl: null, tp: null })
-// Returns null when text is not a short piece, else { kind: 'entry'|'side'|'add'|'sl'|'tp', side?, symbol?, prices[] }
+// Returns null when text is not a short piece, else { kind: 'entry'|'add'|'sl'|'tp', side?, symbol?, prices[] }
 export function parsePiece(text) {
   if (typeof text !== 'string' || !text.trim() || text.length > 200) return null
   const toks = text
@@ -170,7 +170,6 @@ export function parsePiece(text) {
   const [kw, ...rest] = toks
   const nums = (a) => a.length > 0 && a.every((x) => NUM_RE.test(x))
   if (PIECE_SIDE[kw]) {
-    if (rest.length === 0) return { kind: 'side', side: PIECE_SIDE[kw], symbol: null, prices: [] }
     if (rest.length === 1 && nums(rest))
       return { kind: 'entry', side: PIECE_SIDE[kw], symbol: null, prices: [Number(rest[0])] }
     if (rest.length === 2 && nums(rest.slice(1)) && /^[a-z][a-z0-9._\/-]{0,19}$/.test(rest[0]))
@@ -218,7 +217,6 @@ export function applyPiece(piece, ctx) {
       lines: [`จุดเข้า: ${entry}`],
     }
   }
-  if (piece.kind === 'side') return { context: { ...blankCtx(), side: piece.side }, lines: [] }
   const base = ctx || blankCtx()
   const side = base.side
   const buy = side === 'BUY'
@@ -231,7 +229,7 @@ export function applyPiece(piece, ctx) {
       if (side && known(base.entry) && !(buy ? p < base.entry : p > base.entry))
         return { error: `${side}: จุดเติมต้อง${buy ? 'ต่ำกว่า' : 'สูงกว่า'} Entry (${base.entry})` }
       if (side && known(next.sl) && !(buy ? p > next.sl : p < next.sl))
-        return { error: `จุดเติมต้องอยู่ก่อนถึง SL (${next.sl}) และอยู่ถัดจาก Entry` }
+        return { error: `จุดเติมต้องอยู่ก่อนถึง SL (${next.sl})${known(base.entry) ? ' และอยู่ถัดจาก Entry' : ''}` }
       if (next.add.includes(p)) return { error: 'จุดเติมซ้ำกัน' }
       if (next.add.length >= MAX_ADD) return { error: 'จุดเติมได้สูงสุด 5 จุด' }
       next.add.push(p)
@@ -260,8 +258,7 @@ export function applyLines(lines) {
   let ctx = null
   for (let i = 0; i < pieces.length; i++) {
     const piece = pieces[i]
-    if (i > 0 && (piece.kind === 'entry' || piece.kind === 'side'))
-      return { error: `บรรทัดที่ ${i + 1}: จุดเข้า/ทิศทาง (b, s) มีได้เฉพาะบรรทัดแรก` }
+    if (i > 0 && (piece.kind === 'entry')) return { plain: true } // a second entry line is not a single order: send the text as typed
     const a = applyPiece(piece, ctx)
     if (a.error) return { error: `บรรทัดที่ ${i + 1}: ${a.error}` }
     ctx = a.context
@@ -590,7 +587,7 @@ export async function onRequestPost({ request, env, now }) {
       if (piece) {
         const c = validateContext(body.context)
         if (c.error) return json({ error: c.error }, 400)
-        if ((piece.kind === 'entry' || piece.kind === 'side') && btnSide && btnSide !== piece.side)
+        if (piece.kind === 'entry' && btnSide && btnSide !== piece.side)
           return conflict(piece.side)
         const a = applyPiece(piece, c.value)
         if (a.error) return json({ error: a.error }, 400)
