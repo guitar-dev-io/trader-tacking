@@ -1,0 +1,10 @@
+{
+  "name": "trade-signal-sender",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node test/send.test.mjs",
+    "dev": "npx wrangler pages dev public",
+    "deploy": "npx wrangler pages deploy public --project-name trade-signal-sender"
+  }
+}
