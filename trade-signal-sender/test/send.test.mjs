@@ -99,5 +99,13 @@ assert.equal((await qs({ text: 'xauusd 2350 sl 2340' }))[0], 400); // no side an
 assert.equal((await qs({ text: 'xauusd buy 2350' }))[0], 400); // missing SL
 assert.equal((await qs({ text: 'garbage !!!' }))[0], 400);
 assert.equal(calls.length, 0);
+// text + browser destinations
+calls.length = 0;
+assert.equal((await qs({ text: 'xauusd buy 2350 sl 2340', destinations: { discordWebhook: hook } }))[0], 200);
+assert.ok(calls.some((c) => c.url === hook));
+calls.length = 0;
+assert.equal((await qs({ text: 'xauusd buy 2350 sl 2340', destinations: { discordWebhook: 'https://evil.example/api/webhooks/1/a' } }))[0], 400);
+assert.equal(calls.length, 0);
+assert.ok(parseQuick('xauusd buy 2,350 sl 2340').error); // thousands separator not accepted
 console.log('quick parser ok');
 console.log('all tests passed');
