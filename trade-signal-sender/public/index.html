@@ -138,6 +138,17 @@
   <body>
     <form id="f">
       <h1>ส่งสัญญาณเทรด</h1>
+      <div class="qonly row">
+        <label
+          >Symbol (ใช้กับ b / s)<input
+            id="qsym"
+            autocomplete="off"
+            autocapitalize="characters"
+            placeholder="XAUUSD"
+        /></label>
+        <button type="button" id="newOrder">ออเดอร์ใหม่</button>
+      </div>
+      <div class="qonly hint" id="ctxView"></div>
       <label class="qonly"
         >ข้อความสัญญาณ<input
           id="q"
@@ -146,7 +157,7 @@
           placeholder="XAUUSD buy 2350 add 2340 2330 sl 2320 tp 2370"
         />
         <span class="hint"
-          >จุดเติม: add 2340 2330 (หรือ เติม). กด BUY / SELL เพื่อส่ง (หรือพิมพ์ buy/sell ในข้อความแล้วกด Enter)</span
+          >บรรทัดเดียวทั้งออเดอร์ (กด Enter) หรือส่งทีละชิ้น: b 47 &rarr; เติม 45 &rarr; เติม 40 &rarr; sl 35 (tp 60 ได้). s = ขาย. พิมพ์ ใหม่ หรือกด "ออเดอร์ใหม่" เพื่อเริ่มออเดอร์ใหม่</span
         ></label
       >
       <div class="row full">
@@ -263,6 +274,8 @@
         qb = document.querySelectorAll('.qbtns button'),
         side = document.getElementById('side'),
         q = document.getElementById('q'),
+        qsym = document.getElementById('qsym'),
+        ctxView = document.getElementById('ctxView'),
         ls = window.localStorage,
         els = { telegramToken: 'tgToken', telegramChatId: 'tgChat', discordWebhook: 'dcHook' }
       const get = (k) => {
@@ -290,13 +303,42 @@
       }
       f.passcode.value = sessionStorage.getItem('ts.pass') || ''
       f.symbol.value = get('ts.symbol')
+      qsym.value = get('ts.symbol')
+      let ctx = null
+      try {
+        ctx = JSON.parse(get('ts.ctx') || 'null')
+      } catch {}
+      const showCtx = () => {
+        ctxView.textContent = ctx
+          ? `ออเดอร์ปัจจุบัน: ${ctx.side} ${ctx.symbol} เข้า ${ctx.entry}` +
+            (ctx.add.length ? ' | เติม ' + ctx.add.join(', ') : '') +
+            (ctx.sl !== null ? ' | SL ' + ctx.sl : '') +
+            (ctx.tp !== null ? ' | TP ' + ctx.tp : '')
+          : 'ยังไม่มีออเดอร์ (ส่งจุดเข้าก่อน เช่น b 47)'
+      }
+      const setCtx = (c) => {
+        ctx = c
+        set('ts.ctx', c ? JSON.stringify(c) : '')
+        if (c) {
+          qsym.value = c.symbol
+          set('ts.symbol', c.symbol)
+        }
+        showCtx()
+      }
+      showCtx()
+      document.getElementById('newOrder').onclick = () => {
+        setCtx(null)
+        s.className = ''
+        s.textContent = 'เริ่มออเดอร์ใหม่แล้ว'
+        q.focus()
+      }
+      qsym.addEventListener('change', () => set('ts.symbol', qsym.value.trim().toUpperCase()))
       quick.checked = get('ts.quick') !== '0'
       const applyMode = () => {
         f.classList.toggle('quick', quick.checked)
         for (const n of ['symbol', 'entry', 'sl']) f[n].required = !quick.checked
         set('ts.quick', quick.checked ? '' : '0')
       }
-      q.value = get('ts.q')
       q.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault()
@@ -307,6 +349,14 @@
       applyMode()
       f.addEventListener('submit', async (e) => {
         e.preventDefault()
+        if (quick.checked && /^(ใหม่|new|reset)$/i.test(q.value.trim())) {
+          setCtx(null)
+          q.value = ''
+          s.className = ''
+          s.textContent = 'เริ่มออเดอร์ใหม่แล้ว'
+          q.focus()
+          return
+        }
         if (!f.passcode.value) {
           document.getElementById('settings').open = true
           f.passcode.focus()
@@ -321,9 +371,9 @@
         try {
           let body = Object.fromEntries(new FormData(f))
           if (quick.checked) {
-            body = { passcode: body.passcode, text: q.value }
+            body = { passcode: body.passcode, text: q.value, symbol: qsym.value.trim() }
             if (e.submitter?.value) body.side = e.submitter.value
-            set('ts.q', q.value.trim())
+            if (ctx) body.context = ctx
           }
           const destinations = {}
           for (const [k, id] of Object.entries(els)) {
@@ -345,6 +395,11 @@
             s.textContent =
               line('Telegram', j.telegram) + '\n' + line('Discord', j.discord)
             s.className = j.telegram?.ok && j.discord?.ok ? 'ok' : 'err'
+            // on full success: remember the order, clear the input for the next piece
+            if (quick.checked && j.telegram?.ok && j.discord?.ok && j.context) {
+              setCtx(j.context)
+              q.value = ''
+            }
           } else {
             s.textContent = j.error || 'error ' + r.status
             if (r.status === 401) document.getElementById('settings').open = true
@@ -356,6 +411,7 @@
         }
         b.disabled = false
         qb.forEach((x) => (x.disabled = false))
+        if (quick.checked) q.focus()
       })
     </script>
   </body>

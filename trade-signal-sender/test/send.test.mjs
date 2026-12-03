@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { onRequestPost, parseQuick } from '../functions/api/send.js';
+import { onRequestPost, parseQuick, parsePiece } from '../functions/api/send.js';
 
 const env = { ACCESS_PASSCODE: 'pw', TELEGRAM_BOT_TOKEN: 'TOK', TELEGRAM_CHAT_ID: '123', DISCORD_WEBHOOK_URL: 'https://discord.test/hook' };
 const calls = [];
@@ -137,4 +137,93 @@ assert.equal(calls.length, 0);
 const late = await onRequestPost({ ...req(good), now: new Date('2025-12-31T18:05:00Z') });
 assert.equal(late.status, 200);
 assert.match(calls[0].body.text, /📅 01\/01\/2026 01:05/);
+
+// --- short single-piece messages (stateless; client sends context, server returns the updated one) ---
+assert.deepEqual(parsePiece('b 47'), { kind: 'entry', side: 'BUY', symbol: null, prices: [47] });
+assert.deepEqual(parsePiece('S 1.085'), { kind: 'entry', side: 'SELL', symbol: null, prices: [1.085] });
+assert.deepEqual(parsePiece('b xauusd 47'), { kind: 'entry', side: 'BUY', symbol: 'XAUUSD', prices: [47] });
+assert.deepEqual(parsePiece('b47').prices, [47]);
+assert.deepEqual(parsePiece('เติม 45'), { kind: 'add', prices: [45] });
+assert.deepEqual(parsePiece('add 45 40').prices, [45, 40]);
+assert.deepEqual(parsePiece('sl: 30'), { kind: 'sl', prices: [30] });
+assert.deepEqual(parsePiece('sl30'), { kind: 'sl', prices: [30] });
+assert.deepEqual(parsePiece('tp 60'), { kind: 'tp', prices: [60] });
+for (const t of ['xauusd buy 2350 sl 2340', 'b', 'sl', 'sl abc', 'b 47 sl 40', 'tp 1 2', 'hello', '']) assert.equal(parsePiece(t), null, t);
+
+const pc = async (b) => { calls.length = 0; const x = await onRequestPost(req({ passcode: 'pw', symbol: 'XAUUSD', ...b })); return [x.status, await x.json()]; };
+let ctx;
+let [stt, jj] = await pc({ text: 'b 47' });
+assert.equal(stt, 200);
+assert.equal(calls[0].body.text, '🟢 BUY XAUUSD\n📅 15/05/2025 14:30\nจุดเข้า: 47');
+assert.equal(calls[1].body.content, '```\n🟢 BUY XAUUSD\n📅 15/05/2025 14:30\nจุดเข้า: 47\n```');
+ctx = jj.context;
+assert.deepEqual(ctx, { symbol: 'XAUUSD', side: 'BUY', entry: 47, add: [], sl: null, tp: null });
+[stt, jj] = await pc({ text: 'เติม 45', context: ctx });
+assert.equal(stt, 200);
+assert.equal(calls[0].body.text, '🟢 BUY XAUUSD\n📅 15/05/2025 14:30\nจุดเติม 1: 45');
+ctx = jj.context;
+[stt, jj] = await pc({ text: 'เติม 40', context: ctx });
+assert.equal(calls[0].body.text, '🟢 BUY XAUUSD\n📅 15/05/2025 14:30\nจุดเติม 2: 40');
+ctx = jj.context;
+[stt, jj] = await pc({ text: 'sl 35', context: ctx });
+assert.equal(stt, 200);
+assert.equal(calls[0].body.text, '🟢 BUY XAUUSD\n📅 15/05/2025 14:30\nSL: 35');
+ctx = jj.context;
+assert.deepEqual(ctx, { symbol: 'XAUUSD', side: 'BUY', entry: 47, add: [45, 40], sl: 35, tp: null });
+[stt, jj] = await pc({ text: 'tp 60', context: ctx });
+assert.equal(calls[0].body.text, '🟢 BUY XAUUSD\n📅 15/05/2025 14:30\nTP: 60');
+assert.equal(jj.context.tp, 60);
+[stt, jj] = await pc({ text: 'sl 36', context: ctx }); // SL moved
+assert.match(calls[0].body.text, /SL ใหม่: 36$/);
+// SELL + inline symbol overrides remembered symbol; multiple adds in one piece
+[stt, jj] = await pc({ text: 's eurusd 1.085' });
+assert.match(calls[0].body.text, /^🔴 SELL EURUSD\n📅 .*\nจุดเข้า: 1.085$/);
+[stt, jj] = await pc({ text: 'add 1.086 1.087', context: jj.context });
+assert.match(calls[0].body.text, /จุดเติม 1: 1.086\nจุดเติม 2: 1.087$/);
+// a full one-line message still works and returns context; piece after it uses that context
+[stt, jj] = await pc({ text: 'xauusd buy 2350 add 2345 sl 2330' });
+assert.equal(stt, 200);
+assert.deepEqual(jj.context, { symbol: 'XAUUSD', side: 'BUY', entry: 2350, add: [2345], sl: 2330, tp: null });
+[stt, jj] = await pc({ text: 'tp 2400', context: jj.context });
+assert.equal(stt, 200);
+// errors: nothing is sent
+const badCtx = { symbol: 'XAUUSD', side: 'BUY', entry: 47, add: [45], sl: null, tp: null };
+const withSl = { ...badCtx, sl: 40 };
+for (const [t, c, re] of [
+  ['เติม 45', undefined, /ยังไม่มีออเดอร์/],
+  ['sl 40', null, /ยังไม่มีออเดอร์/],
+  ['tp 60', undefined, /ยังไม่มีออเดอร์/],
+  ['เติม 48', badCtx, /ต่ำกว่า Entry/],
+  ['เติม 45', badCtx, /ซ้ำ/],
+  ['เติม 39', withSl, /ระหว่าง Entry กับ SL/],
+  ['sl 48', badCtx, /ต่ำกว่า Entry/],
+  ['sl 45', badCtx, /เลยจุดเติม/],
+  ['tp 46', badCtx, /สูงกว่า Entry/],
+  ['b 0', undefined, /มากกว่า 0/],
+  ['เติม 44', { ...badCtx, add: [46, 45.5, 45.4, 45.3, 45.2] }, /สูงสุด 5/],
+  ['sl 40', { ...badCtx, side: 'HOLD' }, /context/],
+  ['sl 40', { ...badCtx, entry: 'x' }, /context/],
+  ['sl 40', 'str', /context/],
+]) {
+  [stt, jj] = await pc({ text: t, context: c });
+  assert.equal(stt, 400, t);
+  assert.match(jj.error, re, t);
+  assert.equal(calls.length, 0);
+}
+[stt, jj] = await pc({ text: 'b 47', symbol: '' }); // no symbol anywhere
+assert.equal(stt, 400); assert.match(jj.error, /Symbol/);
+[stt, jj] = await pc({ text: 'sell 100 ', context: undefined, side: 'BUY' }); // button vs text conflict
+assert.equal(stt, 400);
+// SELL side checks
+const sellCtx = { symbol: 'XAUUSD', side: 'SELL', entry: 100, add: [], sl: null, tp: null };
+assert.equal((await pc({ text: 'เติม 99', context: sellCtx }))[0], 400);
+assert.equal((await pc({ text: 'sl 99', context: sellCtx }))[0], 400);
+assert.equal((await pc({ text: 'tp 101', context: sellCtx }))[0], 400);
+assert.equal((await pc({ text: 'sl 105', context: sellCtx }))[0], 200);
+// passcode and destinations still enforced for pieces
+assert.equal((await pc({ text: 'b 47', passcode: 'bad' }))[0], 401);
+assert.equal((await pc({ text: 'b 47', destinations: { discordWebhook: 'https://evil.example/api/webhooks/1/a' } }))[0], 400);
+assert.equal(calls.length, 0);
+assert.equal((await pc({ text: 'b 47', destinations: { discordWebhook: hook } }))[0], 200);
+assert.ok(calls.some((c) => c.url === hook));
 console.log('all tests passed');

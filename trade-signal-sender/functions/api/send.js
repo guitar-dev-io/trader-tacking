@@ -143,6 +143,104 @@ export function parseQuick(text) {
     return bad
   return { value: out }
 }
+// ---- short single-piece messages: "b 47", "เติม 45", "sl 40", "tp 60" ----
+// The server is stateless: the client sends the current order as body.context and gets the updated one back.
+const PIECE_SIDE = { b: 'BUY', buy: 'BUY', ซื้อ: 'BUY', s: 'SELL', sell: 'SELL', ขาย: 'SELL' }
+const PIECE_FIELD = { sl: 'sl', สต็อป: 'sl', สตอป: 'sl', tp: 'tp', ทีพี: 'tp' }
+const PIECE_ADD = new Set(['add', 'เติม', 'จุดเติม'])
+const NO_ORDER = 'ยังไม่มีออเดอร์ ส่งจุดเข้าก่อน เช่น b 2350 หรือ s 2350'
+// Returns null when text is not a short piece, else { kind: 'entry'|'add'|'sl'|'tp', side?, symbol?, prices[] }
+export function parsePiece(text) {
+  if (typeof text !== 'string' || !text.trim() || text.length > 200) return null
+  const toks = text
+    .toLowerCase()
+    .replace(/[:=,]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+  const g = /^([\p{L}\p{M}]+)(\d+(?:\.\d+)?)$/u.exec(toks[0] || '')
+  if (g && (PIECE_SIDE[g[1]] || PIECE_FIELD[g[1]] || PIECE_ADD.has(g[1]))) toks.splice(0, 1, g[1], g[2])
+  const [kw, ...rest] = toks
+  const nums = (a) => a.length > 0 && a.every((x) => NUM_RE.test(x))
+  if (PIECE_SIDE[kw]) {
+    if (rest.length === 1 && nums(rest))
+      return { kind: 'entry', side: PIECE_SIDE[kw], symbol: null, prices: [Number(rest[0])] }
+    if (rest.length === 2 && nums(rest.slice(1)) && /^[a-z][a-z0-9._\/-]{0,19}$/.test(rest[0]))
+      return { kind: 'entry', side: PIECE_SIDE[kw], symbol: rest[0].toUpperCase(), prices: [Number(rest[1])] }
+    return null
+  }
+  if (PIECE_ADD.has(kw) && nums(rest)) return { kind: 'add', prices: rest.map(Number) }
+  if (PIECE_FIELD[kw] && rest.length === 1 && nums(rest))
+    return { kind: PIECE_FIELD[kw], prices: [Number(rest[0])] }
+  return null
+}
+// Validates the order context sent by the client (untrusted). null/undefined => no order.
+export function validateContext(c) {
+  if (c === undefined || c === null) return { value: null }
+  const bad = { error: 'context ไม่ถูกต้อง (กด "ออเดอร์ใหม่" แล้วส่งจุดเข้าอีกครั้ง)' }
+  if (typeof c !== 'object' || Array.isArray(c)) return bad
+  const side = String(c.side || '').toUpperCase()
+  const symbol = String(c.symbol || '').toUpperCase()
+  const entry = num(c.entry)
+  const sl = num(c.sl),
+    tp = num(c.tp)
+  const addRaw = c.add === undefined || c.add === null ? [] : c.add
+  if (!Array.isArray(addRaw) || addRaw.length > MAX_ADD) return bad
+  const add = addRaw.map((x) => num(x))
+  if (
+    (side !== 'BUY' && side !== 'SELL') ||
+    !/^[A-Z0-9._\/-]{1,20}$/.test(symbol) ||
+    !entry ||
+    add.some((x) => !x) ||
+    Number.isNaN(sl) ||
+    Number.isNaN(tp)
+  )
+    return bad
+  return { value: { symbol, side, entry, add, sl, tp } }
+}
+// ctx: validated context or null. Returns { error } or { context, lines[] } (lines = message body after the header/date lines)
+export function applyPiece(piece, ctx, symbolFallback) {
+  if (piece.kind === 'entry') {
+    const symbol = piece.symbol || String(symbolFallback || '').trim().toUpperCase()
+    if (!symbol) return { error: 'ไม่พบ Symbol (ตั้ง Symbol ในหน้าเว็บ หรือพิมพ์ เช่น b xauusd 2350)' }
+    if (!/^[A-Z0-9._\/-]{1,20}$/.test(symbol)) return { error: 'symbol ไม่ถูกต้อง' }
+    const entry = piece.prices[0]
+    if (!(entry > 0)) return { error: 'ราคาต้องมากกว่า 0' }
+    return {
+      context: { symbol, side: piece.side, entry, add: [], sl: null, tp: null },
+      lines: [`จุดเข้า: ${entry}`],
+    }
+  }
+  if (!ctx) return { error: NO_ORDER }
+  const buy = ctx.side === 'BUY'
+  const next = { ...ctx, add: [...ctx.add] }
+  const lines = []
+  for (const p of piece.prices) {
+    if (!(p > 0)) return { error: 'ราคาต้องมากกว่า 0' }
+    if (piece.kind === 'add') {
+      const past = buy ? p < ctx.entry : p > ctx.entry
+      if (!past) return { error: `${ctx.side}: จุดเติมต้อง${buy ? 'ต่ำกว่า' : 'สูงกว่า'} Entry (${ctx.entry})` }
+      if (next.sl !== null && !(buy ? p > next.sl : p < next.sl))
+        return { error: `จุดเติมต้องอยู่ระหว่าง Entry กับ SL (${next.sl})` }
+      if (next.add.includes(p)) return { error: 'จุดเติมซ้ำกัน' }
+      if (next.add.length >= MAX_ADD) return { error: 'จุดเติมได้สูงสุด 5 จุด' }
+      next.add.push(p)
+      lines.push(`จุดเติม ${next.add.length}: ${p}`)
+    } else if (piece.kind === 'sl') {
+      if (buy ? p >= ctx.entry : p <= ctx.entry)
+        return { error: `${ctx.side}: SL ต้อง${buy ? 'ต่ำกว่า' : 'สูงกว่า'} Entry (${ctx.entry})` }
+      if (next.add.some((a) => (buy ? a <= p : a >= p)))
+        return { error: 'SL ต้องอยู่เลยจุดเติมทุกจุด' }
+      lines.push(`${ctx.sl !== null ? 'SL ใหม่' : 'SL'}: ${p}`)
+      next.sl = p
+    } else {
+      if (buy ? p <= ctx.entry : p >= ctx.entry)
+        return { error: `${ctx.side}: TP ต้อง${buy ? 'สูงกว่า' : 'ต่ำกว่า'} Entry (${ctx.entry})` }
+      lines.push(`${ctx.tp !== null ? 'TP ใหม่' : 'TP'}: ${p}`)
+      next.tp = p
+    }
+  }
+  return { context: next, lines }
+}
 export function validate(b) {
   const symbol = String(b.symbol || '')
     .trim()
@@ -265,40 +363,58 @@ export async function onRequestPost({ request, env, now }) {
     return json({ error: 'JSON ไม่ถูกต้อง' }, 400)
   if (!(await safeEqual(body.passcode ?? '', env.ACCESS_PASSCODE)))
     return json({ error: 'passcode ไม่ถูกต้อง' }, 401)
-  if (typeof body.text === 'string') {
-    const q = parseQuick(body.text)
-    if (q.error) return json({ error: q.error }, 400)
+  const dt = formatBangkok(now ?? new Date())
+  let text, context
+  const piece = typeof body.text === 'string' ? parsePiece(body.text) : null
+  if (piece) {
+    const c = validateContext(body.context)
+    if (c.error) return json({ error: c.error }, 400)
     const btn = String(body.side || '').toUpperCase()
-    const btnSide = btn === 'BUY' || btn === 'SELL' ? btn : null
-    if (q.value.side && btnSide && q.value.side !== btnSide)
-      return json(
-        {
-          error: `ข้อความระบุ ${q.value.side} แต่กดปุ่ม ${btnSide} กรุณาตรวจสอบ`,
-        },
-        400,
-      )
-    const side = q.value.side || btnSide
-    if (!side)
-      return json(
-        {
-          error:
-            'ไม่พบ BUY/SELL ในข้อความ (พิมพ์ buy/sell หรือกดปุ่ม BUY/SELL)',
-        },
-        400,
-      )
-    body = { ...body, ...q.value, side }
+    if (piece.kind === 'entry' && (btn === 'BUY' || btn === 'SELL') && btn !== piece.side)
+      return json({ error: `ข้อความระบุ ${piece.side} แต่กดปุ่ม ${btn} กรุณาตรวจสอบ` }, 400)
+    const a = applyPiece(piece, c.value, body.symbol)
+    if (a.error) return json({ error: a.error }, 400)
+    context = a.context
+    text = [
+      `${context.side === 'BUY' ? '🟢' : '🔴'} ${context.side} ${context.symbol}`,
+      `📅 ${dt}`,
+      ...a.lines,
+    ].join('\n')
+  } else {
+    if (typeof body.text === 'string') {
+      const q = parseQuick(body.text)
+      if (q.error) return json({ error: q.error }, 400)
+      const btn = String(body.side || '').toUpperCase()
+      const btnSide = btn === 'BUY' || btn === 'SELL' ? btn : null
+      if (q.value.side && btnSide && q.value.side !== btnSide)
+        return json(
+          {
+            error: `ข้อความระบุ ${q.value.side} แต่กดปุ่ม ${btnSide} กรุณาตรวจสอบ`,
+          },
+          400,
+        )
+      const side = q.value.side || btnSide
+      if (!side)
+        return json(
+          {
+            error:
+              'ไม่พบ BUY/SELL ในข้อความ (พิมพ์ buy/sell หรือกดปุ่ม BUY/SELL)',
+          },
+          400,
+        )
+      body = { ...body, ...q.value, side }
+    }
+    const v = validate(body)
+    if (v.error) return json({ error: v.error }, 400)
+    const { symbol, side, entry, add, sl, tp } = v.value
+    context = { symbol, side, entry, add, sl, tp }
+    text = buildMessage({ ...v.value, datetime: v.value.datetime || dt })
   }
-  const v = validate(body)
-  if (v.error) return json({ error: v.error }, 400)
   const d = validateDestinations(body.destinations)
   if (d.error) return json({ error: d.error }, 400)
   const token = d.value.telegramToken || env.TELEGRAM_BOT_TOKEN
   const chat = d.value.telegramChatId || env.TELEGRAM_CHAT_ID
   const hook = d.value.discordWebhook || env.DISCORD_WEBHOOK_URL
-  const text = buildMessage({
-    ...v.value,
-    datetime: v.value.datetime || formatBangkok(now ?? new Date()),
-  })
 
   const [telegram, discord] = await Promise.all([
     token && chat
@@ -314,5 +430,5 @@ export async function onRequestPost({ request, env, now }) {
         })
       : { ok: false, error: 'not configured' },
   ])
-  return json({ telegram, discord }, telegram.ok && discord.ok ? 200 : 502)
+  return json({ telegram, discord, context }, telegram.ok && discord.ok ? 200 : 502)
 }
