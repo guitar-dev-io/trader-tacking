@@ -248,7 +248,6 @@
         f.classList.toggle('quick', quick.checked)
         for (const n of ['symbol', 'entry', 'sl']) f[n].required = !quick.checked
         set('ts.quick', quick.checked ? '1' : '')
-        set('ts.quick', quick.checked ? '1' : '')
       }
       q.value = get('ts.q')
       q.addEventListener('keydown', (e) => {
