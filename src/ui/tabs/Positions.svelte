@@ -44,8 +44,28 @@
     const closed = v.deals.filter((x: any) => x.entry === 'out' || x.entry === 'inout' || x.entry === 'outby');
     const net = closed.reduce((s: number, x: any) => s + x.profit + x.commission + x.swap, 0) + v.deals.filter((x: any) => x.entry === 'in').reduce((s: number, x: any) => s + x.commission, 0);
     const win = closed.filter((x: any) => x.profit + x.commission + x.swap > 0).length;
-    return { closed, net, wr: closed.length ? Math.round((win / closed.length) * 100) : 0, rows: closed.slice(-15).reverse() };
+    return { closed, net, wr: closed.length ? Math.round((win / closed.length) * 100) : 0, days: byDay(v.deals, closed) };
   });
+  /** closed deals grouped by local calendar day, newest day first; a day's net also takes the entry commissions paid that day
+   *  (same rule as the total above, so the day nets add up to it) */
+  const dayKey = (t: number) => { const d = new Date(t * 1000); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
+  function byDay(all: any[], closed: any[]) {
+    const m = new Map<number, { key: number; t: number; rows: any[]; net: number; win: number }>();
+    const get = (t: number) => { const k = dayKey(t); let g = m.get(k); if (!g) m.set(k, (g = { key: k, t, rows: [], net: 0, win: 0 })); return g; };
+    for (const x of closed) { const g = get(x.time), n = x.profit + x.commission + x.swap; g.rows.push(x); g.net += n; if (n > 0) g.win++; }
+    for (const x of all) if (x.entry === 'in' && x.commission) get(x.time).net += x.commission;
+    return [...m.values()].sort((a, b) => b.key - a.key).map((g) => ({ ...g, rows: g.rows.slice().reverse(), wr: g.rows.length ? Math.round((g.win / g.rows.length) * 100) : 0 }));
+  }
+  const dayName = (t: number) => {
+    const k = dayKey(t), now = Date.now() / 1000;
+    if (k === dayKey(now)) return 'วันนี้';
+    if (k === dayKey(now - 86400)) return 'เมื่อวาน';
+    return new Date(t * 1000).toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' });
+  };
+  const hhmm = (t: number) => new Date(t * 1000).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+  /** which days are open: the newest day starts open, the others closed; the user's clicks win */
+  let dayOpen: Record<number, boolean> = $state({});
+  const isOpen = (k: number, i: number) => dayOpen[k] ?? i === 0;
 </script>
 
 <div class="pos-h"><Icon name="wallet" size={15} /><b>ออเดอร์ของฉัน (MT5)</b><span class="pos-ro" data-mode={mode.k} title={mode.tip}><Icon name={mode.k === 'ro' || mode.k === 'locked' ? 'lock' : 'lock-open'} size={11} />{mode.t}</span>{#if v.data}<span class="pos-acc {a.demo ? 'demo' : 'real'}">{a.demo ? 'DEMO' : 'REAL'}</span>{/if}</div>
@@ -113,7 +133,10 @@
   {#if v.opt.hist}<select data-o="days" value={v.opt.days} onchange={(e) => onOpt('days', +(e.currentTarget as HTMLSelectElement).value)}>{#each [1, 7, 30, 90] as n}<option value={n}>{n} วัน</option>{/each}</select>{/if}</div>
 {#if hist}
   <div class="pos-hist">{#if hist.closed.length}<div class="pos-sum">ปิดไป <b>{hist.closed.length}</b> ครั้ง · ชนะ <b>{hist.wr}%</b> · สุทธิ <b class={cls(hist.net)}>{money(hist.net)}</b>{#if eq(hist.net)} <small>{eq(hist.net)}</small>{/if}</div>{/if}
-    {#if hist.rows.length}<table class="pos-t"><tbody>{#each hist.rows as x}<tr data-s={x.s} onclick={() => onRow(x.s)}><td>{when(x.time)}</td><td>{x.s}</td><td>{x.side === 'sell' ? 'ปิด Buy' : 'ปิด Sell'} {x.vol}</td><td class={cls(x.profit + x.commission + x.swap)} title="กำไรสุทธิ = profit + ค่าคอม + swap">{money(x.profit + x.commission + x.swap)}</td></tr>{/each}</tbody></table>
+    {#if hist.days.length}<table class="pos-t pos-days"><tbody>{#each hist.days as d, i (d.key)}{@const open = isOpen(d.key, i)}
+      <tr class="pos-day" data-day={d.key} aria-expanded={open} onclick={() => (dayOpen[d.key] = !open)}><td><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} /> {dayName(d.t)}</td><td colspan="2">{d.rows.length ? `ปิด ${d.rows.length} ครั้ง · ชนะ ${d.wr}%` : 'ไม่มีไม้ที่ปิด'}</td><td class={cls(d.net)} title="กำไรสุทธิของวันนั้น =profit + ค่าคอม + swap ของไม้ที่ปิดในวัน (รวมค่าคอมตอนเปิดไม้ของวันนั้น)">{money(d.net)}</td></tr>
+      {#if open}{#each d.rows as x}<tr class="pos-dayrow" data-s={x.s} onclick={() => onRow(x.s)}><td>{hhmm(x.time)}</td><td>{x.s}</td><td>{x.side === 'sell' ? 'ปิด Buy' : 'ปิด Sell'} {x.vol}</td><td class={cls(x.profit + x.commission + x.swap)} title="กำไรสุทธิ = profit + ค่าคอม + swap">{money(x.profit + x.commission + x.swap)}</td></tr>{/each}{/if}
+    {/each}</tbody></table>
     {:else}<div class="pos-hempty" data-empty="hist" role="status"><Icon name="clock" size={16} /><div><b>ยังไม่มีออเดอร์ที่ปิดใน {v.opt.days} วันล่าสุด</b><small>สถิติชนะ/แพ้และกำไรสุทธิจะแสดงเมื่อมีการปิดออเดอร์</small></div></div>{/if}</div>
 {/if}
 
@@ -127,4 +150,7 @@
   .pos-bulk-sltp { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
   .pos-bulk-sltp input { width: 74px; }
   .pos-sel { width: 22px; }
+  .pos-day { cursor: pointer; font-weight: 600; background: var(--surface-2, transparent); }
+  .pos-day td:first-child { white-space: nowrap; }
+  .pos-dayrow td:first-child { padding-left: 18px; color: var(--muted); }
 </style>

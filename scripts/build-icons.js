@@ -6,7 +6,7 @@ const NAMES = ['wallet', 'trending-up', 'trending-down', 'percent', 'scale', 'ti
   'hourglass', 'triangle-alert', 'chart-line', 'file-text', 'folder-open', 'clipboard-copy', 'pencil', 'save', 'star', 'newspaper',
   'target', 'camera', 'settings', 'rewind', 'skip-back', 'skip-forward', 'play', 'pause', 'octagon-x', 'circle-x', 'flask-conical',
   'eye', 'eye-off', 'brush-cleaning', 'chart-column', 'coins', 'sparkles', 'bell', 'undo-2', 'redo-2', 'trash-2', 'layers', 'magnet',
-  'calculator', 'list', 'scroll-text', 'maximize', 'zoom-in', 'minus', 'plus', 'chevron-left', 'chevron-right', 'rotate-ccw', 'menu',
+  'calculator', 'list', 'scroll-text', 'maximize', 'zoom-in', 'minus', 'plus', 'chevron-left', 'chevron-right', 'chevron-down', 'rotate-ccw', 'menu',
   'brain', 'refresh-cw', 'x', 'info', 'shield-check', 'external-link', 'check', 'plug', 'smartphone', 'copy', 'circle-play', 'type',
   'arrow-up', 'arrow-down', 'sun-moon', 'house', 'wifi-off', 'loader-circle', 'chart-candlestick', 'compass', 'landmark', 'shield', 'library', 'search', 'clock', 'list-checks', 'route', 'circle-dashed', 'arrow-left', 'table-2', 'calendar-days', 'trophy', 'flame', 'book-marked', 'upload', 'code', 'file-braces',
   'panels-top-left', 'scan', 'panel-right', 'panel-right-close', 'panel-right-dashed'];
