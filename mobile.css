@@ -133,7 +133,6 @@ body.m2 #mnav2 .nb:empty { display: none; }
 
 /* misc phone fixes */
 body.m2 #toasts { left: 10px; right: 10px; bottom: calc(var(--mn) + 10px); }
-body.m2 #replaybar { left: 8px; right: 8px; bottom: 8px; }
 body.m2 #connect { padding: 18px 12px; }
 body.m2 .modal-box, body.m2 .modal-box.wide { width: 100vw; max-width: 100vw; height: 100%; max-height: 100%; border-radius: 0; }
 

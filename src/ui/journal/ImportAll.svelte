@@ -20,18 +20,15 @@
     run = null; cancelling = false;
   }
   async function cancel(): Promise<void> { cancelling = true; try { await vcg.journalImportCancel(); } catch (_) { /* finishes anyway */ } }
+  import { Button } from '../../lib/components/ui/button';
 </script>
 
 {#if can}
   {#if run}
-    <span class="jr-imp" role="status" aria-live="polite"><Icon name="loader-circle" size={14} cls="spin" />{run.msg}
-      <button data-a="import-cancel" disabled={cancelling} onclick={cancel}><Icon name="x" size={14} /><span class="lbl">{cancelling ? 'กำลังยกเลิก…' : 'ยกเลิก'}</span></button></span>
+    <span class="jr-imp inline-flex items-center gap-1.5 text-sm text-muted-foreground" role="status" aria-live="polite"><Icon name="loader-circle" size={14} cls="spin" />{run.msg}
+      <Button variant="outline" size="sm" class="ml-1" data-a="import-cancel" disabled={cancelling} onclick={cancel}><Icon name="x" size={14} /><span class="lbl">{cancelling ? 'กำลังยกเลิก…' : 'ยกเลิก'}</span></Button></span>
   {:else}
-    <button data-a="import-all" title="ดึงประวัติการเทรดทั้งหมดจาก MT5 ทีละเดือน จนถึงการฝากเงินครั้งแรก (อ่านอย่างเดียว เก็บไว้ในเครื่องนี้)" onclick={start}><Icon name="clock" size={15} /><span class="lbl">ดึงประวัติทั้งหมดตั้งแต่เปิดบัญชี</span></button>
+    <Button variant="outline" size="sm" data-a="import-all" title="ดึงประวัติการเทรดทั้งหมดจาก MT5 ทีละเดือน จนถึงการฝากเงินครั้งแรก (อ่านอย่างเดียว เก็บไว้ในเครื่องนี้)" onclick={start}><Icon name="clock" size={15} /><span class="lbl">ดึงประวัติทั้งหมดตั้งแต่เปิดบัญชี</span></Button>
   {/if}
 {/if}
 
-<style>
-  .jr-imp { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted, #888); }
-  .jr-imp button { margin-left: 4px; }
-</style>

@@ -14,7 +14,7 @@
   }
 </script>
 <svelte:window onkeydown={onkey} />
-<button type="button" class="legal-link" onclick={() => (doc = 'privacy')}>{privacyLabel}</button> · <button type="button" class="legal-link" onclick={() => (doc = 'terms')}>{termsLabel}</button>
+<button type="button" data-slot="button" class="legal-link cursor-pointer text-primary underline" onclick={() => (doc = 'privacy')}>{privacyLabel}</button> · <button type="button" data-slot="button" class="legal-link cursor-pointer text-primary underline" onclick={() => (doc = 'terms')}>{termsLabel}</button>
 {#if doc}
   <div class="modal legal-modal" use:portal role="presentation" onclick={(e) => { if (e.target === e.currentTarget) close(); }}>
     <div class="modal-box wide legal-box" role="dialog" aria-modal="true" aria-label={doc === 'privacy' ? privacyLabel : termsLabel}>
@@ -25,7 +25,6 @@
   </div>
 {/if}
 <style>
-  .legal-link { background: none; border: none; padding: 0; font: inherit; color: var(--accent, #6f9bff); text-decoration: underline; cursor: pointer; }
   :global(.legal-modal) { z-index: 300; }
   :global(.legal-box) { max-width: 760px; font-size: 13px; line-height: 1.65; }
   :global(.legal-body h1) { font-size: 18px; margin: 0 0 4px; }

@@ -46,16 +46,17 @@
     };
   });
   const keep = (e: Event) => e.preventDefault();   // the add box keeps focus
+  import { cn } from '../../lib/utils';
 </script>
 {#if open}
-  <div class="sp-pop" role="listbox" aria-label="เลือก symbol จากโบรกเกอร์" bind:this={pop}>
-    <div class="sp-src">{#if cat.from === 'broker'}รายชื่อจากโบรกเกอร์ (MT5) · {cat.list.length} symbol{:else if cat.from === 'marketwatch'}แสดงเฉพาะ symbol ใน Market Watch — อัปเดต EA (ตั้งค่า → แหล่งราคา) เพื่อดูทุก symbol ของโบรกเกอร์{:else}เชื่อมต่อ MT5 ก่อนเพื่อเลือกจากรายชื่อของโบรกเกอร์ · พิมพ์ชื่อเองแล้วกด + ได้{/if}</div>
-    <div class="sp-chips">{#each QUICK as c (c.q)}<button type="button" class="sp-chip" class:on={chip === c.q} data-q={c.q} aria-pressed={chip === c.q} onpointerdown={keep} onclick={() => { chip = chip === c.q ? '' : c.q; hi = -1; }}>{c.label}</button>{/each}</div>
+  <div class="sp-pop absolute top-[calc(100%+4px)] right-0 left-0 z-20 max-h-80 overflow-auto rounded-lg border bg-background p-2 shadow-[0_8px_24px_rgba(0,0,0,.28)]" role="listbox" aria-label="เลือก symbol จากโบรกเกอร์" bind:this={pop}>
+    <div class="sp-src mb-2 text-xs leading-[1.4] text-muted-foreground">{#if cat.from === 'broker'}รายชื่อจากโบรกเกอร์ (MT5) · {cat.list.length} symbol{:else if cat.from === 'marketwatch'}แสดงเฉพาะ symbol ใน Market Watch — อัปเดต EA (ตั้งค่า → แหล่งราคา) เพื่อดูทุก symbol ของโบรกเกอร์{:else}เชื่อมต่อ MT5 ก่อนเพื่อเลือกจากรายชื่อของโบรกเกอร์ · พิมพ์ชื่อเองแล้วกด + ได้{/if}</div>
+    <div class="sp-chips mb-1.5 flex flex-wrap gap-1">{#each QUICK as c (c.q)}<button type="button" data-slot="button" class={cn('sp-chip cursor-pointer rounded-full border px-2.5 py-0.5 text-xs text-text-2 hover:bg-[var(--tint)]', chip === c.q && 'on border-[var(--accent-line)] bg-[var(--info-bg)] text-link')} data-q={c.q} aria-pressed={chip === c.q} onpointerdown={keep} onclick={() => { chip = chip === c.q ? '' : c.q; hi = -1; }}>{c.label}</button>{/each}</div>
     {#each rows as e, i}
       {@const dup = inList(e.s)}
-      <button type="button" class="sp-row" class:hi={i === hi} id={rid(i)} data-s={e.s} role="option" aria-selected={i === hi} onpointerdown={keep} onclick={() => pick(e)}><b>{e.s}</b><small>{e.d || ''}</small><span class="sp-g">{groupOf(e)}</span>{#if dup}<span class="sp-in" title="อยู่ใน Watchlist แล้ว ({dup})">อยู่ใน Watchlist</span>{/if}</button>
+      <button type="button" data-slot="button" class={cn('sp-row grid w-full cursor-pointer grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto_auto] items-center gap-2 rounded-md px-1.5 py-[5px] text-left text-sm text-foreground hover:bg-[var(--tint)] [&_b]:font-semibold [&_b]:whitespace-nowrap [&_small]:truncate [&_small]:text-[10.5px] [&_small]:text-muted-foreground', i === hi && 'hi bg-[var(--tint)]')} id={rid(i)} data-s={e.s} role="option" aria-selected={i === hi} onpointerdown={keep} onclick={() => pick(e)}><b>{e.s}</b><small>{e.d || ''}</small><span class="sp-g truncate text-[10.5px] text-muted-foreground">{groupOf(e)}</span>{#if dup}<span class="sp-in rounded-sm bg-surface-2 px-1.5 text-[10px] whitespace-nowrap text-muted-foreground" title="อยู่ใน Watchlist แล้ว ({dup})">อยู่ใน Watchlist</span>{/if}</button>
     {:else}
-      {#if cat.list.length}<div class="sp-empty">{chip ? 'ไม่พบ symbol กลุ่มนี้ในโบรกเกอร์' : `ไม่พบ "${filter}" ในรายชื่อของโบรกเกอร์ — กด Enter เพื่อเพิ่มชื่อนี้เอง`}</div>{/if}
+      {#if cat.list.length}<div class="sp-empty p-1.5 text-xs text-muted-foreground">{chip ? 'ไม่พบ symbol กลุ่มนี้ในโบรกเกอร์' : `ไม่พบ "${filter}" ในรายชื่อของโบรกเกอร์ — กด Enter เพื่อเพิ่มชื่อนี้เอง`}</div>{/if}
     {/each}
   </div>
 {/if}

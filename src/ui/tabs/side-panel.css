@@ -27,18 +27,6 @@
 /* symbol picker (MT5): the broker's list under the add box — source line, quick chips, rows name / description / group */
 #add-form { position: relative; }
 #add-form .sp-host { display: contents; }
-#add-form .sp-pop { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 20; max-height: 320px; overflow: auto; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); box-shadow: 0 8px 24px rgba(0, 0, 0, .28); }
-#add-form .sp-src { color: var(--muted); font-size: 11px; line-height: 1.4; margin: 0 0 8px; }
-#add-form .sp-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 6px; }
-#add-form .sp-pop .sp-chip { padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--text-2); font-size: 11px; }
-#add-form .sp-pop .sp-chip:hover { background: var(--tint); }
-#add-form .sp-pop .sp-chip.on { border-color: var(--accent-line); background: var(--info-bg); color: var(--link); }
-#add-form .sp-pop .sp-row { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto auto; align-items: center; gap: 8px; width: 100%; padding: 5px 6px; border: none; border-radius: 6px; background: none; color: var(--text); font-size: 12px; text-align: left; }
-#add-form .sp-row b { font-weight: 600; white-space: nowrap; }
-#add-form .sp-row small, #add-form .sp-row .sp-g { color: var(--muted); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#add-form .sp-pop .sp-row:hover, #add-form .sp-pop .sp-row.hi { background: var(--tint); }
-#add-form .sp-in { padding: 0 6px; border-radius: 4px; background: var(--surface-2); color: var(--muted); font-size: 10px; white-space: nowrap; }
-#add-form .sp-empty { color: var(--muted); font-size: 11px; padding: 6px; }
 @media (prefers-reduced-motion: reduce) { .flash-up, .flash-down { animation: none; } }
 
 /* news teaser: two-line titles, one divider weight */

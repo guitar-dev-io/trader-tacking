@@ -26,7 +26,6 @@
 @import '../../setup.css' layer(legacy);
 @import '../../positions.css' layer(legacy);
 @import '../../pages.css' layer(legacy);
-@import '../../about.css' layer(legacy);
 @import '../../text-tools.css' layer(legacy);
 @import '../../layout.css' layer(legacy);
 @import '../pages/journal/journal.css' layer(legacy);

@@ -9,18 +9,19 @@
   };
   const svg = (d: string) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const links = SUPPORT.links.filter((l) => l.url || l.qr);
+  import { cn } from '../../lib/utils';
 </script>
 
-<div class="about-dev">
-  <div class="ad-row">{@html svg(I.code)}<span>พัฒนาโดย <b>{SUPPORT.developer}</b></span></div>
-  <div class="ad-sup"><b>{@html svg(I.heart)}สนับสนุนผู้พัฒนา</b>
+<div class="about-dev my-3 flex flex-col gap-2.5 [#tab-more_&]:mx-1 [&_svg]:mr-1.5 [&_svg]:flex-none [&_svg]:align-[-3px]">
+  <div class="ad-row flex items-center text-muted-foreground [&_b]:text-foreground">{@html svg(I.code)}<span>พัฒนาโดย <b>{SUPPORT.developer}</b></span></div>
+  <div class="ad-sup rounded-[10px] border bg-surface px-3.5 py-3 [&_p]:my-1.5 [&_p]:text-sm"><b class="flex items-center text-down">{@html svg(I.heart)}สนับสนุนผู้พัฒนา</b>
     <p class="muted">แอปนี้ใช้ฟรี ถ้ามีประโยชน์ช่วยสนับสนุนค่ากาแฟ ค่าเซิร์ฟเวอร์ และเวลาพัฒนาต่อได้ที่นี่</p>
-    {#if links.some((l) => l.example)}<p class="ad-ex">ตัวอย่างหน้าตา — ยังไม่ใช่ช่องทางจริง</p>{/if}
+    {#if links.some((l) => l.example)}<p class="ad-ex inline-block rounded-md bg-warn-bg px-2 py-0.5 text-xs text-warn-fg">ตัวอย่างหน้าตา — ยังไม่ใช่ช่องทางจริง</p>{/if}
     {#if links.length}
-      <div class="ad-links">{#each links as l (l.label)}<a class="ad-btn" class:ex={l.example} href={l.url && !l.example ? l.url : undefined} target={l.url && !l.example ? '_blank' : undefined} rel={l.url && !l.example ? 'noopener' : undefined} aria-disabled={l.url && !l.example ? undefined : 'true'}>{#if l.qr}<img src={l.qr} alt="PromptPay QR สำหรับสนับสนุนผู้พัฒนา">{/if}<span><b>{l.label}</b><small>{l.sub || ''}</small></span></a>{/each}</div>
+      <div class="ad-links my-2 flex flex-wrap gap-2">{#each links as l (l.label)}<a class={cn('ad-btn flex items-center gap-2 rounded-lg border px-3 py-2 text-foreground no-underline hover:border-primary [&_img]:size-40 [&_img]:rounded-md [&_img]:bg-white [&_img]:object-contain [&_small]:block [&_small]:text-xs [&_small]:text-muted-foreground', l.example && 'ex cursor-default border-dashed')} href={l.url && !l.example ? l.url : undefined} target={l.url && !l.example ? '_blank' : undefined} rel={l.url && !l.example ? 'noopener' : undefined} aria-disabled={l.url && !l.example ? undefined : 'true'}>{#if l.qr}<img src={l.qr} alt="PromptPay QR สำหรับสนับสนุนผู้พัฒนา">{/if}<span><b>{l.label}</b><small>{l.sub || ''}</small></span></a>{/each}</div>
     {:else}<p class="muted ad-soon">ช่องทางสนับสนุนจะเปิดเร็ว ๆ นี้</p>{/if}
     <p class="muted">อีกวิธีที่ช่วยได้มาก: บอกต่อเพื่อนเทรดเดอร์ หรือแจ้งปัญหา/ไอเดียให้ผู้พัฒนา</p>
-    <a class="ad-link" href="{SUPPORT.repo}/issues" target="_blank" rel="noopener">{@html svg(I.bug)}แจ้งปัญหา / เสนอไอเดีย</a>
+    <a class="ad-link inline-flex items-center text-base text-link no-underline hover:underline" href="{SUPPORT.repo}/issues" target="_blank" rel="noopener">{@html svg(I.bug)}แจ้งปัญหา / เสนอไอเดีย</a>
     <p class="muted ad-legal"><LegalLinks /></p>
   </div>
 </div>
