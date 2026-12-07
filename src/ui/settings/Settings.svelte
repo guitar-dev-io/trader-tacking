@@ -253,85 +253,92 @@
     localStorage.clear(); vcg.log('warn', 'ผู้ใช้ล้างข้อมูลในแอป', null, 'data'); location.reload();
   }
   const n = $derived($netState);
+  // settings cards (แหล่งราคา) and boxes
+  const CARD = 'src-card rounded-[10px] border bg-surface-2 p-3';
+  const CARD_H = 'src-card-h mb-1.5 flex items-center justify-between gap-2';
+  const CARD_P = 'mt-1 mb-2 text-[12.5px] leading-normal text-muted-foreground';
+  const BTNS = 'btns flex flex-row flex-wrap gap-1.5 mobile:[&>*]:flex-auto';
+  const NET = 'net-now rounded-lg border bg-panel p-2.5 leading-[1.7] tabular-nums';
+  const USE = 'disabled:opacity-100 disabled:border-up disabled:bg-ok-bg disabled:text-up';
 </script>
 
 <div class="modal-box wide settings">
   <div class="modal-h mb-3 border-b pb-2.5 text-base">การตั้งค่า <Button variant="ghost" size="icon-sm" class="x text-muted-foreground" aria-label="ปิด" onclick={close}><Icon name="x" /></Button></div>
-  <div class="st-wrap">
-    <div class="st-nav">
+  <div class="st-wrap flex min-h-[380px] gap-3.5 mobile:flex-col">
+    <div class="st-nav flex w-[150px] shrink-0 flex-col gap-0.5 mobile:w-auto mobile:flex-row mobile:overflow-x-auto">
       {#each NAV as [k, label] (k)}<Button variant="ghost" size="sm" data-st={k} class={cn('h-8 justify-start px-2.5 text-sm font-normal text-muted-foreground', section === k && 'active bg-accent font-medium text-foreground')} onclick={() => show(k)}>{label}</Button>{/each}
     </div>
-    <div class="st-body [&_h4]:mt-5 [&_h4]:mb-2 [&_h4]:border-b [&_h4]:pb-1.5 [&_h4]:text-sm [&_h4]:font-semibold [&_h4]:text-foreground [&_section>h4:first-child]:mt-0">
+    <div class="st-body min-w-0 flex-1 [&_.row>label]:w-[110px] [&_.row>input[type=number]]:flex-[0_0_110px] [&_h4]:mt-5 [&_h4]:mb-2 [&_h4]:border-b [&_h4]:pb-1.5 [&_h4]:text-sm [&_h4]:font-semibold [&_h4]:text-foreground [&_section>h4:first-child]:mt-0">
       <section data-sec="general" class:hidden={section !== 'general'}>
         <h4>ธีม</h4>
-        <div class="theme-pick" id="st-theme" role="radiogroup" aria-label="ธีม">
+        <div class="theme-pick mt-1 mb-1.5 flex flex-wrap gap-2" id="st-theme" role="radiogroup" aria-label="ธีม">
           {#each [['auto', 'ตามระบบ'], ['dark', 'มืด'], ['light', 'สว่าง'], ['contrast', 'คอนทราสต์สูง']] as [t, label] (t)}
-            <button data-theme-v={t} role="radio" class:on={themePref === t} aria-checked={themePref === t} onclick={() => THEME.set(t as any)}><i class="tp-sw tp-{t}"></i>{label}</button>
+            <Button variant="outline" data-theme-v={t} role="radio" class={cn('h-auto gap-2 rounded-lg px-3 py-1.5 font-normal', themePref === t && 'on border-primary text-strong shadow-[inset_0_0_0_1px_var(--accent)]')} aria-checked={themePref === t} onclick={() => THEME.set(t as any)}><i class="tp-sw tp-{t} inline-block size-[18px] rounded-full border"></i>{label}</Button>
           {/each}
         </div>
         <h4>กราฟ</h4>
         <div class="row"><label for="st-tz">Timezone</label><select id="st-tz" bind:value={f.tz}>{#each ZONES as [z, nm] (z)}<option value={z}>{nm}</option>{/each}</select></div>
         <div class="row"><label for="st-bars">โหลดย้อนหลัง</label><input id="st-bars" type="number" min="200" max="5000" step="100" bind:value={f.bars}><span class="muted">แท่ง (มาก = วิเคราะห์แม่นขึ้น แต่โหลดช้าลง)</span></div>
         <h4>การแสดงผล (ปิดส่วนที่ไม่ใช้ได้)</h4>
-        <div class="ui-toggles">
+        <div class="ui-toggles grid grid-cols-2 gap-x-3 gap-y-0.5 mobile:grid-cols-1">
           {#each UI_TOGGLES as [k, label] (k)}<label class="chk"><input type="checkbox" data-ui={k}> {label}</label>{/each}
         </div>
         <h4>โปรแกรม</h4>
         <label class="chk"><input type="checkbox" id="st-login" bind:checked={f.login}> เปิด Price Tracker อัตโนมัติเมื่อเปิดเครื่อง</label>
         <label class="chk"><input type="checkbox" id="st-autoupd" bind:checked={f.autoupd}> ตรวจหาเวอร์ชันใหม่อัตโนมัติ</label>
-        <div class="row"><button id="st-checkupd" onclick={() => ui.update?.check(true)}>ตรวจหาเวอร์ชันใหม่ตอนนี้</button></div>
+        <div class="row"><Button variant='outline' size="sm" id="st-checkupd" onclick={() => ui.update?.check(true)}>ตรวจหาเวอร์ชันใหม่ตอนนี้</Button></div>
       </section>
 
       <section data-sec="source" class:hidden={section !== 'source'}>
-        <div class="src-cards">
-          {#if HAS_VCG}<div class="src-card" id="st-src-vcg" class:on={src === 'vcg'}>
-            <div class="src-card-h"><b><Icon name="globe" />VCG Markets</b><span id="st-vcg-pill" class="src-pill {vcgPill[0]}">{vcgPill[1]}</span></div>
-            <p>login ด้วยอีเมล + รหัสผ่านของ VCG ในหน้าเว็บของ VCG เอง · แอปไม่เห็นและไม่เก็บรหัสผ่าน · ใช้ได้ทั้ง Mac / Windows / Android</p>
-            <div class="btns">
-              <button id="st-use-vcg" class:primary={src !== 'vcg'} disabled={src === 'vcg' || !caps.vcg} onclick={() => useSrc('vcg')}>{src === 'vcg' ? '✓ ใช้อยู่' : 'ใช้ VCG'}</button>
-              <button id="st-trader" onclick={() => vcg.showTrader()}>เปิด WebTrader / Login</button>
-              <button id="st-reconnect" onclick={reconnect}><Icon name="refresh-cw" />เชื่อมต่อใหม่</button>
-              <button id="st-signout" class="danger" onclick={signOut}>{signOutArmed ? 'กดอีกครั้งเพื่อยืนยันออกจากระบบ' : 'ออกจากระบบ VCG'}</button>
+        <div class="src-cards grid gap-2.5">
+          {#if HAS_VCG}<div id="st-src-vcg" class={cn(CARD, src === 'vcg' && 'on border-primary/60')}>
+            <div class={CARD_H}><b class="text-[14px]"><Icon name="globe" />VCG Markets</b><span id="st-vcg-pill" class="src-pill {vcgPill[0]}">{vcgPill[1]}</span></div>
+            <p class={CARD_P}>login ด้วยอีเมล + รหัสผ่านของ VCG ในหน้าเว็บของ VCG เอง · แอปไม่เห็นและไม่เก็บรหัสผ่าน · ใช้ได้ทั้ง Mac / Windows / Android</p>
+            <div class={BTNS}>
+              <Button variant={src !== 'vcg' ? 'default' : 'outline'} size="sm" class={USE} id="st-use-vcg" disabled={src === 'vcg' || !caps.vcg} onclick={() => useSrc('vcg')}>{src === 'vcg' ? '✓ ใช้อยู่' : 'ใช้ VCG'}</Button>
+              <Button variant='outline' size="sm" id="st-trader" onclick={() => vcg.showTrader()}>เปิด WebTrader / Login</Button>
+              <Button variant='outline' size="sm" id="st-reconnect" onclick={reconnect}><Icon name="refresh-cw" />เชื่อมต่อใหม่</Button>
+              <Button variant='outline' size="sm" class="danger text-down hover:text-down" id="st-signout" onclick={signOut}>{signOutArmed ? 'กดอีกครั้งเพื่อยืนยันออกจากระบบ' : 'ออกจากระบบ VCG'}</Button>
             </div>
           </div>{/if}
-          <div class="src-card" id="st-src-mt5" class:on={src === 'mt5'}>
-            <div class="src-card-h"><b><Icon name="monitor" />MT5 — โบรกเกอร์ของฉัน</b><span id="st-mt5-pill" class="src-pill {mt5Pill[0]}">{mt5Pill[1]}</span></div>
-            <div id="st-mt5-info" class="net-now">
+          <div id="st-src-mt5" class={cn(CARD, src === 'mt5' && 'on border-primary/60')}>
+            <div class={CARD_H}><b class="text-[14px]"><Icon name="monitor" />MT5 — โบรกเกอร์ของฉัน</b><span id="st-mt5-pill" class="src-pill {mt5Pill[0]}">{mt5Pill[1]}</span></div>
+            <div id="st-mt5-info" class={NET}>
               {#if !caps.mt5}ใช้ได้เฉพาะแอปบนคอม (Mac / Windows)
               {:else if m.connected}{@html ICON.html('circle-check', 15, 'up')}<b>{m.broker || ''}</b> ({m.server || ''}){m.login ? ' · #' + m.login : ''}{m.currency ? ' · ' + m.currency : ''} · {(m.symbols || []).length} symbol ใน Market Watch{#if (status.accounts || []).length > 1} · บัญชีหลักจาก {(status.accounts || []).length} บัญชี{/if}{#if (m.unknown || []).length}<br>{@html ICON.html('triangle-alert', 15, 'warn')}ไม่พบใน MT5: {m.unknown.join(', ')}{/if}
               {:else if src === 'mt5'}{@html ICON.html('hourglass', 15)}รอ EA เชื่อมต่อที่ 127.0.0.1:{m.port || 7788} — เปิด MT5 แล้วติด EA บนกราฟ
               {:else}ยังไม่ได้เลือก MT5 เป็นแหล่งราคา{/if}
             </div>
-            <p>ใช้ได้ทุกโบรกเกอร์ที่มี MetaTrader 5 — login เซิร์ฟเวอร์ของโบรกเกอร์คุณใน MT5 · <b>EA อ่านออเดอร์/โพซิชันของตัวเองได้ และ<u>ส่งออเดอร์ได้เมื่อคุณเปิดเองเท่านั้น</u> (ปิดไว้เป็นค่าเริ่มต้น)</b> · รหัสผ่านกรอกใน MT5 เท่านั้น{#if caps.accounts} · ดูหลายบัญชีพร้อมกันได้ที่ "บัญชี MT5 หลายบัญชี"{/if}</p>
-            <div class="btns">
-              <button id="st-use-mt5" class:primary={src !== 'mt5'} disabled={src === 'mt5' || !caps.mt5} onclick={() => useSrc('mt5')}>{src === 'mt5' ? '✓ ใช้อยู่' : 'ใช้ MT5'}</button>
-              <button id="st-mt5-guide" onclick={() => guide('mt5', 0)}><Icon name="book-open" />ตัวช่วยเชื่อมต่อ MT5</button>
-              {#if caps.accounts}<button id="st-mt5-accounts" onclick={() => show('accounts')}><Icon name="plus" />หลายบัญชี</button>{/if}
+            <p class={CARD_P}>ใช้ได้ทุกโบรกเกอร์ที่มี MetaTrader 5 — login เซิร์ฟเวอร์ของโบรกเกอร์คุณใน MT5 · <b>EA อ่านออเดอร์/โพซิชันของตัวเองได้ และ<u>ส่งออเดอร์ได้เมื่อคุณเปิดเองเท่านั้น</u> (ปิดไว้เป็นค่าเริ่มต้น)</b> · รหัสผ่านกรอกใน MT5 เท่านั้น{#if caps.accounts} · ดูหลายบัญชีพร้อมกันได้ที่ "บัญชี MT5 หลายบัญชี"{/if}</p>
+            <div class={BTNS}>
+              <Button variant={src !== 'mt5' ? 'default' : 'outline'} size="sm" class={USE} id="st-use-mt5" disabled={src === 'mt5' || !caps.mt5} onclick={() => useSrc('mt5')}>{src === 'mt5' ? '✓ ใช้อยู่' : 'ใช้ MT5'}</Button>
+              <Button variant='outline' size="sm" id="st-mt5-guide" onclick={() => guide('mt5', 0)}><Icon name="book-open" />ตัวช่วยเชื่อมต่อ MT5</Button>
+              {#if caps.accounts}<Button variant='outline' size="sm" id="st-mt5-accounts" onclick={() => show('accounts')}><Icon name="plus" />หลายบัญชี</Button>{/if}
             </div>
-            <div class="ea-auto">
+            <div class="ea-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-2 mb-0.5">
               <label class="chk" title="เปิด MT5 แบบย่อหน้าต่างให้เองเมื่อเปิดแอป และเปิดใหม่ถ้า MT5 ปิดไป — ไม่ต้องเปิด MT5 ค้างไว้เอง"><input type="checkbox" id="st-mt5-autolaunch" bind:checked={f.autoLaunch} disabled={!hasEA}> เปิด MT5 ให้อัตโนมัติ (ย่อหน้าต่าง)</label>
               <label class="chk"><input type="checkbox" id="st-mt5-closequit" bind:checked={f.closeQuit} disabled={!hasEA}> ปิด MT5 ตอนปิดแอป (เฉพาะที่แอปเปิดให้)</label>
               <p class="muted" id="st-mt5-closequit-note">{f.closeQuit ? 'ตอน Quit แอป MT5 ที่แอปเปิดให้จะถูกปิดไปด้วย' : 'ตอน Quit แอป MT5 จะยังทำงานต่อเบื้องหลัง (ไม่ถูกปิด) — ถ้ามีออเดอร์เปิดอยู่จะยังอยู่ใน MT5 ต้องดูแลเอง · ติ๊กช่องด้านบนถ้าต้องการให้ปิดพร้อมแอป'}</p>
             </div>
-            <div class="ea-auto"><label class="chk"><input type="checkbox" id="st-ea-auto" bind:checked={f.eaAuto} disabled={!hasEA}> อัปเดต EA อัตโนมัติ</label><span id="st-ea-ver" class="muted">{eaVer}</span>
-              <span class="btns"><button id="st-ea-update" disabled={!hasEA || eaBusy} onclick={updateEA}><Icon name="refresh-cw" />อัปเดต EA ตอนนี้</button><button id="st-ea-editor" disabled={!hasEA} onclick={openEditor}><Icon name="file-text" />เปิด MetaEditor</button></span></div>
-            <p class="muted ea-auto-note">เมื่อแอปมี EA รุ่นใหม่ แอปจะคัดลอกและ compile ให้เอง โดยไม่ต้องเปิด MetaEditor — EA บนกราฟโหลดรุ่นใหม่เอง</p>
+            <div class="ea-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-2 mb-0.5"><label class="chk"><input type="checkbox" id="st-ea-auto" bind:checked={f.eaAuto} disabled={!hasEA}> อัปเดต EA อัตโนมัติ</label><span id="st-ea-ver" class="muted">{eaVer}</span>
+              <span class={cn(BTNS, 'ml-auto')}><Button variant='outline' size="sm" id="st-ea-update" disabled={!hasEA || eaBusy} onclick={updateEA}><Icon name="refresh-cw" />อัปเดต EA ตอนนี้</Button><Button variant='outline' size="sm" id="st-ea-editor" disabled={!hasEA} onclick={openEditor}><Icon name="file-text" />เปิด MetaEditor</Button></span></div>
+            <p class="muted ea-auto-note mt-0.5 mb-1.5 text-sm">เมื่อแอปมี EA รุ่นใหม่ แอปจะคัดลอกและ compile ให้เอง โดยไม่ต้องเปิด MetaEditor — EA บนกราฟโหลดรุ่นใหม่เอง</p>
             {#if caps.mt5}<RefPriceToggle />{/if}
-            <details><summary>ขั้นสูง: ติดตั้ง EA เอง / เปลี่ยนพอร์ต</summary>
-              <div class="row"><label for="st-mt5-port">พอร์ต MT5{caps.accounts ? ' (บัญชีแรก)' : ''}</label><input id="st-mt5-port" type="number" min="1024" max="65535" bind:value={f.mt5port}><button id="st-save-ea" disabled={!vcg.saveEA} onclick={saveEA}><Icon name="download" />บันทึกไฟล์ EA</button></div>
-              <div class="btns" style="margin:6px 0"><button id="st-install-ea" disabled={!hasInstall} onclick={installEA}>ติดตั้ง EA ลง MT5</button><button id="st-copy-ea" disabled={!hasInstall} onclick={copyEA}>คัดลอกโค้ด EA</button></div>
+            <details class="mt-2"><summary class="cursor-pointer text-[12.5px] text-muted-foreground">ขั้นสูง: ติดตั้ง EA เอง / เปลี่ยนพอร์ต</summary>
+              <div class="row"><label for="st-mt5-port">พอร์ต MT5{caps.accounts ? ' (บัญชีแรก)' : ''}</label><input id="st-mt5-port" type="number" min="1024" max="65535" bind:value={f.mt5port}><Button variant='outline' size="sm" id="st-save-ea" disabled={!vcg.saveEA} onclick={saveEA}><Icon name="download" />บันทึกไฟล์ EA</Button></div>
+              <div class={cn(BTNS, 'my-1.5')}><Button variant='outline' size="sm" id="st-install-ea" disabled={!hasInstall} onclick={installEA}>ติดตั้ง EA ลง MT5</Button><Button variant='outline' size="sm" id="st-copy-ea" disabled={!hasInstall} onclick={copyEA}>คัดลอกโค้ด EA</Button></div>
               <pre id="st-ea-out" class:hidden={!eaOut} style="white-space:pre-wrap;word-break:break-all;font-size:11.5px">{eaOut}</pre>
-              <ol class="mt5-steps">
+              <ol class="mt5-steps my-2 pl-[18px] leading-[1.7] text-text-2 [&_code]:rounded-[3px] [&_code]:bg-surface [&_code]:px-1 [&_code]:py-px">
                 <li>กด "บันทึกไฟล์ EA" แล้วใน MT5 เปิด <b>File › Open Data Folder › MQL5 › Experts</b> วางไฟล์ <code>PriceTrackerBridge.mq5</code></li>
                 <li>ใน MT5: <b>Tools › Options › Expert Advisors</b> ติ๊ก <i>Allow WebRequest for listed URL</i> แล้วเพิ่ม <code>http://127.0.0.1</code></li>
                 <li>Navigator › Expert Advisors › คลิกขวา Refresh › ลาก <b>PriceTrackerBridge</b> ลงกราฟใดก็ได้ (พอร์ตต้องตรงกับช่องด้านบน)</li>
               </ol>
             </details>
           </div>
-          <div class="src-card" id="st-src-demo" class:on={src === 'demo'}>
-            <div class="src-card-h"><b><Icon name="graduation-cap" />Demo</b><span class="src-pill ok">ไม่ต้อง login</span></div>
-            <p>ราคาจาก Binance สำหรับฝึก · XAUUSD ใช้ PAXG แทนทองคำ ราคาใกล้เคียงแต่ไม่เท่ากับโบรกเกอร์</p>
-            <div class="btns"><button id="st-use-demo" disabled={src === 'demo'} onclick={() => useSrc('demo')}>{src === 'demo' ? '✓ ใช้อยู่' : 'ใช้ Demo'}</button><button id="st-open-guide" onclick={() => guide()}><Icon name="book-open" />คู่มือเริ่มต้น</button></div>
+          <div id="st-src-demo" class={cn(CARD, src === 'demo' && 'on border-primary/60')}>
+            <div class={CARD_H}><b class="text-[14px]"><Icon name="graduation-cap" />Demo</b><span class="src-pill ok">ไม่ต้อง login</span></div>
+            <p class={CARD_P}>ราคาจาก Binance สำหรับฝึก · XAUUSD ใช้ PAXG แทนทองคำ ราคาใกล้เคียงแต่ไม่เท่ากับโบรกเกอร์</p>
+            <div class={BTNS}><Button variant='outline' size="sm" class={USE} id="st-use-demo" disabled={src === 'demo'} onclick={() => useSrc('demo')}>{src === 'demo' ? '✓ ใช้อยู่' : 'ใช้ Demo'}</Button><Button variant='outline' size="sm" id="st-open-guide" onclick={() => guide()}><Icon name="book-open" />คู่มือเริ่มต้น</Button></div>
           </div>
         </div>
       </section>
@@ -342,7 +349,7 @@
       </section>{/if}
 
       <section data-sec="conn" class:hidden={section !== 'conn'}>
-        <div id="st-net-now" class="net-now">
+        <div id="st-net-now" class={NET}>
           {#if n}สถานะ: <b>{NET_TH[n.level]}</b>{n.detail ? ' — ' + n.detail : ''}<br>
             {#if HAS_VCG && S.source === 'vcg'}Ping ไป VCG: <b>{n.rtt ?? '—'} ms</b> · {/if}ราคาหน่วงเพิ่ม (เทียบตอนปกติ): <b>{n.feedDelay ?? '—'} ms</b><br>
             ราคาล่าสุดเมื่อ: <b>{n.lastTickAgo != null ? Math.round(n.lastTickAgo) + ' วินาทีที่แล้ว' : '—'}</b> · หลุดไปแล้ว <b>{n.reconnects}</b> ครั้ง<br>
@@ -358,7 +365,7 @@
         <label class="chk"><input type="checkbox" id="st-syncon" bind:checked={f.syncon}> อัปเดตแคชเป็นรอบ (ปฏิทินข่าว และราคาย้อนหลังใน watchlist)</label>
         <div class="row"><label for="st-syncevery">ทุก</label><select id="st-syncevery" bind:value={f.syncevery}>{#each SYNC_CHOICES as v}<option value={v}>{v ? v + ' นาที' : 'ปิด'}</option>{/each}</select><span class="muted">ตอนออฟไลน์จะแสดงข้อมูลจากแคชล่าสุด</span></div>
         <label class="chk"><input type="checkbox" id="st-syncpf" bind:checked={f.syncpf}> เก็บราคาย้อนหลังของ symbol ใน watchlist ไว้ดูตอนออฟไลน์ (เฉพาะ MT5)</label>
-        <div class="row"><span class="muted" id="st-synclast">{syncInfo}</span><button id="st-syncnow" onclick={async () => { await ui.sync?.runNow(true); syncInfo = syncText(); }}>ซิงก์ตอนนี้</button></div>
+        <div class="row"><span class="muted" id="st-synclast">{syncInfo}</span><Button variant='outline' size="sm" id="st-syncnow" onclick={async () => { await ui.sync?.runNow(true); syncInfo = syncText(); }}>ซิงก์ตอนนี้</Button></div>
         {#if ui.mt5draw?.available()}
           <h4>ส่งเส้นที่วาดไปที่ MT5</h4>
           <label class="chk"><input type="checkbox" id="st-drawon" bind:checked={f.drawon}> ส่งเส้นที่วาดในแอปไปแสดงบนกราฟ MT5 (ทางเดียว: แอป → MT5)</label>
@@ -366,8 +373,8 @@
           <p class="muted">ส่งเฉพาะเส้นที่มีของเทียบเท่าใน MT5 (เส้นแนวนอน/ตั้ง, เทรนด์, ray, สี่เหลี่ยม, channel, ข้อความ, ลูกศร) ใช้ชื่อ PTD_… จึงไม่แตะวัตถุที่คุณวาดเองใน MT5 · วัตถุอยู่ในโปรแกรม MT5 บนคอมนี้เท่านั้น <b>ไม่ซิงก์ไปแอป MT5 บนมือถือ</b> · ต้องติดตั้ง EA รุ่น 1.07 ขึ้นไป · ต้องเปิดกราฟ symbol นั้นใน MT5 ไว้</p>
           <div class="row"><span class="muted" id="st-drawlast">{drawInfo}</span></div>
           <div class="row">
-            <button id="st-drawnow" disabled={!f.drawon} onclick={async () => { ui.mt5draw?.set({ on: f.drawon, acc: f.drawacc }); await ui.mt5draw?.sendNow(); drawInfo = drawText(); }}>ส่งตอนนี้</button>
-            <button id="st-drawclear" onclick={async () => { const r = await ui.mt5draw?.clear(); drawInfo = r ? r.text : ''; }}>ลบทุกอย่างที่แอปสร้างใน MT5</button>
+            <Button variant='outline' size="sm" id="st-drawnow" disabled={!f.drawon} onclick={async () => { ui.mt5draw?.set({ on: f.drawon, acc: f.drawacc }); await ui.mt5draw?.sendNow(); drawInfo = drawText(); }}>ส่งตอนนี้</Button>
+            <Button variant='outline' size="sm" id="st-drawclear" onclick={async () => { const r = await ui.mt5draw?.clear(); drawInfo = r ? r.text : ''; }}>ลบทุกอย่างที่แอปสร้างใน MT5</Button>
           </div>
         {/if}
         {#if tc}
@@ -376,8 +383,8 @@
           <label class="chk"><input type="checkbox" id="st-tradeon" checked={tc.enabled} onchange={async (e) => { const el = e.currentTarget as HTMLInputElement; trMsg = await ui.trading!.setEnabled(el.checked); el.checked = !!$tradeCfg?.enabled; }}> เปิดใช้การส่งออเดอร์ (ปิด/แก้/ตั้ง TP-SL/เปิดออเดอร์ · ทำได้เฉพาะบัญชีทดลอง DEMO)</label>
           <div class="row"><label for="st-trademax">วงเงินรวม</label><input id="st-trademax" type="number" min="0" step="0.1" disabled={!tc?.enabled} value={tc ? tc.maxExposure : 0} onchange={(e) => ui.trading?.setMax(+(e.currentTarget as HTMLInputElement).value)}><span class="muted">lot (0 = ไม่จำกัด) · รวม position + ออเดอร์รอ + ออเดอร์ใหม่</span></div>
           <div class="row"><label for="st-tradelive-phrase">บัญชีจริง</label><input id="st-tradelive-phrase" type="text" autocomplete="off" placeholder="พิมพ์ LIVE" disabled={!tc?.enabled || !!tc?.live} bind:value={trPhrase}>
-            {#if tc?.live}<button id="st-tradelive-off" onclick={async () => { trMsg = await ui.trading!.setLive(false, ''); }}>ปิดบัญชีจริง</button>
-            {:else}<button id="st-tradelive-on" disabled={!tc?.enabled} onclick={async () => { trMsg = await ui.trading!.setLive(true, trPhrase); trPhrase = ''; }}>อนุญาตบัญชีจริง</button>{/if}</div>
+            {#if tc?.live}<Button variant='outline' size="sm" id="st-tradelive-off" onclick={async () => { trMsg = await ui.trading!.setLive(false, ''); }}>ปิดบัญชีจริง</Button>
+            {:else}<Button variant='outline' size="sm" id="st-tradelive-on" disabled={!tc?.enabled} onclick={async () => { trMsg = await ui.trading!.setLive(true, trPhrase); trPhrase = ''; }}>อนุญาตบัญชีจริง</Button>{/if}</div>
           <p class="muted">ต้องตั้ง <code>InpAllowTrading=true</code> ในตัว EA และเปิด "Allow algorithmic trading" ใน MT5 ด้วย · ทุกคำสั่งต้องกดยืนยันก่อนส่ง · สูงสุด 10 lot ต่อออเดอร์ และ 20 ออเดอร์ต่อชุด (EA จำกัดอีกชั้นที่ 20 คำสั่งต่อ 10 วินาที) · บัญชีจริงต้องพิมพ์ LIVE ทุกครั้ง</p>
           {#if trMsg}<p class="muted" id="st-trademsg" role="status">{trMsg}</p>{/if}
         {/if}
@@ -400,7 +407,7 @@
       <section data-sec="sess" class:hidden={section !== 'sess'}>
         <p class="muted">ตั้งเวลาเปิด–ปิดตาม "เขตเวลา" ที่เลือก · ถ้าเลือกเขตเวลาของตลาดนั้น (เช่น London) เวลาฤดูร้อน (DST) จะปรับให้อัตโนมัติ · ถ้าอยากล็อกเป็นเวลาไทยตายตัว เลือก Bangkok</p>
         <div class="row"><label for="sess-preset">ชุดสำเร็จรูป</label><select id="sess-preset" bind:value={preset} onchange={applyPreset}><option value="">— เลือก —</option><option value="fx">Forex มาตรฐาน</option><option value="fx7">Forex (London 07:00 GMT)</option><option value="stock">เวลาตลาดหุ้น</option><option value="ict">ICT Killzones</option></select></div>
-        <table class="sess-tbl"><thead><tr><th></th><th>ชื่อ</th><th>สี</th><th>เปิด</th><th>ปิด</th><th>เขตเวลา</th><th>= เวลาไทยวันนี้</th><th></th></tr></thead>
+        <table class="sess-tbl mt-2 w-full border-collapse [&_td]:p-[3px] [&_th]:p-[3px] [&_th]:text-left [&_th]:text-xs [&_th]:font-normal [&_th]:text-muted-foreground [&_input[type=text]]:w-[100px] [&_input[type=color]]:h-6 [&_input[type=color]]:w-[30px] [&_input[type=color]]:p-0 [&_select]:w-[150px] [&_input.hm]:w-[62px] [&_input.hm]:text-center [&_input.hm]:tabular-nums"><thead><tr><th></th><th>ชื่อ</th><th>สี</th><th>เปิด</th><th>ปิด</th><th>เขตเวลา</th><th>= เวลาไทยวันนี้</th><th></th></tr></thead>
           <tbody id="sess-rows">
             {#each sess as x, i (i)}
               <tr data-i={i}>
@@ -410,12 +417,12 @@
                 <td><input type="text" class="hm" data-f="open" bind:value={x.open} placeholder="HH:MM" maxlength="5" style:border-color={hmOk(x.open) ? '' : '#ef5350'}></td>
                 <td><input type="text" class="hm" data-f="close" bind:value={x.close} placeholder="HH:MM" maxlength="5" style:border-color={hmOk(x.close) ? '' : '#ef5350'}></td>
                 <td><select data-f="zone" bind:value={x.zone}>{#each SESS_ZONES as [z, nm] (z)}<option value={z}>{nm}</option>{/each}</select></td>
-                <td class="pv">{sessPreview(x)}</td>
-                <td><button data-del={i} title="ลบ" aria-label="ลบ" onclick={() => sess.splice(i, 1)}><Icon name="x" size={14} bare /></button></td>
+                <td class="pv whitespace-nowrap text-muted-foreground tabular-nums">{sessPreview(x)}</td>
+                <td><Button variant="ghost" size="icon-xs" class="text-muted-foreground hover:text-down" data-del={i} title="ลบ" aria-label="ลบ" onclick={() => sess.splice(i, 1)}><Icon name="x" size={14} bare /></Button></td>
               </tr>
             {/each}
           </tbody></table>
-        <div class="row"><button id="sess-add" onclick={() => sess.push({ name: 'Session', zone: 'Asia/Bangkok', open: '09:00', close: '12:00', color: '#00bcd4', on: true })}>+ เพิ่มช่วงเวลา</button></div>
+        <div class="row"><Button variant='outline' size="sm" id="sess-add" onclick={() => sess.push({ name: 'Session', zone: 'Asia/Bangkok', open: '09:00', close: '12:00', color: '#00bcd4', on: true })}>+ เพิ่มช่วงเวลา</Button></div>
       </section>
 
       <section data-sec="an" class:hidden={section !== 'an'}>
@@ -431,7 +438,7 @@
         <h4>ให้ Claude เข้าถึงแอปนี้ (MCP)</h4>
         <p class="muted">Claude Desktop / Claude Code บน Mac เครื่องนี้จะ: อ่านราคา แท่งเทียน ผลวิเคราะห์ จุดเด้ง และ SL เม่า · เปิดกราฟ symbol/TF ที่ต้องการ · ดูภาพกราฟที่คุณเห็น · วาดโซน/เส้น/Fibo อธิบายบนกราฟ · ใช้เครื่องคำนวณ lot — <b>ส่งคำสั่งซื้อขายจริงไม่ได้</b> (แอปไม่มีระบบเทรด)</p>
         <div id="st-claude-state" class="muted">{@html claudeState}{#if claude && claude.claude} · <a href="#top" id="st-claude-off" onclick={claudeOff}>ปิดการเข้าถึง</a>{/if}</div>
-        <div class="btns" style="margin-top:8px"><button id="st-claude-desktop" class="primary" disabled={!hasClaude || (claude && !claude.mac)} onclick={claudeDesktop}>เพิ่มใน Claude Desktop</button><button id="st-claude-code" disabled={!hasClaude} onclick={claudeCode}>คำสั่งสำหรับ Claude Code</button></div>
+        <div class={cn(BTNS, 'mt-2')}><Button variant='default' size="sm" class="primary" id="st-claude-desktop" disabled={!hasClaude || (claude && !claude.mac)} onclick={claudeDesktop}>เพิ่มใน Claude Desktop</Button><Button variant='outline' size="sm" id="st-claude-code" disabled={!hasClaude} onclick={claudeCode}>คำสั่งสำหรับ Claude Code</Button></div>
         <pre id="st-claude-out" class:hidden={!claudeOut} style="white-space:pre-wrap;word-break:break-all;font-size:11.5px;margin-top:8px">{claudeOut}</pre>
         <p class="muted" style="margin-top:8px">ขั้นตอน: ① กด "เพิ่มใน Claude Desktop" ② ปิดแล้วเปิด Claude Desktop ใหม่ ③ ลองพิมพ์ใน Claude: <i>"ดูกราฟ XAUUSD H1 ใน Price Tracker แล้ววิเคราะห์จุดเด้ง วาดโซนให้ด้วย"</i> · ใช้ได้ขณะแอปนี้เปิดอยู่ · แอปจะเปิด Local API เฉพาะเครื่องนี้ (127.0.0.1) พร้อม token ให้อัตโนมัติ · ถ้าย้ายแอปไปโฟลเดอร์อื่น ให้กดเพิ่มใหม่</p>
       </section>
@@ -440,7 +447,7 @@
         <h4>Local API (ให้โปรแกรมอื่น / เว็บ / มือถือ ดึงข้อมูล)</h4>
         <label class="chk"><input type="checkbox" id="st-api-on" bind:checked={f.apiOn}> เปิด API</label>
         <div class="row"><label for="st-api-port">Port</label><input id="st-api-port" type="number" min="1024" max="65535" bind:value={f.apiPort}></div>
-        <div class="row"><label for="st-api-token">Token</label><input id="st-api-token" placeholder="ว่าง = ไม่ใช้ token" bind:value={f.apiToken}><button id="st-gen" onclick={genToken}>สุ่ม</button></div>
+        <div class="row"><label for="st-api-token">Token</label><input id="st-api-token" placeholder="ว่าง = ไม่ใช้ token" bind:value={f.apiToken}><Button variant='outline' size="sm" id="st-gen" onclick={genToken}>สุ่ม</Button></div>
         <label class="chk"><input type="checkbox" id="st-api-lan" bind:checked={f.apiLan}> ให้เครื่องอื่นในวง Wi-Fi เดียวกันเข้าได้ (ควรตั้ง token)</label>
         <p class="muted" id="st-api-url">เปิดในเบราว์เซอร์: <b>http://127.0.0.1:{ver.apiPort}</b> (มีหน้า dashboard + รายการ endpoint)</p>
         <h4>Webhook (Discord / Slack / n8n / Make / Zapier / เซิร์ฟเวอร์ของคุณ)</h4>
@@ -452,23 +459,23 @@
         <div class="row"><label for="st-tg-chat">Chat ID</label><input id="st-tg-chat" placeholder="เช่น 123456789" bind:value={f.tgChat}></div>
         <label class="chk"><input type="checkbox" id="st-tg-sig" bind:checked={f.tgSig}> ส่งเมื่อมีสัญญาณใหม่</label>
         <label class="chk"><input type="checkbox" id="st-tg-alert" bind:checked={f.tgAlert}> ส่งเมื่อราคาถึง Alert</label>
-        <div class="row end"><button id="st-test" onclick={test}>ส่งข้อความทดสอบ</button></div>
+        <div class="row end"><Button variant='outline' size="sm" id="st-test" onclick={test}>ส่งข้อความทดสอบ</Button></div>
       </section>
 
       <section data-sec="data" class:hidden={section !== 'data'}>
         <label class="chk"><input type="checkbox" id="st-csv" bind:checked={f.csv}> บันทึกทุก tick ลง CSV (โฟลเดอร์ Documents/Price Tracker)</label>
-        <div class="row"><button id="st-open-csv" onclick={() => vcg.openCsv()}>เปิดโฟลเดอร์ CSV</button><button id="st-open-log" onclick={() => vcg.openLogFolder()}>เปิดโฟลเดอร์ Log</button></div>
+        <div class="row"><Button variant='outline' size="sm" id="st-open-csv" onclick={() => vcg.openCsv()}>เปิดโฟลเดอร์ CSV</Button><Button variant='outline' size="sm" id="st-open-log" onclick={() => vcg.openLogFolder()}>เปิดโฟลเดอร์ Log</Button></div>
         <h4>สำรอง / กู้คืน</h4>
         <p class="muted">รวม watchlist, รูปวาด, indicator, สคริปต์, alert, การตั้งค่าทั้งหมด (ไม่มีรหัสผ่าน — แอปไม่เก็บรหัสผ่านใด ๆ)</p>
-        <div class="row"><button id="st-backup" onclick={backup}><Icon name="save" />สำรองเป็นไฟล์</button><button id="st-restore" onclick={() => fileEl?.click()}><Icon name="folder-open" />กู้คืนจากไฟล์</button><input type="file" id="st-file" accept=".json" class="hidden" bind:this={fileEl} onchange={restore}></div>
+        <div class="row"><Button variant='outline' size="sm" id="st-backup" onclick={backup}><Icon name="save" />สำรองเป็นไฟล์</Button><Button variant='outline' size="sm" id="st-restore" onclick={() => fileEl?.click()}><Icon name="folder-open" />กู้คืนจากไฟล์</Button><input type="file" id="st-file" accept=".json" class="hidden" bind:this={fileEl} onchange={restore}></div>
         <h4>รีเซ็ต</h4>
-        <div class="row"><button id="st-reset" class="danger" onclick={reset}>{resetArmed ? 'กดอีกครั้งเพื่อยืนยัน (ลบรูปวาด/indicator/สคริปต์/alert)' : 'ล้างข้อมูลในแอปทั้งหมด'}</button><span class="muted" id="st-reset-msg">{resetMsg}</span></div>
+        <div class="row"><Button variant='outline' size="sm" class="danger text-down hover:text-down" id="st-reset" onclick={reset}>{resetArmed ? 'กดอีกครั้งเพื่อยืนยัน (ลบรูปวาด/indicator/สคริปต์/alert)' : 'ล้างข้อมูลในแอปทั้งหมด'}</Button><span class="muted" id="st-reset-msg">{resetMsg}</span></div>
         <p class="muted" id="st-ver">{ver.app ? `Price Tracker v${ver.app} · ข้อมูลแอป: ${ver.data}` : ''}</p>
       </section>
 
       <section data-sec="about" class:hidden={section !== 'about'}>
         <h4>Price Tracker</h4>
-        <div class="ro-box">
+        <div class="ro-box rounded-[10px] border border-primary/50 bg-info-bg px-3.5 py-3 leading-relaxed [&_ul]:my-1.5 [&_ul]:pl-5 [&_li]:my-[3px]">
           <b><Icon name="shield-check" />อ่านราคาอย่างเดียวเป็นค่าเริ่มต้น — ส่งคำสั่งซื้อขายได้เมื่อคุณเปิดเองเท่านั้น</b>
           <ul>
             <li>แอปนี้ดึงราคาและแท่งเทียนมาแสดง วิเคราะห์ และใช้ฝึกเท่านั้น ปุ่มส่งออเดอร์ไปที่โบรกเกอร์ปิดไว้เป็นค่าเริ่มต้น และใช้ได้เมื่อคุณเปิดเองและกดยืนยันทุกครั้งเท่านั้น</li>
@@ -486,5 +493,5 @@
       </section>
     </div>
   </div>
-  <div class="row end"><span id="st-msg" class="muted">{msg}</span><div class="grow"></div><button onclick={close}>ปิด</button><button id="st-save" class="primary" onclick={save}>บันทึก</button></div>
+  <div class="row end"><span id="st-msg" class="muted">{msg}</span><div class="grow"></div><Button variant='outline' size="sm" onclick={close}>ปิด</Button><Button variant='default' size="sm" class="primary" id="st-save" onclick={save}>บันทึก</Button></div>
 </div>

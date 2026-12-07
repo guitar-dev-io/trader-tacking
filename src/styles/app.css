@@ -47,6 +47,8 @@
 
 /* `m2:` = the phone layout (body.m2, set by src/app/mobile.ts) */
 @custom-variant m2 (&:where(body.m2 *));
+/* `mobile:` = the phone / tablet app build (body.mobile) */
+@custom-variant mobile (&:where(body.mobile *));
 
 /* `dark:` = the dark and the high-contrast themes (data-theme on <html>) */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *, [data-theme='contrast'], [data-theme='contrast'] *));
@@ -116,6 +118,13 @@
 
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', 'Noto Sans Thai', sans-serif;
   --font-mono: ui-monospace, Menlo, Consolas, monospace;
+}
+
+/* Tailwind's `border` utility sets only the width; with no colour it would be currentColor (a light line in the
+ * dark theme). Default every element to the theme line colour in the LOWEST layer, so any legacy rule that sets a
+ * border (shorthand or colour) still wins exactly as before. */
+@layer theme {
+  *, ::before, ::after { border-color: var(--line); }
 }
 
 /* Reset for shadcn-svelte components only: the legacy element rules (`button, select, input {…}`, `#side button`)
