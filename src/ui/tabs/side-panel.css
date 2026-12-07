@@ -22,23 +22,6 @@
 
 /* watchlist: sticky column header on the panel background */
 #wl thead th { position: sticky; top: 0; z-index: 2; background: var(--bg); box-shadow: inset 0 -1px var(--line); padding: 4px; font-size: 11px; }
-#wl td { border-top: 1px solid var(--row-line); padding: 6px 4px; vertical-align: middle; }
-#wl tbody tr:first-child td { border-top: none; }
-#wl td.b, #wl td.a, #wl td.p { white-space: nowrap; font-variant-numeric: tabular-nums; }
-#wl .wl-sym { display: flex; align-items: center; gap: 4px; min-width: 0; }
-#wl .wl-nm { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
-#wl .wl-nm b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#wl .wl-nm small { font-weight: 400; font-size: 10px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#wl .star, #wl .x, #wl .wl-ch { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border-radius: 4px; }
-#wl .x:hover { color: var(--down); background: var(--tint); } #wl .star:hover, #wl .wl-ch:hover { background: var(--tint); }
-#wl td.wl-nd { text-align: right; color: var(--muted); font-size: 11px; font-weight: 400; }
-#wl td.wl-nd .ic { margin: 0 4px 0 0; vertical-align: -2px; }
-#wl tr.invalid.wl-missing td { opacity: 1; text-decoration: none; }
-#wl tr.wl-missing .wl-nm b { color: var(--muted); }
-#wl tr.wl-dup td { background: var(--info-bg); color: var(--text-2); font-size: 11px; font-weight: 400; text-align: left; border-top: none; border-radius: 6px; padding: 6px 8px; cursor: default; }
-#wl tr.wl-dup td > .ic { margin: 0 6px 0 0; vertical-align: -2px; color: var(--link); }
-#wl tr.wl-dup button { float: right; margin-left: 8px; padding: 1px 8px; font-size: 11px; border-color: var(--accent-line); }
-#wl tr.wl-dup:hover td { background: var(--info-bg); }
 #add-form, #alert-form { margin-top: 8px; gap: 8px; }
 #add-form button, #alert-form button { flex: none; }
 /* symbol picker (MT5): the broker's list under the add box — source line, quick chips, rows name / description / group */

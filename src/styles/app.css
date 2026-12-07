@@ -45,6 +45,9 @@
 @source '../pages/**/*.svelte';
 @source '../lib/**/*.{svelte,ts}';
 
+/* `m2:` = the phone layout (body.m2, set by src/app/mobile.ts) */
+@custom-variant m2 (&:where(body.m2 *));
+
 /* `dark:` = the dark and the high-contrast themes (data-theme on <html>) */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *, [data-theme='contrast'], [data-theme='contrast'] *));
 

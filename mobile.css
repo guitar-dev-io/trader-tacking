@@ -64,7 +64,7 @@ body.m2 #side .panel { border-radius: 12px; background: var(--surface-2); border
 body.m2 #side .panel-h { font-size: 15px; }
 body.m2 #side input, body.m2 #side select { min-height: 40px; font-size: 15px; }
 body.m2 #side button { min-height: 38px; }
-body.m2 #wl td, body.m2 #wl th { padding: 10px 6px; font-size: 14px; }
+body.m2 #wl th { padding: 10px 6px; font-size: 14px; }
 
 /* "more" page */
 body.m2 .m-more { display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
