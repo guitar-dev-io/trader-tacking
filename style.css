@@ -113,13 +113,10 @@ input:focus, select:focus { border-color: var(--accent); }
 .menu .item input[type=number] { width: 60px; }
 .menu .item.sc { justify-content: space-between; }
 .menu .item.sc button { padding: 0 6px; font-size: 11px; }
-.badge { font-size: 11px; padding: 1px 7px; border-radius: 9px; }
-.badge.good { background: #26a69a33; color: var(--ok-fg); } .badge.bad { background: #ef535033; color: var(--bad-fg); } .badge.unknown { background: #787b8633; color: var(--muted); }
 table.stat { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 table.stat th { color: var(--muted); font-weight: 400; text-align: right; padding: 3px; }
 table.stat th:first-child, table.stat td:first-child { text-align: left; }
 table.stat td { text-align: right; padding: 4px 3px; border-top: 1px solid var(--surface-2); }
-.disclaimer { color: var(--warn-fg); font-size: 11px; line-height: 1.5; margin: 0; }
 #lessons details { border-bottom: 1px solid var(--line); padding: 8px 0; }
 #lessons summary { cursor: pointer; font-weight: 600; }
 #lessons p, #lessons ol { line-height: 1.6; color: var(--text-2); margin: 6px 0; }
@@ -302,24 +299,11 @@ body.mobile #toasts { bottom: 70px; }
 #bottombar > * { flex-shrink: 0; }
 
 /* v2.4.0 bounce finder */
-.bn-h { display: flex; justify-content: space-between; align-items: center; }
-.bn-h .chk { font-size: 11px; font-weight: 400; }
-.bn-seg { display: flex; margin: 6px 0 4px; } .bn-seg button { flex: 1; }
-.bn-seg button.on.buy { background: #26a69a; color: #fff; border-color: #26a69a; } .bn-seg button.on.sell { background: #ef5350; color: #fff; border-color: #ef5350; }
-.bn-stars { color: var(--warn-fg); letter-spacing: 1px; }
-.bn-why { margin: 6px 0 4px; padding-left: 18px; font-size: 12px; } .bn-why li { margin: 1px 0; } .bn-why li.neg { color: var(--bad-fg); }
-.bn-stat { font-size: 11.5px; } .bn-note { font-size: 11px; margin-top: 8px; }
 
-.lq td { padding: 3px 4px; } .lq td:last-child { color: var(--warn-fg); text-align: right; letter-spacing: 1px; }
-.lq .lq-now td { text-align: center; color: var(--muted); font-size: 11px; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); }
 
-.bn-seg button.on:not(.buy):not(.sell) { background: #2962ff; color: #fff; border-color: #2962ff; }
-.bn-sum { background: var(--surface); border-radius: 8px; padding: 8px 10px; margin: 6px 0; line-height: 1.6; }
-.bn-sec { font-weight: 700; margin: 10px 0 2px; }
 
 #planner { overflow-x: hidden; }
 
-.bn-st td, .bn-st th { padding: 3px 4px; font-size: 11.5px; } .bn-st td:nth-child(n+3), .bn-st th:nth-child(n+3) { text-align: right; }
 
 /* v2.5.1 connect screen + mobile fixes */
 #loading { padding: 0 18px; text-align: center; line-height: 1.6; white-space: normal; }
@@ -412,7 +396,6 @@ button > .ic:first-child, button > [data-icon]:first-child { margin-left: -2px; 
 .imp.hi { background: var(--down); }
 .imp.lo { background: var(--muted); }
 #netbanner > [data-icon] { margin-right: 8px; }
-.badge .ic { margin-right: .3em; }
 .wl-tip [data-icon], .tb-btn > [data-icon], .modal-h .x [data-icon] { margin-right: 0; }
 
 /* drawings ⇄ file / TradingView (src/chart/drawings-transfer.ts) */
@@ -448,9 +431,7 @@ body.mobile .io-modal .modal-box { width: 100%; max-height: 100%; border-radius:
 .trust-chip.bad b { color: var(--down); } .trust-chip.wide span:nth-of-type(1) { color: #f6c343; }
 .trust-chip .src { opacity: .8; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1320px) { .trust-chip .src { display: none; } }
-.trust-note { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; padding: 6px 8px; margin-bottom: 8px; border-radius: 6px; color: #f6c343; background: #f6c3431a; border: 1px solid #f6c34355; }
 /* honest back-test block */
-.wr-ci { font-size: 10px; color: var(--muted); }
 /* link groups (A/B/C) + HTF overlay toggle */
 #htf-btn.active { background: #6a1b9a; color: #fff; border-color: #6a1b9a; }
 .link-chip b { min-width: 10px; font-size: 11px; }

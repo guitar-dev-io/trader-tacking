@@ -21,6 +21,7 @@
     const A = S.A; if (!A) return null;
     return { note: ui.trust?.note() ?? null, A, tr: A.lastTrend, ev: A.lastEvent, sym: S.symbol, tfl: tf().label, s: api.activeSignal(), last: A.signals[A.signals.length - 1], learnOnly: S.an.learnOnly };
   });
+  import { SMALL, TRUST, WRCI } from '../backtest/ui';
 </script>
 
 {#snippet card(x: any, active: boolean)}
@@ -44,10 +45,10 @@
 {/snippet}
 {#snippet row(name: string, st: any, bold = false)}
   {@const c1 = BT.wrCell(st.w1, st.n)}{@const c2 = BT.wrCell(st.w2, st.n)}
-  <tr class={c1.small ? 'small' : ''}><td>{#if bold}<b>{name}</b>{:else}{name}{/if}{#if c1.small && st.n}<small class="bt-small" title={BT.SMALL_TEXT}>n&lt;{BT.SMALL_N}</small>{/if}</td><td>{st.n}</td><td>{api.pct(st.wr1)}<br><span class="wr-ci">{c1.ci}</span></td><td>{api.pct(st.wr2)}<br><span class="wr-ci">{c2.ci}</span></td><td class={st.exp > 0 ? 'up' : st.exp < 0 ? 'down' : ''}>{api.rr(st.exp)}</td></tr>
+  <tr class={c1.small ? 'small' : ''}><td>{#if bold}<b>{name}</b>{:else}{name}{/if}{#if c1.small && st.n}<small class={SMALL} title={BT.SMALL_TEXT}>n&lt;{BT.SMALL_N}</small>{/if}</td><td>{st.n}</td><td>{api.pct(st.wr1)}<br><span class={WRCI}>{c1.ci}</span></td><td>{api.pct(st.wr2)}<br><span class={WRCI}>{c2.ci}</span></td><td class={st.exp > 0 ? 'up' : st.exp < 0 ? 'down' : ''}>{api.rr(st.exp)}</td></tr>
 {/snippet}
 
-{#if v && v.note && part !== 'stats'}<div class="trust-note" data-trust-note><Icon name="triangle-alert" size={13} />{v.note}</div>{/if}
+{#if v && v.note && part !== 'stats'}<div class={TRUST} data-trust-note><Icon name="triangle-alert" size={13} />{v.note}</div>{/if}
 {#if part === 'trend'}
   {#if !v}<p class="muted">ต้องมีข้อมูลกราฟอย่างน้อย 50 แท่ง</p>
   {:else}

@@ -42,6 +42,8 @@
     else ui.sim?.prefill({ side: sd === 'buy' ? 1 : -1, type: 'limit', price: fmt(z.entry), sl: fmt(z.sl), tp: fmt(z.tp1), tag: 'range' });
   }
   const cellCls = (x: number) => (x >= 0.55 ? 'up' : x < 0.4 ? 'down' : '');
+  import { SMALL, TRUST, WRCI } from '../backtest/ui';
+  const BNH = 'bn-h flex items-center justify-between [&_.chk]:text-xs [&_.chk]:font-normal';
 </script>
 
 {#snippet card(sd: string, z: any, k: number)}
@@ -63,40 +65,40 @@
   </div>
 {/snippet}
 
-<div class="panel-h bn-h"><span><Icon name="target" />หาจุดเด้ง · {v.sym} {v.tfl}</span>
+<div class="panel-h {BNH}"><span><Icon name="target" />หาจุดเด้ง · {v.sym} {v.tfl}</span>
   <label class="chk" title="แสดงโซนบนกราฟ"><input type="checkbox" id="bn-show" checked={v.show} onchange={(e) => { S.an.bounce = (e.currentTarget as HTMLInputElement).checked; saveAn(); }}> บนกราฟ</label></div>
-<div class="seg bn-seg"><button data-bs="both" class={v.both ? 'on' : ''} onclick={() => side('both')}>▲▼ ทั้งสองฝั่ง</button><button data-bs="buy" class={v.mode === 'buy' ? 'on buy' : ''} onclick={() => side('buy')}>▲ Buy</button><button data-bs="sell" class={v.mode === 'sell' ? 'on sell' : ''} onclick={() => side('sell')}>▼ Sell</button></div>
-{#if v.note && v.B}<div class="trust-note" data-trust-note><Icon name="triangle-alert" size={13} />{v.note} — สถานะ "ยืนยันแล้ว" ด้านล่างไม่ได้มาจากราคาสด</div>{/if}
+<div class="seg bn-seg mt-1.5 mb-1 flex"><Button variant={v.both ? 'default' : 'outline'} size="sm" data-bs="both" class={cn('flex-1 rounded-none first:rounded-l-md last:rounded-r-md', v.both && 'on border-[#2962ff] bg-[#2962ff] text-white hover:bg-[#2962ff] hover:text-white')} onclick={() => side('both')}>▲▼ ทั้งสองฝั่ง</Button><Button variant={v.mode === 'buy' ? 'up' : 'outline'} size="sm" data-bs="buy" class={cn('flex-1 rounded-none first:rounded-l-md last:rounded-r-md', v.mode === 'buy' && 'on buy border-[#26a69a] bg-[#26a69a] text-white hover:bg-[#26a69a] hover:text-white')} onclick={() => side('buy')}>▲ Buy</Button><Button variant={v.mode === 'sell' ? 'down' : 'outline'} size="sm" data-bs="sell" class={cn('flex-1 rounded-none first:rounded-l-md last:rounded-r-md', v.mode === 'sell' && 'on sell border-[#ef5350] bg-[#ef5350] text-white hover:bg-[#ef5350] hover:text-white')} onclick={() => side('sell')}>▼ Sell</Button></div>
+{#if v.note && v.B}<div class={TRUST} data-trust-note><Icon name="triangle-alert" size={13} />{v.note} — สถานะ "ยืนยันแล้ว" ด้านล่างไม่ได้มาจากราคาสด</div>{/if}
 {#if !v.B}<p class="muted">ต้องมีข้อมูลกราฟอย่างน้อย 60 แท่ง</p>
 {:else}
   {#if v.both}
     {@const bb = v.B.buy[0]}{@const ss = v.B.sell[0]}{@const bs = bb ? bb.stars : 0}{@const sss = ss ? ss.stars : 0}
-    <div class="bn-sum">เทรนด์ {#if v.tr === 1}<b class="up">ขาขึ้น</b>{:else if v.tr === -1}<b class="down">ขาลง</b>{:else}<b>ไซด์เวย์</b>{/if} · Buy ดีสุด {bb ? '★' + bs + ' ที่ ' + fmt(bb.entry) : '—'} · Sell ดีสุด {ss ? '★' + sss + ' ที่ ' + fmt(ss.entry) : '—'}<br>→ {#if bs > sss}<b class="up">ฝั่ง Buy น่าสนใจกว่า</b>{:else if sss > bs}<b class="down">ฝั่ง Sell น่าสนใจกว่า</b>{:else}สองฝั่งคะแนนพอๆ กัน — รอดูว่าราคาไปแตะฝั่งไหนก่อนแล้วรอยืนยัน{/if}</div>
+    <div class="bn-sum my-1.5 rounded-lg bg-surface px-2.5 py-2 leading-[1.6]">เทรนด์ {#if v.tr === 1}<b class="up">ขาขึ้น</b>{:else if v.tr === -1}<b class="down">ขาลง</b>{:else}<b>ไซด์เวย์</b>{/if} · Buy ดีสุด {bb ? '★' + bs + ' ที่ ' + fmt(bb.entry) : '—'} · Sell ดีสุด {ss ? '★' + sss + ' ที่ ' + fmt(ss.entry) : '—'}<br>→ {#if bs > sss}<b class="up">ฝั่ง Buy น่าสนใจกว่า</b>{:else if sss > bs}<b class="down">ฝั่ง Sell น่าสนใจกว่า</b>{:else}สองฝั่งคะแนนพอๆ กัน — รอดูว่าราคาไปแตะฝั่งไหนก่อนแล้วรอยืนยัน{/if}</div>
   {/if}
   {#each v.order as sd}
     {@const zs = v.both ? v.B[sd].slice(0, 2) : v.B[sd]}
-    {#if v.both}<div class="bn-sec {sd === 'buy' ? 'up' : 'down'}">{sd === 'buy' ? '▲ จุดเข้าซื้อ (ใต้ราคา)' : '▼ จุดเข้าขาย (เหนือราคา)'}</div>{/if}
+    {#if v.both}<div class={cn('bn-sec mt-2.5 mb-0.5 font-bold', sd === 'buy' ? 'up' : 'down')}>{sd === 'buy' ? '▲ จุดเข้าซื้อ (ใต้ราคา)' : '▼ จุดเข้าขาย (เหนือราคา)'}</div>{/if}
     {#each zs as z, k}{@render card(sd, z, k)}{:else}<p class="muted">ยังไม่พบโซน{sd === 'buy' ? 'รับ' : 'ต้าน'}ที่ยังใช้ได้ในระยะ 10 ATR</p>{/each}
   {/each}
   {#if v.stRows.length}
-    <div class="panel-h bn-h" style="margin-top:12px"><span><Icon name="chart-column" />โซนแบบไหนเด้งดีในกราฟนี้</span></div>
-    <table class="stat bn-st"><thead><tr><th>ฝั่ง</th><th>แบบ</th><th>n</th><th>ถึง 1R</th><th>ถึง 2R</th></tr></thead><tbody>
-      {#each v.stRows as [sd, t, x]}{@const c1 = BT.wrCell(x.w1, x.n)}{@const c2 = BT.wrCell(x.w2, x.n)}<tr class={c1.small ? 'small' : ''}><td class={sd === 'buy' ? 'up' : 'down'}>{sd === 'buy' ? '▲' : '▼'}</td><td>{TYPE[t][sd === 'buy' ? 'name' : 'sname']}{#if c1.small}<small class="bt-small" title={BT.SMALL_TEXT}>n&lt;{BT.SMALL_N}</small>{/if}</td><td>{x.n}</td><td class={cellCls(x.wr1)}>{pct(x.wr1)}<br><span class="wr-ci">{c1.ci}</span></td><td class={cellCls(x.wr2)}>{pct(x.wr2)}<br><span class="wr-ci">{c2.ci}</span></td></tr>{/each}
+    <div class="panel-h {BNH} mt-3"><span><Icon name="chart-column" />โซนแบบไหนเด้งดีในกราฟนี้</span></div>
+    <table class="stat bn-st [&_td]:px-1 [&_td]:py-[3px] [&_td]:text-[11.5px] [&_th]:px-1 [&_th]:py-[3px] [&_th]:text-[11.5px] [&_td:nth-child(n+3)]:text-right [&_th:nth-child(n+3)]:text-right"><thead><tr><th>ฝั่ง</th><th>แบบ</th><th>n</th><th>ถึง 1R</th><th>ถึง 2R</th></tr></thead><tbody>
+      {#each v.stRows as [sd, t, x]}{@const c1 = BT.wrCell(x.w1, x.n)}{@const c2 = BT.wrCell(x.w2, x.n)}<tr class={c1.small ? 'small' : ''}><td class={sd === 'buy' ? 'up' : 'down'}>{sd === 'buy' ? '▲' : '▼'}</td><td>{TYPE[t][sd === 'buy' ? 'name' : 'sname']}{#if c1.small}<small class={SMALL} title={BT.SMALL_TEXT}>n&lt;{BT.SMALL_N}</small>{/if}</td><td>{x.n}</td><td class={cellCls(x.wr1)}>{pct(x.wr1)}<br><span class={WRCI}>{c1.ci}</span></td><td class={cellCls(x.wr2)}>{pct(x.wr2)}<br><span class={WRCI}>{c2.ci}</span></td></tr>{/each}
     </tbody></table>
-    <p class="muted bn-note">วัดแบบเดินหน้า (ใช้ข้อมูล ณ ตอนนั้นเท่านั้น): ตั้ง Limit ที่ขอบโซนตอนราคาแตะครั้งแรก SL ใต้โซน · แท่งที่แตะโซนไม่นับเป็นชนะ (ไม่รู้ว่าราคาขึ้นก่อนหรือหลังได้ราคา) · ใต้ตัวเลข = ช่วงความเชื่อมั่น 95% · ใช้เทียบว่าแบบไหนเข้ากับ symbol/TF นี้ ไม่ได้รับประกันอนาคต</p>
+    <p class="muted bn-note mt-2 text-xs">วัดแบบเดินหน้า (ใช้ข้อมูล ณ ตอนนั้นเท่านั้น): ตั้ง Limit ที่ขอบโซนตอนราคาแตะครั้งแรก SL ใต้โซน · แท่งที่แตะโซนไม่นับเป็นชนะ (ไม่รู้ว่าราคาขึ้นก่อนหรือหลังได้ราคา) · ใต้ตัวเลข = ช่วงความเชื่อมั่น 95% · ใช้เทียบว่าแบบไหนเข้ากับ symbol/TF นี้ ไม่ได้รับประกันอนาคต</p>
   {/if}
   {#if v.B.trades}<BacktestStats trades={v.order.flatMap((sd: string) => v.B.trades[sd])} nBars={v.n} digits={S.digits[S.symbol] ?? 2} symbol={v.sym} label="ทุกโซน{v.both ? '' : v.mode === 'buy' ? ' ฝั่ง Buy' : ' ฝั่ง Sell'}: Limit ที่ขอบโซน ถือถึง 2R / SL / หมดเวลา" />{/if}
   {#if v.B.liq}
     {@const L = v.B.liq}
-    <div class="panel-h bn-h" style="margin-top:12px"><span><Icon name="coins" />จุดที่มีเงิน (SL เม่ากองอยู่)</span>
+    <div class="panel-h {BNH} mt-3"><span><Icon name="coins" />จุดที่มีเงิน (SL เม่ากองอยู่)</span>
       <label class="chk"><input type="checkbox" id="lq-show" checked={v.liq} onchange={(e) => { S.an.liquidity = (e.currentTarget as HTMLInputElement).checked; saveAn(); }}> บนกราฟ</label></div>
-    <table class="stat lq"><tbody>
+    <table class="stat lq [&_td]:px-1 [&_td]:py-[3px] [&_td:last-child]:text-right [&_td:last-child]:tracking-[1px] [&_td:last-child]:text-warn-fg"><tbody>
       {#each L.highs.slice(0, 3).reverse() as p}<tr><td><span class="down">▲</span> <b>{fmt(p.price)}</b></td><td>{BOUNCE.poolName(p, false)}</td><td>{'$'.repeat(Math.min(3, p.strength))}</td></tr>{/each}
-      <tr class="lq-now"><td colspan="3">— ราคาปัจจุบัน —</td></tr>
+      <tr class="lq-now [&_td]:border-y [&_td]:border-dashed [&_td]:text-center! [&_td]:text-xs [&_td]:tracking-normal! [&_td]:text-muted-foreground!"><td colspan="3">— ราคาปัจจุบัน —</td></tr>
       {#each L.lows.slice(0, 3) as p}<tr><td><span class="up">▼</span> <b>{fmt(p.price)}</b></td><td>{BOUNCE.poolName(p, false)}</td><td>{'$'.repeat(Math.min(3, p.strength))}</td></tr>{/each}
     </tbody></table>
-    {#if L.sweeps.length}<ul class="bn-why">{#each L.sweeps.slice(0, 3) as x}<li><Icon name="brush-cleaning" size={14} />กวาด SL {x.side === 'low' ? 'ใต้' : 'เหนือ'} {fmt(x.price)} แล้วปิดกลับ · {v.n ? v.n - 1 - x.j : '?'} แท่งก่อน → {#if x.side === 'low'}<span class="up">มักเด้งขึ้น</span>{:else}<span class="down">มักร่วงลง</span>{/if}</li>{/each}</ul>{/if}
-    <p class="muted bn-note">▲ เหนือ Swing High / Equal Highs = SL ของคนที่ Sell กองอยู่ · ▼ ใต้ Swing Low / Equal Lows = SL ของคนที่ Buy · ยิ่ง $ มาก (ยอดเท่ากันหลายจุด, PDH/PDL) ยิ่งมีเงินเยอะ ราคามักวิ่งไปกวาดก่อนกลับตัว — อย่าวาง SL ตรงนั้นพอดี และใช้เป็นเป้า TP ได้</p>
+    {#if L.sweeps.length}<ul class="bn-why mt-1.5 mb-1 pl-[18px] text-sm [&>li]:my-px">{#each L.sweeps.slice(0, 3) as x}<li><Icon name="brush-cleaning" size={14} />กวาด SL {x.side === 'low' ? 'ใต้' : 'เหนือ'} {fmt(x.price)} แล้วปิดกลับ · {v.n ? v.n - 1 - x.j : '?'} แท่งก่อน → {#if x.side === 'low'}<span class="up">มักเด้งขึ้น</span>{:else}<span class="down">มักร่วงลง</span>{/if}</li>{/each}</ul>{/if}
+    <p class="muted bn-note mt-2 text-xs">▲ เหนือ Swing High / Equal Highs = SL ของคนที่ Sell กองอยู่ · ▼ ใต้ Swing Low / Equal Lows = SL ของคนที่ Buy · ยิ่ง $ มาก (ยอดเท่ากันหลายจุด, PDH/PDL) ยิ่งมีเงินเยอะ ราคามักวิ่งไปกวาดก่อนกลับตัว — อย่าวาง SL ตรงนั้นพอดี และใช้เป็นเป้า TP ได้</p>
   {/if}
-  <p class="muted bn-note">วิธีใช้: ตั้ง Limit ที่ Entry หรือรอให้สถานะเป็น <Icon name="circle-check" size={13} /> (แท่งเทียนกลับตัวในโซน) แล้วค่อยเข้า · ★ มาก = เหตุผลซ้อนกันมาก + ตามเทรนด์ · ไม่ใช่คำแนะนำการลงทุน</p>
+  <p class="muted bn-note mt-2 text-xs">วิธีใช้: ตั้ง Limit ที่ Entry หรือรอให้สถานะเป็น <Icon name="circle-check" size={13} /> (แท่งเทียนกลับตัวในโซน) แล้วค่อยเข้า · ★ มาก = เหตุผลซ้อนกันมาก + ตามเทรนด์ · ไม่ใช่คำแนะนำการลงทุน</p>
 {/if}

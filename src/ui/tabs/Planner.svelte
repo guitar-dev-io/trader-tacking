@@ -153,4 +153,4 @@
   <p class="mt-1.5 text-2xs leading-relaxed text-muted-foreground">แต่ละแถว = ผลถ้าได้ไม้ถึงแถวนั้น (ไม้ 1..n) · ระยะ = ห่างจากไม้แรก (จุด) · โดน SL = กรณีแย่สุดด้วย SL เดิม{v.hasTrail ? ' · SL เลื่อน = ผลถ้าเลื่อน SL ตามแล้วโดนหลังเข้าต่อไม้นั้น' : ''}</p>
 {/if}
 <Label class="chk mt-3"><Checkbox id="pl-show" checked={v.p.show} onchange={(e) => { S.plan.show = (e.currentTarget as HTMLInputElement).checked; api.savePlan(); api.changed(); }} /> แสดงแผนบนกราฟ</Label>
-<p class="disclaimer mt-2">ตัวเลขเป็นการประมาณ ไม่รวมสเปรด/ค่าคอมมิชชัน/swap · ไม่ใช่คำแนะนำการลงทุน</p>
+<p class="disclaimer m-0 mt-2 text-xs leading-normal text-warn-fg">ตัวเลขเป็นการประมาณ ไม่รวมสเปรด/ค่าคอมมิชชัน/swap · ไม่ใช่คำแนะนำการลงทุน</p>

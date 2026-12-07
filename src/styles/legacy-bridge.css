@@ -45,5 +45,3 @@ button.primary:hover { background: color-mix(in srgb, var(--accent) 90%, #000); 
 #tabs button[data-tab]:hover { color: var(--text); background: transparent; }
 #tabs button[data-tab].active { font-weight: 600; }
 
-/* small status pills used across screens */
-.badge { border-radius: 999px; font-weight: 500; }

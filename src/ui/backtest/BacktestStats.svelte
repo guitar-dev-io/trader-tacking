@@ -16,14 +16,15 @@
     [`ช่วงแรก ${Math.round(h.splitPct * 100)}% ของแท่ง`, h.is.net, 'is'], [`ช่วงหลัง ${Math.round((1 - h.splitPct) * 100)}% (นอกตัวอย่าง)`, h.oos.net, 'oos'],
   ]);
   const cls = (v: number | null) => (v == null ? '' : v > 0 ? 'up' : v < 0 ? 'down' : '');
+  import { SMALL, TRUST } from './ui';
 </script>
 
 <div class="bt mt-2.5" data-bt>
   <div class="panel-h bt-h"><span><Icon name="chart-column" />{label}</span></div>
   <table class="stat bt-t [&_td_small]:text-[10px] [&_tr.small_td:first-child]:opacity-85"><thead><tr><th></th><th title="จำนวนไม้ที่จบแล้ว">n</th><th title="อัตราชนะ + ช่วงความเชื่อมั่น 95% (Wilson)">ชนะ (95% CI)</th><th title="ค่าเฉลี่ยต่อไม้ หน่วย R">เฉลี่ย</th><th title="Profit factor = กำไรรวม ÷ ขาดทุนรวม">PF</th><th title="แพ้ติดกันมากสุด">แพ้ติด</th><th title="Drawdown สูงสุด หน่วย R">DD</th></tr></thead><tbody>
-    {#each rows as [name, s, k]}{@const c = BT.wrCell(s.wins, s.n)}<tr data-row={k} class={s.small ? 'small' : ''}><td>{name}{#if s.small && s.n}<small class="bt-small ml-1 inline-flex items-center gap-0.5 text-[10px] text-[#f6c343]" title="น้อยกว่า {BT.SMALL_N} ไม้"><Icon name="triangle-alert" size={11} />{BT.SMALL_TEXT}</small>{/if}</td><td>{s.n}</td><td>{c.wr}<small class="muted"> {c.ci}</small></td><td class={cls(s.expectancy)}>{BT.rr(s.expectancy)}</td><td>{BT.pf(s.profitFactor)}</td><td>{s.maxConsecLosses}</td><td class={s.maxDrawdown > 0 ? 'down' : ''}>{s.n ? '-' + s.maxDrawdown.toFixed(1) + 'R' : '—'}</td></tr>{/each}
+    {#each rows as [name, s, k]}{@const c = BT.wrCell(s.wins, s.n)}<tr data-row={k} class={s.small ? 'small' : ''}><td>{name}{#if s.small && s.n}<small class={SMALL} title="น้อยกว่า {BT.SMALL_N} ไม้"><Icon name="triangle-alert" size={11} />{BT.SMALL_TEXT}</small>{/if}</td><td>{s.n}</td><td>{c.wr}<small class="muted"> {c.ci}</small></td><td class={cls(s.expectancy)}>{BT.rr(s.expectancy)}</td><td>{BT.pf(s.profitFactor)}</td><td>{s.maxConsecLosses}</td><td class={s.maxDrawdown > 0 ? 'down' : ''}>{s.n ? '-' + s.maxDrawdown.toFixed(1) + 'R' : '—'}</td></tr>{/each}
   </tbody></table>
-  {#if h.overfit.flag}<div class="trust-note bt-overfit" data-overfit><Icon name="triangle-alert" size={13} />อาจ overfit: ผลช่วงแรกกับช่วงหลังต่างกันมาก — {h.overfit.why.join(' · ')}</div>
+  {#if h.overfit.flag}<div class="{TRUST} bt-overfit" data-overfit><Icon name="triangle-alert" size={13} />อาจ overfit: ผลช่วงแรกกับช่วงหลังต่างกันมาก — {h.overfit.why.join(' · ')}</div>
   {:else if h.overfit.why.length}<p class="muted bt-note my-1 text-xs">{h.overfit.why.join(' · ')}</p>{/if}
   <details class="bt-costs my-1.5 text-sm"><summary class="cursor-pointer text-muted-foreground">ต้นทุนที่หัก: {f(BT.costPrice(h.costs))} ต่อรอบ{#if h.costR != null} (≈ {h.costR.toFixed(2)}R ต่อไม้){/if} · สเปรด {f(h.costs.spread)} {h.from === 'live' ? '(ค่ากลางสเปรดสด)' : h.from === 'manual' ? '(กำหนดเอง)' : '(ยังไม่มีข้อมูลสเปรด — ใส่เองได้)'}</summary>
     <div class="bt-in mt-1.5 flex flex-wrap gap-2 [&_input]:w-[90px] [&_label]:flex [&_label]:flex-col [&_label]:gap-0.5 [&_label]:text-xs">

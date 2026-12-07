@@ -10,7 +10,7 @@
 </script>
 
 <div class="panel nw-head"><div class="panel-h"><span><Icon name="newspaper" />ข่าวตลาด</span><Button variant="ghost" size="icon-xs" id="nw-refresh" class="ib" title="โหลดใหม่" aria-label="โหลดใหม่" onclick={onRefresh}><Icon name={v.loading ? 'loader-circle' : 'refresh-cw'} bare /></Button></div>
-  <div class="nw-chips mt-1.5 flex flex-wrap gap-1">{#each v.chips as [k, n]}<Button variant="outline" size="xs" data-nf={k} class={cn('rounded-full px-2.5 text-[11.5px]', v.filter === k && 'on border-[#2962ff] bg-[#2962ff] text-white hover:bg-[#2962ff] hover:text-white')} onclick={() => onFilter(k)}>{n}</Button>{/each}</div>
+  <div class="nw-chips mt-1.5 flex flex-wrap gap-1">{#each v.chips as [k, n]}<Button variant={v.filter === k ? 'default' : 'outline'} size="xs" data-nf={k} class={cn('rounded-full px-2.5 text-[11.5px]', v.filter === k && 'on border-[#2962ff] bg-[#2962ff] text-white hover:bg-[#2962ff] hover:text-white')} onclick={() => onFilter(k)}>{n}</Button>{/each}</div>
   {#if v.cal.length}<div class="nw-cal mt-2 rounded-md bg-surface px-2 py-1.5 text-sm leading-[1.6]">{#each v.cal as e}<div><i class="imp {e.impact === 'High' ? 'hi' : 'md'}"></i><b>{e.when}</b> {e.ccy} {e.title}</div>{/each}<small class="muted">ปฏิทินเศรษฐกิจ (Forex Factory)</small></div>{/if}
 </div>
 <div class="nw-list flex flex-col">
