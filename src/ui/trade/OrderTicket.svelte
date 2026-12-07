@@ -9,6 +9,10 @@
   import { S } from '../../state';
   import { MAX_BATCH, MAX_LOTS, TRADE_NOTICE, validateBatch } from '../../core/mt5-trade';
   import type { OpenType, TradeItem } from '../../core/mt5-trade';
+  import { Badge } from '../../lib/components/ui/badge';
+  import { Button } from '../../lib/components/ui/button';
+  import { Input } from '../../lib/components/ui/input';
+  import { NativeSelect } from '../../lib/components/ui/native-select';
   let f = $state({ symbol: '', side: 'buy' as 'buy' | 'sell', type: 'market' as OpenType, vol: '0.01', price: '', sl: '', tp: '', n: '1', step: '' });
   const v = $derived($posView), cfg = $derived($tradeCfg);
   const show = $derived(!!cfg && cfg.enabled && !!v.trade && S.source === 'mt5');
@@ -44,40 +48,25 @@
   });
   const lots = $derived(Math.round(built.out.reduce((a, x) => a + (x.item.op === 'open' ? x.item.vol : 0), 0) * 100) / 100);
   const go = () => { if (!problem) ui.trading?.open(built.out.map((x) => x.item), built.out.map((x) => x.text)); };
+  const FIELD = 'flex min-w-0 flex-col gap-1 text-xs text-muted-foreground';
 </script>
 {#if show}
-  <div class="ot" data-order-ticket>
-    <div class="ot-h"><Icon name="plus" size={14} /><b>เปิดออเดอร์ใหม่</b><span class="ot-acc {v.trade && v.trade.demo ? 'demo' : 'live'}">{v.trade ? v.trade.name : ''} · {v.trade && v.trade.demo ? 'DEMO' : 'LIVE'}</span></div>
-    <div class="ot-g">
-      <label>Symbol<input data-f="symbol" type="text" placeholder={S.symbol || 'XAUUSD'} bind:value={f.symbol} autocomplete="off"></label>
-      <label>ทิศทาง<select data-f="side" bind:value={f.side}><option value="buy">Buy</option><option value="sell">Sell</option></select></label>
-      <label>ชนิด<select data-f="type" bind:value={f.type}><option value="market">Market</option><option value="limit">Limit</option><option value="stop">Stop</option></select></label>
-      <label>Lot (≤ {MAX_LOTS})<input data-f="vol" type="text" inputmode="decimal" bind:value={f.vol}></label>
-      <label>ราคา<input data-f="price" type="text" inputmode="decimal" disabled={f.type === 'market'} placeholder={f.type === 'market' ? 'ราคาตลาด' : ''} bind:value={f.price}></label>
-      <label>SL<input data-f="sl" type="text" inputmode="decimal" placeholder="ไม่ตั้ง" bind:value={f.sl}></label>
-      <label>TP<input data-f="tp" type="text" inputmode="decimal" placeholder="ไม่ตั้ง" bind:value={f.tp}></label>
-      <label>สั่งหลายไม้ (1–{MAX_BATCH})<input data-f="n" type="text" inputmode="numeric" bind:value={f.n}></label>
-      <label>ระยะห่างแต่ละไม้ (points)<input data-f="step" type="text" inputmode="decimal" disabled={f.type === 'market'} placeholder="0" bind:value={f.step}></label>
+  <div class="ot border-b px-3 py-2.5 text-sm" data-order-ticket>
+    <div class="ot-h mb-2 flex items-center gap-1.5 [&>.ic]:text-muted-foreground"><Icon name="plus" size={14} /><b class="mr-auto text-base font-semibold">เปิดออเดอร์ใหม่</b><Badge variant={v.trade && v.trade.demo ? 'warn' : 'destructive'} class="ot-acc {v.trade && v.trade.demo ? 'demo' : 'live'}">{v.trade ? v.trade.name : ''} · {v.trade && v.trade.demo ? 'DEMO' : 'LIVE'}</Badge></div>
+    <div class="ot-g grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-2">
+      <label class={FIELD}>Symbol<Input data-f="symbol" type="text" placeholder={S.symbol || 'XAUUSD'} bind:value={f.symbol} autocomplete="off" /></label>
+      <label class={FIELD}>ทิศทาง<NativeSelect data-f="side" wrapClass="w-full" class="text-foreground" bind:value={f.side}><option value="buy">Buy</option><option value="sell">Sell</option></NativeSelect></label>
+      <label class={FIELD}>ชนิด<NativeSelect data-f="type" wrapClass="w-full" class="text-foreground" bind:value={f.type}><option value="market">Market</option><option value="limit">Limit</option><option value="stop">Stop</option></NativeSelect></label>
+      <label class={FIELD}>Lot (≤ {MAX_LOTS})<Input data-f="vol" type="text" inputmode="decimal" bind:value={f.vol} /></label>
+      <label class={FIELD}>ราคา<Input data-f="price" type="text" inputmode="decimal" disabled={f.type === 'market'} placeholder={f.type === 'market' ? 'ราคาตลาด' : ''} bind:value={f.price} /></label>
+      <label class={FIELD}>SL<Input data-f="sl" type="text" inputmode="decimal" placeholder="ไม่ตั้ง" bind:value={f.sl} /></label>
+      <label class={FIELD}>TP<Input data-f="tp" type="text" inputmode="decimal" placeholder="ไม่ตั้ง" bind:value={f.tp} /></label>
+      <label class={FIELD}>สั่งหลายไม้ (1–{MAX_BATCH})<Input data-f="n" type="text" inputmode="numeric" bind:value={f.n} /></label>
+      <label class={FIELD}>ระยะห่างแต่ละไม้ (points)<Input data-f="step" type="text" inputmode="decimal" disabled={f.type === 'market'} placeholder="0" bind:value={f.step} /></label>
     </div>
-    {#if built.out.length}<ul class="ot-prev" data-preview>{#each built.out as x, i (i)}<li>{i + 1}. {x.text}</li>{/each}</ul>{/if}
-    <div class="ot-f"><span class="ot-sum">{built.out.length} ออเดอร์ · รวม {lots} lot</span>{#if problem}<span class="ot-err" role="alert" data-ticket-err>{problem}</span>{/if}
-      <button class="primary" data-act="ticket-send" disabled={!!problem} onclick={go}>ตรวจและส่ง…</button></div>
-    <small class="muted ot-notice" data-notice>{TRADE_NOTICE}</small>
+    {#if built.out.length}<ul class="ot-prev mt-2 mb-1 max-h-[120px] list-none overflow-y-auto rounded-md border bg-muted p-1.5 pl-2 text-xs text-muted-foreground tabular-nums" data-preview>{#each built.out as x, i (i)}<li>{i + 1}. {x.text}</li>{/each}</ul>{/if}
+    <div class="ot-f mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5"><span class="ot-sum mr-auto text-muted-foreground">{built.out.length} ออเดอร์ · รวม {lots} lot</span>{#if problem}<span class="ot-err order-3 basis-full text-bad-fg" role="alert" data-ticket-err>{problem}</span>{/if}
+      <Button class="primary" data-act="ticket-send" disabled={!!problem} onclick={go}>ตรวจและส่ง…</Button></div>
+    <small class="ot-notice mt-2 block text-2xs leading-snug text-muted-foreground" data-notice>{TRADE_NOTICE}</small>
   </div>
 {/if}
-<style>
-  .ot { padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 12px; }
-  .ot-h { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-  .ot-h b { font-size: 13px; margin-right: auto; }
-  .ot-acc { font-size: 10px; padding: 1px 6px; border-radius: 8px; border: 1px solid var(--line); }
-  .ot-acc.demo { color: var(--warn); border-color: var(--warn); }
-  .ot-acc.live { color: #fff; background: var(--down); border-color: var(--down); }
-  .ot-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
-  .ot-g label { display: flex; flex-direction: column; gap: 2px; color: var(--muted); font-size: 11px; }
-  .ot-g input, .ot-g select { min-width: 0; width: 100%; }
-  .ot-prev { margin: 8px 0 4px; padding-left: 0; list-style: none; max-height: 120px; overflow-y: auto; font-variant-numeric: tabular-nums; color: var(--muted); }
-  .ot-f { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 6px; }
-  .ot-sum { margin-right: auto; color: var(--muted); }
-  .ot-err { color: var(--bad-fg); flex-basis: 100%; order: 3; }
-  .ot-notice { display: block; margin-top: 6px; }
-</style>
