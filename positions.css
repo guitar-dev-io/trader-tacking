@@ -1,42 +1,7 @@
-/* My orders (MT5) — positions.ts */
+/* My orders (MT5) — positions.ts. The panel itself (src/ui/tabs/Positions.svelte, src/ui/risk/RiskBar.svelte) is styled
+ * with Tailwind; only the container, the header P/L pill, the risk banner and planner / settings bits are left here. */
 #positions-panel { padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 12px; }
 #positions-panel.hidden { display: none; }
-#positions-panel .pos-h { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-#positions-panel .pos-h b { font-size: 13px; color: var(--text); margin-right: auto; }
-#positions-panel .pos-ro, #positions-panel .pos-acc { font-size: 10px; padding: 1px 6px; border-radius: 8px; border: 1px solid var(--line); color: var(--muted); }
-#positions-panel .pos-acc.demo { color: var(--warn); border-color: var(--warn); }
-#positions-panel .pos-acc.real { color: var(--up); border-color: var(--up); }
-#positions-panel .pos-acct { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin-bottom: 6px; color: var(--muted); }
-#positions-panel .pos-acct span { display: flex; flex-direction: column; }
-#positions-panel .pos-acct b { color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
-#positions-panel .pos-acct small { margin-left: auto; }
-#positions-panel .pos-t { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-#positions-panel .pos-t td { padding: 4px 2px; border-top: 1px solid var(--line); white-space: nowrap; }
-#positions-panel .pos-t td:last-child { text-align: right; }
-#positions-panel .pos-t td small { display: block; color: var(--muted); }
-#positions-panel .pos-t tr { cursor: pointer; }
-#positions-panel .pos-t tr:hover td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
-#positions-panel .pos-t tr.cur td:first-child { box-shadow: inset 2px 0 var(--accent); padding-left: 6px; }
-#positions-panel .up { color: var(--up); } #positions-panel .down { color: var(--down); }
-#positions-panel .pos-empty { margin: 4px 0; }
-#positions-panel .pos-opts { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
-#positions-panel .pos-opts select { padding: 1px 4px; font-size: 11px; }
-#positions-panel .pos-hist { margin-top: 6px; }
-#positions-panel .pos-sum { color: var(--muted); margin-bottom: 4px; }
-#positions-panel .pos-ro { display: inline-flex; align-items: center; }
-#positions-panel .pos-ro .ic { margin-right: 3px; }
-/* money (src/core/money.ts): currency on every amount, risk/reward totals, no-SL badge, subtotals */
-#positions-panel .pos-acct span small, #positions-panel .pos-risk span small { color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
-#positions-panel .pos-acct .pos-cur { margin-left: auto; }
-#positions-panel .pos-risk { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 2px 0 8px; padding: 6px 8px; border-radius: 8px; background: var(--surface-2, rgba(127,127,127,.06)); color: var(--muted); }
-#positions-panel .pos-risk span { display: flex; flex-direction: column; min-width: 0; }
-#positions-panel .pos-risk b { color: var(--text); font-size: 12.5px; font-variant-numeric: tabular-nums; }
-#positions-panel .pos-risk b.up, #positions-panel .pos-acct b.up { color: var(--up); }
-#positions-panel .pos-risk b.down, #positions-panel .pos-acct b.down { color: var(--down); }
-#positions-panel .pos-nosl { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 6px; font-size: 10px; line-height: 15px; color: var(--warn-fg, var(--warn)); background: var(--warn-bg, rgba(245,166,35,.14)); border: 1px solid var(--warn); vertical-align: 1px; }
-#positions-panel .pos-t td small { font-size: 10.5px; }
-#positions-panel .pos-t tr.pos-sub td { color: var(--muted); font-size: 11px; border-top-style: dashed; cursor: default; }
-#positions-panel .pos-t tr.pos-sub td:last-child { font-weight: 600; }
 /* header pill: floating P/L while positions are open */
 #pnl-pill { -webkit-app-region: no-drag; margin: 0 6px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface, transparent); color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; white-space: nowrap; }
 #pnl-pill.hidden { display: none; }
@@ -44,40 +9,7 @@
 #pnl-pill.pnl-down { color: var(--down); border-color: color-mix(in srgb, var(--down) 45%, transparent); }
 #pnl-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 body.mobile #pnl-pill { font-size: 11px; padding: 1px 8px; }
-/* per-position SL/TP money, no-MT5-data state */
-#positions-panel .pos-sltp span { display: inline; } #positions-panel .pos-sltp span + span::before { content: ' · '; }
-#positions-panel .pos-nodata { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 8px; padding: 10px 12px; border-radius: 8px; border: 1px dashed var(--line); color: var(--muted); }
-#positions-panel .pos-nodata > .ic { flex: none; margin-top: 1px; color: var(--muted); }
-#positions-panel .pos-nodata[data-why="old"] > .ic { color: var(--warn); }
-#positions-panel .pos-nodata b { color: var(--text); font-size: 12.5px; }
-#positions-panel .pos-nodata p { margin: 3px 0; line-height: 1.45; }
-#positions-panel .pos-nodata small { font-size: 10.5px; line-height: 1.4; display: block; }
-/* personal risk guardrails (src/core/risk-rules.ts · src/ui/risk) — information only, the app never trades */
-#positions-panel .risk-off { display: flex; align-items: center; gap: 4px; margin: 0 0 6px; font-size: 11px; }
-#positions-panel .linkish, .pl-rule .linkish { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; }
-#positions-panel .risk-bar { margin: 0 0 8px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); }
-#positions-panel .risk-bar[data-violations]:not([data-violations="0"]) { border-color: color-mix(in srgb, var(--down) 55%, var(--line)); }
-#positions-panel .risk-h { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; color: var(--muted); }
-#positions-panel .risk-h b { color: var(--text); font-size: 12px; margin-right: auto; }
-#positions-panel .risk-acc { font-size: 10.5px; }
-#positions-panel .risk-state { font-size: 10px; padding: 0 6px; border-radius: 8px; border: 1px solid currentColor; line-height: 15px; }
-#positions-panel .risk-state.ok { color: var(--up); } #positions-panel .risk-state.warn { color: var(--warn); } #positions-panel .risk-state.bad { color: var(--down); }
-#positions-panel .risk-meters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
-#positions-panel .risk-m { display: flex; flex-direction: column; min-width: 0; color: var(--muted); font-size: 11px; }
-#positions-panel .risk-m b { color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#positions-panel .risk-m i { display: block; height: 4px; margin-top: 2px; border-radius: 2px; background: color-mix(in srgb, var(--muted) 22%, transparent); position: relative; overflow: hidden; }
-#positions-panel .risk-m i::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--w, 0%); background: var(--up); border-radius: 2px; }
-#positions-panel .risk-m.near i::after { background: var(--warn); } #positions-panel .risk-m.over i::after { background: var(--down); }
-#positions-panel .risk-m.near b { color: var(--warn); } #positions-panel .risk-m.over b { color: var(--down); }
-#positions-panel .risk-issues { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
-#positions-panel .risk-issues li { display: flex; gap: 5px; align-items: flex-start; font-size: 11px; line-height: 1.4; white-space: normal; }
-#positions-panel .risk-issues li .ic { flex: none; margin-top: 1px; }
-#positions-panel .risk-issues li.violation { color: var(--down); } #positions-panel .risk-issues li.warning { color: var(--warn-fg, var(--warn)); }
-#positions-panel .risk-stop { display: flex; gap: 8px; align-items: flex-start; margin: 2px 0 6px; padding: 6px 8px; border-radius: 6px; background: var(--bad-bg, rgba(239,83,80,.12)); color: var(--bad-fg, var(--down)); }
-#positions-panel .risk-stop b { color: inherit; font-size: 12px; display: block; } #positions-panel .risk-stop small { display: block; font-size: 10.5px; opacity: .9; }
-#positions-panel .pos-rk { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 6px; font-size: 10px; line-height: 15px; vertical-align: 1px; border: 1px solid; cursor: help; }
-#positions-panel .pos-rk.violation { color: var(--down); border-color: var(--down); background: color-mix(in srgb, var(--down) 12%, transparent); }
-#positions-panel .pos-rk.warning { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.pl-rule .linkish { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; }
 /* banner when the daily loss limit is reached / a cool-down runs (risk-guard.ts) */
 #risk-banner { position: fixed; top: 42px; right: 12px; z-index: 44; max-width: min(460px, calc(100vw - 24px)); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 12px; border-radius: 8px; background: var(--bad-bg, #4a1f22); color: var(--bad-fg, #ffd6d6); font-size: 12.5px; box-shadow: 0 4px 14px var(--shadow, rgba(0,0,0,.3)); }
 #risk-banner[data-kind="cool"] { background: var(--warn-bg, #4a3a12); color: var(--warn-fg, #ffe7b0); }
@@ -97,40 +29,6 @@ body.mobile #pnl-pill { font-size: 11px; padding: 1px 8px; }
 .risk-rules .row.sub { padding-left: 22px; }
 .risk-rules input[type=number] { width: 72px; }
 .risk-rules .risk-presets button small { opacity: .75; font-size: 10.5px; margin-left: 4px; }
-/* ---- visual polish: hierarchy (dim small labels, prominent values), grouped cards, tinted P/L, subtle edit button ---- */
-#positions-panel .pos-h { padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
-#positions-panel .pos-h b { font-size: 13.5px; font-weight: 600; letter-spacing: .1px; }
-#positions-panel .pos-ro, #positions-panel .pos-acc { padding: 1px 7px; line-height: 15px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 8%, transparent); white-space: nowrap; }
-#positions-panel .pos-acc { font-weight: 600; letter-spacing: .4px; }
-#positions-panel .pos-acc.demo { background: color-mix(in srgb, var(--warn) 12%, transparent); }
-#positions-panel .pos-acc.real { background: color-mix(in srgb, var(--up) 12%, transparent); }
-#positions-panel .pos-acct { gap: 6px 18px; margin-bottom: 10px; font-size: 10.5px; }
-#positions-panel .pos-acct b { font-size: 16px; font-weight: 650; line-height: 1.25; margin-top: 1px; }
-#positions-panel .pos-acct b.up, #positions-panel .pos-acct b.down { font-weight: 700; }
-#positions-panel .pos-acct .pos-cur { font-size: 10.5px; align-self: flex-start; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); }
-#positions-panel .pos-risk { gap: 6px; margin: 0 0 10px; padding: 0; background: none; }
-#positions-panel .pos-risk > span { padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2, rgba(127,127,127,.06)); font-size: 10.5px; }
-#positions-panel .pos-risk > span:last-child:nth-child(odd) { grid-column: 1 / -1; }
-#positions-panel .pos-risk b { font-size: 14px; font-weight: 650; margin: 1px 0; }
-#positions-panel .pos-risk > span small { line-height: 1.35; white-space: normal; }
-#positions-panel .pos-risk b.up, #positions-panel .pos-risk b.down { align-self: flex-start; padding: 0 6px; margin-left: -6px; border-radius: 5px; }
-#positions-panel .pos-risk b.up { background: color-mix(in srgb, var(--up) 14%, transparent); }
-#positions-panel .pos-risk b.down { background: color-mix(in srgb, var(--down) 14%, transparent); }
-#positions-panel .risk-bar { margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2, rgba(127,127,127,.04)); }
-#positions-panel .risk-h { gap: 7px; margin: -2px 0 8px; padding-bottom: 7px; border-bottom: 1px solid var(--line); }
-#positions-panel .risk-h b { font-size: 12.5px; font-weight: 600; }
-#positions-panel .risk-state { padding: 0 8px; border-radius: 999px; font-weight: 600; white-space: nowrap; background: color-mix(in srgb, currentColor 12%, transparent); }
-#positions-panel .risk-h .linkish { padding: 1px 9px; line-height: 15px; font-size: 11px; text-decoration: none; color: var(--text-2, var(--text)); border: 1px solid var(--line); border-radius: 6px; background: color-mix(in srgb, var(--muted) 8%, transparent); transition: border-color .12s, color .12s, background .12s; }
-#positions-panel .risk-h .linkish:hover { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
-#positions-panel .risk-h .linkish:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-#positions-panel .risk-stop { margin: 0 0 8px; padding: 7px 9px; border-radius: 8px; }
-#positions-panel .risk-meters { gap: 9px 14px; }
-#positions-panel .risk-m { font-size: 10.5px; }
-#positions-panel .risk-m b { font-size: 13px; font-weight: 600; margin: 1px 0 2px; }
-#positions-panel .risk-m i { height: 5px; border-radius: 3px; }
-#positions-panel .risk-m i::after { border-radius: 3px; }
-#positions-panel .risk-issues { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--line); gap: 5px; }
-#positions-panel .pos-t td { padding: 6px 2px; }
 /* toasts: sit left of the (resizable) side panel and never run off the viewport */
 #toasts { right: calc(var(--side-w, 330px) + 10px); max-width: calc(100vw - var(--side-w, 330px) - 70px); }
 #toasts .toast { max-width: min(360px, 100%); overflow-wrap: anywhere; }
@@ -140,6 +38,3 @@ body.mobile #toasts, body.m2 #toasts { max-width: none; } body.mobile #toasts .t
 #risk-banner { right: calc(var(--side-w, 330px) + 10px); max-width: min(460px, calc(100vw - var(--side-w, 330px) - 30px)); }
 body.hide-side #risk-banner { right: 70px; max-width: min(460px, calc(100vw - 90px)); }
 body.mobile #risk-banner, body.m2 #risk-banner { left: 8px; right: 8px; max-width: none; }
-#positions-panel .pos-ro[data-mode=demo] { color: var(--warn); border-color: var(--warn); }
-#positions-panel .pos-ro[data-mode=live] { color: #fff; background: var(--down); border-color: var(--down); }
-#positions-panel .pos-ro[data-mode=locked] { color: var(--down); border-color: var(--down); }
