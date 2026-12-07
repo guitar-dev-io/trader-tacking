@@ -3,6 +3,8 @@
   // the main-process settings are read on open / written on save with the same set-settings payload as before.
   import { flushSync } from 'svelte';
   import Icon from '../Icon.svelte';
+  import { cn } from '../../lib/utils';
+  import { Button } from '../../lib/components/ui/button';
   import About from '../about/About.svelte';
   import LegalLinks from '../legal/LegalLinks.svelte';
   import RiskRules from '../risk/RiskRules.svelte';
@@ -254,12 +256,12 @@
 </script>
 
 <div class="modal-box wide settings">
-  <div class="modal-h">การตั้งค่า <button class="x" aria-label="ปิด" onclick={close}><Icon name="x" /></button></div>
+  <div class="modal-h mb-3 border-b pb-2.5 text-base">การตั้งค่า <Button variant="ghost" size="icon-sm" class="x text-muted-foreground" aria-label="ปิด" onclick={close}><Icon name="x" /></Button></div>
   <div class="st-wrap">
     <div class="st-nav">
-      {#each NAV as [k, label] (k)}<button data-st={k} class:active={section === k} onclick={() => show(k)}>{label}</button>{/each}
+      {#each NAV as [k, label] (k)}<Button variant="ghost" size="sm" data-st={k} class={cn('h-8 justify-start px-2.5 text-sm font-normal text-muted-foreground', section === k && 'active bg-accent font-medium text-foreground')} onclick={() => show(k)}>{label}</Button>{/each}
     </div>
-    <div class="st-body">
+    <div class="st-body [&_h4]:mt-5 [&_h4]:mb-2 [&_h4]:border-b [&_h4]:pb-1.5 [&_h4]:text-sm [&_h4]:font-semibold [&_h4]:text-foreground [&_section>h4:first-child]:mt-0">
       <section data-sec="general" class:hidden={section !== 'general'}>
         <h4>ธีม</h4>
         <div class="theme-pick" id="st-theme" role="radiogroup" aria-label="ธีม">

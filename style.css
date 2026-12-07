@@ -203,8 +203,6 @@ button.danger { color: var(--bad-fg); }
 .modal-box.settings { padding-bottom: 10px; }
 .st-wrap { display: flex; gap: 14px; min-height: 380px; }
 .st-nav { display: flex; flex-direction: column; gap: 2px; width: 150px; flex-shrink: 0; }
-.st-nav button { text-align: left; background: transparent; border-color: transparent; }
-.st-nav button.active { background: var(--hover); color: var(--strong); }
 .st-body { flex: 1; min-width: 0; }
 .st-body .row label { width: 110px; }
 .st-body .row input[type=number] { flex: 0 0 110px; }
