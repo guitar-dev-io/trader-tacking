@@ -5,11 +5,11 @@
 .sa-tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
 .salerts-modal h4 { display: flex; align-items: center; gap: 10px; }
 .sa-any { font-weight: 400; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; margin-left: auto; }
-.sa-presets, .sa-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.sa-presets { display: flex; flex-wrap: wrap; gap: 6px; }
 .sa-preset { font-size: 12px; padding: 4px 8px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); color: var(--text); }
 .sa-preset:hover { border-color: var(--accent); }
 .sa-note { font-size: 11px; margin: 6px 0; }
-.sa-rules, .sa-hist, .sa-last { list-style: none; margin: 0; padding: 0; }
+.sa-rules, .sa-hist { list-style: none; margin: 0; padding: 0; }
 .sa-rules li { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--line); }
 .sa-rules li.off .sa-desc { opacity: .5; }
 .sa-desc { flex: 1; min-width: 0; font-size: 12px; }
@@ -25,11 +25,6 @@
 .sa-k { color: var(--accent); white-space: nowrap; }
 .sa-s { white-space: nowrap; font-weight: 600; }
 .sa-r { flex: 1; min-width: 0; }
-.sa-mini { margin-top: 8px; border-top: 1px dashed var(--line); padding-top: 6px; }
-.sa-mini-h { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
-.sa-open { margin-left: auto; font-size: 12px; padding: 3px 8px; }
-.sa-quick .sa-preset { font-size: 11px; padding: 3px 7px; }
-.sa-last .sa-jump { font-size: 11px; padding: 4px 2px; }
 /* header badge "ข่าวแรงใน X นาที" */
 .news-soon { font-size: 11px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--warn); color: var(--warn); background: none; margin-right: 6px; white-space: nowrap; -webkit-app-region: no-drag; }
 .news-soon.urgent { background: var(--warn); color: var(--bg); }

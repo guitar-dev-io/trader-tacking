@@ -10,6 +10,8 @@
   import { ui } from '../registry';
   import BacktestStats from '../backtest/BacktestStats.svelte';
   import * as BT from '../../core/backtest-stats';
+  import { cn } from '../../lib/utils';
+  import { Button } from '../../lib/components/ui/button';
 
   let { pct }: { pct: (v: number | null) => string } = $props();
   const PAT = AN.PAT as Record<string, { name: string }>;
@@ -44,20 +46,20 @@
 
 {#snippet card(sd: string, z: any, k: number)}
   {@const buy = sd === 'buy'}
-  <div class="bn-card {sd} {k === 0 ? 'top' : ''}">
-    <div class="bn-top"><span class={buy ? 'up' : 'down'}><b>{buy ? '▲ BUY' : '▼ SELL'}</b></span><span class="bn-stars">{'★'.repeat(z.stars)}<span class="muted">{'★'.repeat(5 - z.stars)}</span></span><b>{fmt(Math.min(z.lo, z.hi))} – {fmt(Math.max(z.lo, z.hi))}</b>
-      <span class="muted" data-bd="{sd}{k}">{z.status === 'wait' ? `ห่าง ${fmt(Math.abs(z.dist))} (${Math.abs(z.distAtr).toFixed(1)} ATR)` : ''}</span></div>
-    <div class="bn-status {BSTAT[z.status][1]}">{#if z.status === 'wait'}<Icon name="hourglass" size={14} />{buy ? 'รอราคาย่อลงมาที่โซน' : 'รอราคาเด้งขึ้นมาที่โซน'}{:else}<Icon name={z.status === 'in' ? 'eye' : 'circle-check'} size={14} />{BSTAT[z.status][0]}{/if}{#if z.pattern && z.status !== 'wait'} · {PAT[z.pattern].name}{/if}</div>
-    <div class="lv">
+  <div class={cn('bn-card mt-1.5 rounded-lg border bg-muted px-2.5 py-2 shadow-xs', sd, k === 0 && 'top', k === 0 && (buy ? 'border-up/60 bg-up/8' : 'border-down/60 bg-down/8'))}>
+    <div class="bn-top flex flex-wrap items-baseline gap-2 [&>b]:text-base [&>b]:tabular-nums"><span class={buy ? 'up text-up' : 'down text-down'}><b>{buy ? '▲ BUY' : '▼ SELL'}</b></span><span class="bn-stars text-warn">{'★'.repeat(z.stars)}<span class="text-muted-foreground/50">{'★'.repeat(5 - z.stars)}</span></span><b>{fmt(Math.min(z.lo, z.hi))} – {fmt(Math.max(z.lo, z.hi))}</b>
+      <span class="text-xs text-muted-foreground" data-bd="{sd}{k}">{z.status === 'wait' ? `ห่าง ${fmt(Math.abs(z.dist))} (${Math.abs(z.distAtr).toFixed(1)} ATR)` : ''}</span></div>
+    <div class={cn('bn-status my-1 flex items-center gap-1 font-semibold', BSTAT[z.status][1], BSTAT[z.status][1] === 'warn' && 'text-warn-fg', BSTAT[z.status][1] === 'ok' && 'text-up')}>{#if z.status === 'wait'}<Icon name="hourglass" size={14} />{buy ? 'รอราคาย่อลงมาที่โซน' : 'รอราคาเด้งขึ้นมาที่โซน'}{:else}<Icon name={z.status === 'in' ? 'eye' : 'circle-check'} size={14} />{BSTAT[z.status][0]}{/if}{#if z.pattern && z.status !== 'wait'} · {PAT[z.pattern].name}{/if}</div>
+    <div class="lv my-2 grid grid-cols-[auto_1fr_auto] gap-x-2.5 gap-y-0.5 rounded-md bg-background/60 px-2 py-1.5 tabular-nums [&>span:nth-child(3n)]:text-right [&>span:nth-child(3n)]:text-muted-foreground">
       <span>Entry</span><b>{fmt(z.entry)}</b><span>{buy ? 'Buy' : 'Sell'} Limit ขอบโซน</span>
-      <span class="down">SL</span><b>{fmt(z.sl)}</b><span>{buy ? 'ใต้' : 'เหนือ'}โซน · 1R = {fmt(Math.abs(z.entry - z.sl))}</span>
-      <span class="up">TP1</span><b>{fmt(z.tp1)}</b><span>{z.rr1.toFixed(1)}R {#if z.rr1 < 1}<Icon name="triangle-alert" size={13} />ต่ำกว่า 1R{:else}Swing ถัดไป{/if}</span>
-      {#if z.tp2 !== z.tp1}<span class="up">TP2</span><b>{fmt(z.tp2)}</b><span>{z.rr2.toFixed(1)}R</span>{/if}
+      <span class="down text-down">SL</span><b>{fmt(z.sl)}</b><span>{buy ? 'ใต้' : 'เหนือ'}โซน · 1R = {fmt(Math.abs(z.entry - z.sl))}</span>
+      <span class="up text-up">TP1</span><b>{fmt(z.tp1)}</b><span>{z.rr1.toFixed(1)}R {#if z.rr1 < 1}<Icon name="triangle-alert" size={13} />ต่ำกว่า 1R{:else}Swing ถัดไป{/if}</span>
+      {#if z.tp2 !== z.tp1}<span class="up text-up">TP2</span><b>{fmt(z.tp2)}</b><span>{z.rr2.toFixed(1)}R</span>{/if}
     </div>
-    <ul class="bn-why">{#each z.why as w}<li class={w.neg ? 'neg' : ''}>{w.txt}</li>{/each}</ul>
-    <div class="muted bn-stat">{#if z.stat}แตะโซนแบบนี้ ({TYPE[z.main].short}) ย้อนหลังในกราฟนี้ → เด้งถึง 1R <b>{BT.wrText(z.stat.w1, z.stat.n)}</b> · ถึง 2R <b>{BT.wrText(z.stat.w2, z.stat.n)}</b>{:else}ยังไม่มีสถิติย้อนหลังของโซนแบบนี้ในข้อมูลที่โหลด{/if}</div>
-    <div class="btns"><button data-bz="calc" data-sd={sd} data-k={k} onclick={() => act('calc', sd, k)}>คำนวณ lot</button><button data-bz="sim" data-sd={sd} data-k={k} onclick={() => act('sim', sd, k)}>ตั้งคำสั่งฝึก</button></div>
-    <div class="btns"><button data-bz="layer" data-sd={sd} data-k={k} title="ไม้ 1 ขอบโซน · ไม้ 2 กลางโซน · ไม้ 3 ปลายโซน · SL เดียวกัน" onclick={() => act('layer', sd, k)}>แบ่ง 3 ไม้ในโซน</button><button data-bz="pyr" data-sd={sd} data-k={k} title="ไม้แรกที่โซน แล้วเข้าต่อเมื่อราคาไปทางเรา" onclick={() => act('pyr', sd, k)}>เข้าแล้วเข้าต่อ (Pyramid)</button></div>
+    <ul class="bn-why mt-1.5 mb-1 pl-[18px] text-sm [&>li]:my-px [&>li.neg]:text-bad-fg">{#each z.why as w}<li class={w.neg ? 'neg' : ''}>{w.txt}</li>{/each}</ul>
+    <div class="bn-stat text-xs text-muted-foreground [&_b]:text-foreground">{#if z.stat}แตะโซนแบบนี้ ({TYPE[z.main].short}) ย้อนหลังในกราฟนี้ → เด้งถึง 1R <b>{BT.wrText(z.stat.w1, z.stat.n)}</b> · ถึง 2R <b>{BT.wrText(z.stat.w2, z.stat.n)}</b>{:else}ยังไม่มีสถิติย้อนหลังของโซนแบบนี้ในข้อมูลที่โหลด{/if}</div>
+    <div class="mt-2 grid grid-cols-2 gap-1.5"><Button size="sm" variant="secondary" data-bz="calc" data-sd={sd} data-k={k} onclick={() => act('calc', sd, k)}><Icon name="calculator" size={13} />คำนวณ lot</Button><Button size="sm" variant="secondary" data-bz="sim" data-sd={sd} data-k={k} onclick={() => act('sim', sd, k)}><Icon name="target" size={13} />ตั้งคำสั่งฝึก</Button>
+      <Button size="sm" variant="outline" data-bz="layer" data-sd={sd} data-k={k} title="ไม้ 1 ขอบโซน · ไม้ 2 กลางโซน · ไม้ 3 ปลายโซน · SL เดียวกัน" onclick={() => act('layer', sd, k)}>แบ่ง 3 ไม้ในโซน</Button><Button size="sm" variant="outline" data-bz="pyr" data-sd={sd} data-k={k} title="ไม้แรกที่โซน แล้วเข้าต่อเมื่อราคาไปทางเรา" onclick={() => act('pyr', sd, k)}>เข้าแล้วเข้าต่อ (Pyramid)</Button></div>
   </div>
 {/snippet}
 

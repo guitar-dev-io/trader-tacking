@@ -124,15 +124,6 @@ input:focus, select:focus { border-color: var(--accent); }
 .menu .item input[type=number] { width: 60px; }
 .menu .item.sc { justify-content: space-between; }
 .menu .item.sc button { padding: 0 6px; font-size: 11px; }
-.sig-card { border-radius: 8px; padding: 10px; margin-top: 4px; }
-.sig-card.buy { background: #26a69a18; border: 1px solid #26a69a66; }
-.sig-card.sell { background: #ef535018; border: 1px solid #ef535066; }
-.sig-card.dim { opacity: .55; }
-.sig-head { display: flex; justify-content: space-between; align-items: center; font-size: 16px; font-weight: 700; }
-.sig-head small { font-size: 11px; font-weight: 400; color: var(--muted); }
-.lv { display: grid; grid-template-columns: auto 1fr auto; gap: 3px 10px; margin: 8px 0; font-variant-numeric: tabular-nums; }
-.lv span:nth-child(3n) { color: var(--muted); text-align: right; }
-.reasons { margin: 6px 0 0; padding-left: 18px; color: var(--text-2); line-height: 1.6; }
 .badge { font-size: 11px; padding: 1px 7px; border-radius: 9px; }
 .badge.good { background: #26a69a33; color: var(--ok-fg); } .badge.bad { background: #ef535033; color: var(--bad-fg); } .badge.unknown { background: #787b8633; color: var(--muted); }
 table.stat { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -395,14 +386,9 @@ body.mobile #toasts { bottom: 70px; }
 .bn-h .chk { font-size: 11px; font-weight: 400; }
 .bn-seg { display: flex; margin: 6px 0 4px; } .bn-seg button { flex: 1; }
 .bn-seg button.on.buy { background: #26a69a; color: #fff; border-color: #26a69a; } .bn-seg button.on.sell { background: #ef5350; color: #fff; border-color: #ef5350; }
-.bn-card { border-radius: 8px; padding: 9px 10px; margin-top: 6px; border: 1px solid var(--line); background: var(--surface-2); }
-.bn-card.buy.top { border-color: #26a69a99; background: #26a69a12; } .bn-card.sell.top { border-color: #ef535099; background: #ef535012; }
-.bn-top { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; } .bn-top b { font-size: 14px; font-variant-numeric: tabular-nums; }
 .bn-stars { color: var(--warn-fg); letter-spacing: 1px; }
-.bn-status { margin: 4px 0; font-weight: 600; } .bn-status.warn { color: var(--warn-fg); } .bn-status.ok { color: #4caf50; }
 .bn-why { margin: 6px 0 4px; padding-left: 18px; font-size: 12px; } .bn-why li { margin: 1px 0; } .bn-why li.neg { color: var(--bad-fg); }
 .bn-stat { font-size: 11.5px; } .bn-note { font-size: 11px; margin-top: 8px; }
-.bn-card .btns { margin-top: 6px; display: flex; gap: 6px; } .bn-card .btns button { flex: 1; }
 
 .lq td { padding: 3px 4px; } .lq td:last-child { color: var(--warn-fg); text-align: right; letter-spacing: 1px; }
 .lq .lq-now td { text-align: center; color: var(--muted); font-size: 11px; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); }
@@ -576,7 +562,7 @@ button > .ic:first-child, button > [data-icon]:first-child { margin-left: -2px; 
 .imp { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: .05em; background: #ff9800; }
 .imp.hi { background: var(--down); }
 #netbanner > [data-icon] { margin-right: 8px; }
-.bn-status .ic, .badge .ic { margin-right: .3em; }
+.badge .ic { margin-right: .3em; }
 .cn-logo { display: flex; align-items: center; gap: 6px; } .cn-logo .ic { margin: 0; color: var(--accent); }
 #connect .cn-primary, .cn-row button { display: inline-flex; align-items: center; justify-content: center; }
 .cn-link { display: inline-flex; align-items: center; }

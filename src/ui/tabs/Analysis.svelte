@@ -8,6 +8,8 @@
   import { S, fmt, tf } from '../../app/app-core';
   import { AN } from '../../legacy/core';
   import { ui } from '../registry';
+  import { cn } from '../../lib/utils';
+  import { Badge } from '../../lib/components/ui/badge';
 
   interface Api { activeSignal: () => any; SETUP_TH: Record<string, string>; pct: (v: number | null) => string; rr: (v: number | null) => string }
   let { part, api }: { part: 'trend' | 'signal' | 'stats'; api: Api } = $props();
@@ -24,20 +26,20 @@
 {#snippet card(x: any, active: boolean)}
   {@const buy = x.dir === 1}
   {@const lr = x.learned}
-  <div class="sig-card {buy ? 'buy' : 'sell'} {active && v!.learnOnly && lr !== 'good' ? 'dim' : ''}">
-    <div class="sig-head"><span class={buy ? 'up' : 'down'}>{buy ? '▲ BUY' : '▼ SELL'}</span>
-      <small>{api.SETUP_TH[x.setup]} · {PAT[x.pattern].name}</small></div>
-    <div class="lv">
+  <div class={cn('sig-card mt-1 rounded-lg border p-2.5 shadow-xs', buy ? 'buy border-up/40 bg-up/8' : 'sell border-down/40 bg-down/8', active && v!.learnOnly && lr !== 'good' && 'dim opacity-55')}>
+    <div class="sig-head flex items-center justify-between"><span class="text-lg font-bold {buy ? 'up text-up' : 'down text-down'}">{buy ? '▲ BUY' : '▼ SELL'}</span>
+      <small class="text-2xs text-muted-foreground">{api.SETUP_TH[x.setup]} · {PAT[x.pattern].name}</small></div>
+    <div class="lv my-2 grid grid-cols-[auto_1fr_auto] gap-x-2.5 gap-y-0.5 rounded-md bg-background/60 px-2 py-1.5 tabular-nums [&>span:nth-child(3n)]:text-right [&>span:nth-child(3n)]:text-muted-foreground">
       <span>Entry</span><b>{fmt(x.entry)}</b><span>ราคาปิดแท่งสัญญาณ</span>
-      <span class="down">SL</span><b>{fmt(x.sl)}</b><span>-{fmt(x.risk)} (1R)</span>
-      <span class="up">TP1</span><b>{fmt(x.tp1)}</b><span>1R</span>
-      <span class="up">TP2</span><b>{fmt(x.tp2)}</b><span>2R</span>
-      {#if x.tpS != null}<span class="up">เป้าโครงสร้าง</span><b>{fmt(x.tpS)}</b><span>{(Math.abs(x.tpS - x.entry) / x.risk).toFixed(1)}R</span>{/if}
+      <span class="down text-down">SL</span><b>{fmt(x.sl)}</b><span>-{fmt(x.risk)} (1R)</span>
+      <span class="up text-up">TP1</span><b>{fmt(x.tp1)}</b><span>1R</span>
+      <span class="up text-up">TP2</span><b>{fmt(x.tp2)}</b><span>2R</span>
+      {#if x.tpS != null}<span class="up text-up">เป้าโครงสร้าง</span><b>{fmt(x.tpS)}</b><span>{(Math.abs(x.tpS - x.entry) / x.risk).toFixed(1)}R</span>{/if}
     </div>
-    <div>โหมดเรียนรู้: <span class="badge {lr}">{#if lr === 'good'}<Icon name="circle-check" size={13} />สถิติผ่าน{:else if lr === 'bad'}<Icon name="circle-x" size={13} />สถิติไม่ผ่าน{:else}… ตัวอย่างยังน้อย{/if}</span>
-      <span class="muted" data-prior> (ก่อนหน้า: ถึง TP2 {BT.wrText(x.prior.w2, x.prior.n)} · {api.rr(x.prior.exp)})</span></div>
-    <ol class="reasons">{#each x.reasons as r}<li>{r}</li>{/each}</ol>
-    {#if !active}<div class="muted" style="margin-top:6px">ผล: TP1 {resTH(x.r1)} · TP2 {resTH(x.r2)} · {v!.A.n - 1 - x.idx} แท่งที่แล้ว</div>{/if}
+    <div class="text-xs">โหมดเรียนรู้: <Badge variant={lr === 'good' ? 'up' : lr === 'bad' ? 'down' : 'outline'} class="badge {lr} align-middle">{#if lr === 'good'}<Icon name="circle-check" size={13} />สถิติผ่าน{:else if lr === 'bad'}<Icon name="circle-x" size={13} />สถิติไม่ผ่าน{:else}… ตัวอย่างยังน้อย{/if}</Badge>
+      <span class="text-muted-foreground" data-prior> (ก่อนหน้า: ถึง TP2 {BT.wrText(x.prior.w2, x.prior.n)} · {api.rr(x.prior.exp)})</span></div>
+    <ol class="reasons mt-1.5 mb-0 pl-[18px] leading-relaxed text-text-2">{#each x.reasons as r}<li>{r}</li>{/each}</ol>
+    {#if !active}<div class="mt-1.5 text-xs text-muted-foreground">ผล: TP1 {resTH(x.r1)} · TP2 {resTH(x.r2)} · {v!.A.n - 1 - x.idx} แท่งที่แล้ว</div>{/if}
   </div>
 {/snippet}
 {#snippet row(name: string, st: any, bold = false)}
@@ -58,7 +60,7 @@
   {#if v}
     {#if v.s}<div class="panel-h">สัญญาณที่ยังเปิดอยู่</div>{@render card(v.s, true)}
     {:else}<div class="panel-h">สัญญาณ</div><p class="muted">ตอนนี้ยังไม่มีสัญญาณใหม่ (รอแท่งเทียนกลับตัวที่โซน/ตามเทรนด์)</p>
-      {#if v.last}<div class="panel-h" style="margin-top:8px">สัญญาณล่าสุด</div>{@render card(v.last, false)}{/if}
+      {#if v.last}<div class="panel-h mt-2">สัญญาณล่าสุด</div>{@render card(v.last, false)}{/if}
     {/if}
   {/if}
 {:else if v}
