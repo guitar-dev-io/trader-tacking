@@ -1,0 +1,145 @@
+/* The renderer's one stylesheet: Tailwind CSS v4 + the shadcn-svelte theme on top of the app's hand-written CSS.
+ *
+ * Cascade layers, lowest first:
+ *   theme      Tailwind's design tokens (CSS variables only)
+ *   legacy     the hand-written app CSS (style.css, …) — screens that are not migrated yet
+ *   base       a small reset for shadcn-svelte components only ([data-slot] elements); no global Preflight,
+ *              so the legacy screens look exactly as before
+ *   components shadcn-svelte / app component classes
+ *   utilities  Tailwind utilities
+ * A later layer always wins over an earlier one, whatever the selector, so a utility on a migrated element beats
+ * a legacy `#side button {…}` rule. Svelte component <style> blocks are unlayered and still win over all of it.
+ *
+ * Colours come from the app's own theme variables (style.css: --bg, --text, --muted, --line, --surface, --up, …),
+ * so the dark / light / high-contrast themes keep working with no second palette. Everything is bundled: no fonts
+ * or CSS from the network (the app must work offline).
+ */
+@layer theme, legacy, base, components, utilities;
+
+@import 'tailwindcss/theme.css' layer(theme);
+
+/* legacy CSS — delete each file (or its rules) as its screen moves to Tailwind */
+@import '../../style.css' layer(legacy);
+@import '../../lessons-guide.css' layer(legacy);
+@import '../../mm.css' layer(legacy);
+@import '../../mobile.css' layer(legacy);
+@import '../../setup.css' layer(legacy);
+@import '../../positions.css' layer(legacy);
+@import '../../pages.css' layer(legacy);
+@import '../../about.css' layer(legacy);
+@import '../../text-tools.css' layer(legacy);
+@import '../../layout.css' layer(legacy);
+@import '../pages/journal/journal.css' layer(legacy);
+@import '../ui/alerts/alerts.css' layer(legacy);
+@import '../pages/learn/learn.css' layer(legacy);
+@import '../pages/news/news.css' layer(legacy);
+@import '../pages/dashboard/dashboard.css' layer(legacy);
+@import '../ui/tabs/side-panel.css' layer(legacy);
+
+@import 'tw-animate-css';
+/* utilities only for classes used in Svelte components and the component library — not every word in the legacy
+ * TS/HTML strings, where names like "hidden", "grow" or "table" are the app's own classes */
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
+@source '../ui/**/*.svelte';
+@source '../pages/**/*.svelte';
+@source '../lib/**/*.{svelte,ts}';
+
+/* `dark:` = the dark and the high-contrast themes (data-theme on <html>) */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *, [data-theme='contrast'], [data-theme='contrast'] *));
+
+@theme inline {
+  /* the app's base font size is 12px (on <html>), so rem-based sizes are set in px here */
+  --spacing: 4px;
+  --text-2xs: 10px;
+  --text-2xs--line-height: 14px;
+  --text-xs: 11px;
+  --text-xs--line-height: 16px;
+  --text-sm: 12px;
+  --text-sm--line-height: 18px;
+  --text-base: 13px;
+  --text-base--line-height: 20px;
+  --text-lg: 15px;
+  --text-lg--line-height: 22px;
+  --text-xl: 17px;
+  --text-xl--line-height: 24px;
+  --text-2xl: 20px;
+  --text-2xl--line-height: 28px;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+
+  /* shadcn-svelte semantic colours → the app's theme variables */
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --color-card: var(--panel);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--panel);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--accent);
+  --color-primary-foreground: #ffffff;
+  --color-secondary: var(--surface);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--surface-2);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--hover);
+  --color-accent-foreground: var(--strong);
+  --color-destructive: var(--down);
+  --color-destructive-foreground: #ffffff;
+  --color-border: var(--line);
+  --color-input: var(--line);
+  --color-ring: var(--accent);
+
+  /* the app's own colours, for trading UI */
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-warn: var(--warn);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-panel: var(--panel);
+  --color-hover: var(--hover);
+  --color-strong: var(--strong);
+  --color-text-2: var(--text-2);
+  --color-link: var(--link);
+  --color-ok-bg: var(--ok-bg);
+  --color-ok-fg: var(--ok-fg);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-fg: var(--warn-fg);
+  --color-bad-bg: var(--bad-bg);
+  --color-bad-fg: var(--bad-fg);
+  --color-info-bg: var(--info-bg);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', 'Segoe UI', 'Noto Sans Thai', sans-serif;
+  --font-mono: ui-monospace, Menlo, Consolas, monospace;
+}
+
+/* Reset for shadcn-svelte components only: the legacy element rules (`button, select, input {…}`, `#side button`)
+ * live in the lower `legacy` layer, and this layer beats them for anything that carries a data-slot. */
+@layer base {
+  :root {
+    /* checkbox tick (Checkbox component), drawn as a CSS mask — a data: URL, allowed by the CSP and offline */
+    --pt-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  }
+  [data-slot],
+  [data-slot]::before,
+  [data-slot]::after {
+    box-sizing: border-box;
+    border: 0 solid var(--line);
+  }
+  :where(button, input, select, textarea)[data-slot] {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border-radius: 0;
+    padding: 0;
+    margin: 0;
+    outline: none;
+  }
+  :where(table)[data-slot] {
+    border-collapse: collapse;
+  }
+  :where(button)[data-slot]:disabled {
+    cursor: default;
+  }
+}
