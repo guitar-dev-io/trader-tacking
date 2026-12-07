@@ -1,3 +1,4 @@
+import { MODAL, MODAL_BOX, MODAL_H, ROW, ROW_END } from './dialog';
 // Tailwind classes for the static app shell in index.html (title bar, …). Applied once at start (applyShell), before
 // the app modules run; code that rewrites one of these elements' className (state classes) uses the same constant.
 // Tailwind scans this file (src/styles/app.css @source), so every class here is generated.
@@ -32,12 +33,12 @@ Object.assign(SHELL, {
   tfs: 'flex gap-0.5 [#mtfrow_&]:gap-1',
   'ind-btn': TB, 'an-btn': TB, 'open-settings': TB,
 });
-SHELL.drag = 'drag absolute inset-0 m2:hidden!';
+SHELL['#titlebar > .drag'] = 'drag absolute inset-0 m2:hidden!';
 
 /** add the classes to the static shell (keeps the classes already in index.html: hidden, ib, …) */
 export function applyShell(): void {
   for (const [id, cls] of Object.entries(SHELL)) {
-    const el = id === 'drag' ? document.querySelector('#titlebar > .drag') : document.getElementById(id);
+    const el = /[#.> ]/.test(id) ? document.querySelector(id) : document.getElementById(id);
     if (el) el.className = (el.className ? el.className + ' ' : '') + cls;
   }
 }
@@ -80,7 +81,7 @@ export const POPX = 'pop-x absolute top-1 right-1 z-2 border-0! bg-transparent! 
 /** the same ✕ in a header row (MTF pane) */
 export const POPX_INLINE = POPX + ' static!';
 Object.assign(SHELL, {
-  'ind-menu': DROPDOWN, 'an-menu': DROPDOWN, 'cs-menu': DROPDOWN,
+  'ind-menu': DROPDOWN + ' [&.ind-picker]:p-2.5', 'an-menu': DROPDOWN, 'cs-menu': DROPDOWN,
   'layout-menu': DROPDOWN + ' min-w-[290px]! p-1!',
   /* object tree + market hours (bottom bar) share this box */
   'layers-pop': MENU + ' top-10 left-[54px] max-h-[60%] [&>.pop-x]:sticky [&>.pop-x]:float-right [&>.pop-x]:top-0 [&>.pop-x]:-mt-0.5 [&>.pop-x]:-mr-1 [&_.item.sel]:bg-info-bg [&_.item.is-hidden]:opacity-55 [&_[data-del].is-locked]:opacity-55 [&_.lp-lock]:gap-2 [&_.lp-lock]:text-warn [&_.lp-lock_button]:px-2.5 [&_.lp-lock_button]:py-0.5 [&_.group_[data-showall]]:ml-1.5 [&_.group_[data-showall]]:px-2 [&_.group_[data-showall]]:py-px [&_.group_[data-showall]]:text-[11px]',
@@ -105,8 +106,43 @@ Object.assign(SHELL, {
 });
 
 // ---- toasts (src/ui/toast.ts): kind = info / ok / warn / error → icon colour + left edge
-export const TOAST = 'toast flex max-w-[360px] animate-in items-start gap-2 rounded-[10px] border border-l-[3px] border-l-primary bg-panel px-3 py-2.5 leading-[1.45] shadow-[0_8px_24px_-6px_rgb(0_0_0/.35)] fade-in-0 slide-in-from-bottom-1.5 duration-200 [&_.toast-ic]:mt-px [&_.toast-ic]:flex-none [&_.toast-ic]:text-primary [&.error]:border-l-down [&.error_.toast-ic]:text-down [&.ok]:border-l-up [&.ok_.toast-ic]:text-up [&.warn]:border-l-warn [&.warn_.toast-ic]:text-warn m2:px-2.5 m2:py-2 m2:text-[12.5px] m2:[&:nth-last-child(n+3)]:hidden!';
-SHELL.toasts = 'pointer-events-none fixed right-[340px] bottom-11 z-60 flex flex-col items-end gap-1.5 [body.lay-focus:not(.mobile)_&]:right-[70px] [body.lay-focus:not(.mobile)_&]:max-w-[calc(100vw-140px)] [body.lay-side-auto:not(.mobile)_&]:right-[70px] [body.lay-side-auto:not(.mobile)_&]:max-w-[calc(100vw-140px)] m2:right-2.5 m2:bottom-[calc(var(--mn)+10px)] m2:left-2.5 m2:items-stretch';
+export const TOAST = 'toast flex [&.jr-qt]:items-center max-w-[min(360px,100%)] wrap-anywhere m2:max-w-none animate-in items-start gap-2 rounded-[10px] border border-l-[3px] border-l-primary bg-panel px-3 py-2.5 leading-[1.45] shadow-[0_8px_24px_-6px_rgb(0_0_0/.35)] fade-in-0 slide-in-from-bottom-1.5 duration-200 [&_.toast-ic]:mt-px [&_.toast-ic]:flex-none [&_.toast-ic]:text-primary [&.error]:border-l-down [&.error_.toast-ic]:text-down [&.ok]:border-l-up [&.ok_.toast-ic]:text-up [&.warn]:border-l-warn [&.warn_.toast-ic]:text-warn m2:px-2.5 m2:py-2 m2:text-[12.5px] m2:[&:nth-last-child(n+3)]:hidden!';
+SHELL.toasts = 'pointer-events-none fixed right-[calc(var(--side-w,330px)+10px)] bottom-11 z-60 flex max-w-[calc(100vw-var(--side-w,330px)-70px)] flex-col items-end gap-1.5 [body.hide-side_&]:right-[70px] [body.hide-side_&]:max-w-[calc(100vw-140px)] [body.lay-focus:not(.mobile)_&]:right-[70px] [body.lay-focus:not(.mobile)_&]:max-w-[calc(100vw-140px)] [body.lay-side-auto:not(.mobile)_&]:right-[70px] [body.lay-side-auto:not(.mobile)_&]:max-w-[calc(100vw-140px)] m2:right-2.5! m2:bottom-[calc(var(--mn)+10px)] m2:left-2.5 m2:max-w-none! m2:items-stretch';
+
+// drag a drawings file over the chart (src/chart/drawings-transfer.ts)
+SHELL['chart-wrap'] = '[&.io-drop]:outline-2 [&.io-drop]:-outline-offset-6 [&.io-drop]:outline-primary [&.io-drop]:outline-dashed';
+// the script editor dialog (index.html)
+Object.assign(SHELL, {
+  'modal-script': MODAL, '#modal-script > .modal-box': MODAL_BOX, '#modal-script .modal-h': MODAL_H,
+  '#modal-script .modal-box > .row:not(.end)': ROW, '#modal-script .row.end': ROW_END, 'modal-settings': MODAL,
+});
+
+
+// ---- chart chips: "drawings hidden" (draw.ts) and data trust (src/app/data-trust.ts: level ok / warn / bad, + wide)
+export const HIDDEN_CHIP = 'absolute top-10 left-2.5 z-6 cursor-pointer rounded-xl border border-warn bg-panel px-2.5 py-[3px] text-[12px] text-warn';
+export const TRUST = 'trust-chip inline-flex cursor-help items-center gap-1.5 rounded-[10px] bg-[color-mix(in_srgb,var(--muted)_12%,transparent)] px-2 py-px text-[11px] font-medium whitespace-nowrap text-muted-foreground [&_.dot]:inline-block [&_.dot]:size-[7px] [&_.dot]:rounded-full [&_.dot]:bg-muted-foreground [&.ok_.dot]:bg-up [&.warn_.dot]:bg-[#f6c343] [&.bad_.dot]:bg-down [&.bad_b]:text-down [&.wide_span:nth-of-type(1)]:text-[#f6c343] [&_.src]:max-w-40 [&_.src]:truncate [&_.src]:opacity-80 max-[1320px]:[&_.src]:hidden!';
+
+// ---- multi-timeframe pane (src/chart/mtf.ts) + its toolbar buttons
+export const MTF_ROW = 'flex min-h-0 flex-1 [&>#chart-wrap]:min-w-0 [&>#chart-wrap]:flex-[1_1_60%]';
+export const MTF_PANE = 'flex min-w-0 flex-[0_0_40%] flex-col border-l';
+export const MTF_HEAD = 'mtf-head flex items-center gap-2 overflow-hidden border-b px-2 py-1 whitespace-nowrap [&_.chk]:text-[11px] [&_select]:px-1 [&_select]:py-0.5';
+export const MTF_CHART_WRAP = 'relative min-h-0 flex-1 [&>#mtf-chart]:absolute [&>#mtf-chart]:inset-0 [&>#mtf-msg]:pointer-events-none [&>#mtf-msg]:absolute [&>#mtf-msg]:inset-0 [&>#mtf-msg]:z-4 [&>#mtf-msg]:flex [&>#mtf-msg]:items-center [&>#mtf-msg]:justify-center [&>#mtf-msg]:text-muted-foreground';
+/** trend word in the pane header / badge in the title bar: + up / down / flat */
+export const MTF_TREND = 'text-[11px] [&.flat]:text-muted-foreground';
+export const MTF_BADGE = 'tbadge rounded-[10px] px-2 py-0.5 text-[11px] font-medium [&.down]:bg-[#ef535022] [&.flat]:bg-[#787b8622] [&.flat]:text-muted-foreground [&.up]:bg-[#26a69a22]';
+export const MTF_BTN = TB + ' [&.active]:border-[#2962ff] [&.active]:bg-[#2962ff] [&.active]:text-white';
+export const HTF_BTN = TB + ' [&.active]:border-[#6a1b9a] [&.active]:bg-[#6a1b9a] [&.active]:text-white';
+/** link group A / B / C: --lk is the group colour (set by mtf.ts) */
+export const LINK_BTN = TB + ' link-chip [&_b]:min-w-2.5 [&_b]:text-[11px] [&.active]:border-[var(--lk)] [&.active]:text-[var(--lk)] [&.active]:shadow-[inset_0_0_0_1px_var(--lk)]';
+
+// ---- page tabs over the chart (src/app/pages.ts; full-bleed pages: dashboard, journal, learn, news): .pg buttons (.active), ✕ .pg-x; #pages holds the popped-out tabs
+export const PAGEBAR = 'flex flex-none items-end gap-0.5 overflow-x-auto border-b bg-background px-2 pt-1 [scrollbar-width:none] [&_.pg]:inline-flex [&_.pg]:h-[30px] [&_.pg]:items-center [&_.pg]:gap-1.5 [&_.pg]:rounded-t-lg [&_.pg]:rounded-b-none [&_.pg]:border [&_.pg]:border-b-0 [&_.pg]:border-transparent [&_.pg]:bg-transparent [&_.pg]:px-2.5 [&_.pg]:py-0 [&_.pg]:whitespace-nowrap [&_.pg]:text-muted-foreground [&_.pg:hover]:bg-hover [&_.pg:hover]:text-foreground [&_.pg.active]:relative [&_.pg.active]:top-px [&_.pg.active]:border-border [&_.pg.active]:bg-panel [&_.pg.active]:text-foreground [&_.pg-x]:inline-flex [&_.pg-x]:rounded-sm [&_.pg-x]:p-0.5 [&_.pg-x]:opacity-55 [&_.pg-x:hover]:bg-hover [&_.pg-x:hover]:opacity-100 mobile:hidden!';
+export const PAGES = 'min-h-0 flex-1 overflow-auto bg-panel [&_.page]:mx-auto [&_.page]:max-w-[1040px] [&_.page]:px-6 [&_.page]:pt-[18px] [&_.page]:pb-10 [&_.page[data-page=dashboard]]:h-full [&_.page[data-page=dashboard]]:max-w-none [&_.page[data-page=dashboard]]:p-0 [&_.page[data-page=journal]]:h-full [&_.page[data-page=journal]]:max-w-none [&_.page[data-page=journal]]:p-0 [&_.page[data-page=learn]]:h-full [&_.page[data-page=learn]]:max-w-none [&_.page[data-page=learn]]:p-0 [&_.page[data-page=news]]:h-full [&_.page[data-page=news]]:max-w-none [&_.page[data-page=news]]:p-0 [&_.page-body]:block! [&_.page-body]:h-auto! [&_.page-body]:overflow-visible! [&_.page-body]:text-[14px]';
+
+// ---- my orders: P/L pill in the title bar (positions.ts: pnl-up / pnl-down / pnl-flat) and the risk banner (risk-guard.ts)
+export const PNL_PILL = 'mx-1.5 cursor-pointer rounded-full border bg-surface px-2.5 py-0.5 text-[12px] whitespace-nowrap text-foreground tabular-nums [-webkit-app-region:no-drag] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary [&.pnl-down]:border-[color-mix(in_srgb,var(--down)_45%,transparent)] [&.pnl-down]:text-down [&.pnl-up]:border-[color-mix(in_srgb,var(--up)_45%,transparent)] [&.pnl-up]:text-up mobile:px-2 mobile:py-px mobile:text-[11px]';
+export const RISK_BANNER = 'fixed top-[42px] right-[calc(var(--side-w,330px)+10px)] z-44 flex max-w-[min(460px,calc(100vw-var(--side-w,330px)-30px))] flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg bg-bad-bg px-3 py-2 text-[12.5px] text-bad-fg shadow-[0_4px_14px_var(--shadow)] data-[kind=cool]:bg-warn-bg data-[kind=cool]:text-warn-fg [body.hide-side_&]:right-[70px] [body.hide-side_&]:max-w-[min(460px,calc(100vw-90px))] [body.lay-focus:not(.mobile)_&]:right-[70px] [body.lay-focus:not(.mobile)_&]:max-w-[min(460px,calc(100vw-90px))] [body.lay-side-auto:not(.mobile)_&]:right-[70px] [body.lay-side-auto:not(.mobile)_&]:max-w-[min(460px,calc(100vw-90px))] [&_span]:flex-[1_1_260px] [&_span]:font-medium [&_small]:text-[10.5px] [&_small]:opacity-85 [&_button]:ml-auto [&_button]:cursor-pointer [&_button]:rounded-md [&_button]:border [&_button]:border-current [&_button]:bg-transparent [&_button]:px-2 [&_button]:py-0.5 [&_button]:text-[11px] [&_button]:text-inherit m2:right-2! m2:left-2 m2:max-w-none!';
+Object.assign(SHELL, { 'positions-panel': 'border-b p-3 text-[12px]' });
 
 // last: every SHELL entry above is in place
 applyShell();

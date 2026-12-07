@@ -7,6 +7,7 @@ import { mount } from 'svelte';
 import { def } from '../pt';
 import { S, store } from '../state';
 import { ui } from '../ui/registry';
+import { MODAL, MODAL_BOX, MODAL_H, ROW_END } from '../ui/chrome/dialog';
 import { HAS_VCG } from '../platform/flags';
 import type { AccountsView } from '../main/ipc';
 import type { AccountStatus } from '../main/types';
@@ -73,10 +74,10 @@ export const VCG_NOTICE = {
   ],
 };
 function showVcgNotice(): void {
-  const m = document.createElement('div'); m.id = 'vcg-notice'; m.className = 'modal';
-  m.innerHTML = `<div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="vcg-notice-h"><div class="modal-h" id="vcg-notice-h">${VCG_NOTICE.title}</div>
+  const m = document.createElement('div'); m.id = 'vcg-notice'; m.className = MODAL;
+  m.innerHTML = `<div class="${MODAL_BOX}" role="dialog" aria-modal="true" aria-labelledby="vcg-notice-h"><div class="${MODAL_H}" id="vcg-notice-h">${VCG_NOTICE.title}</div>
     ${VCG_NOTICE.body.map((p) => `<p>${p}</p>`).join('')}
-    <div class="row end"><button data-act="guide">เปิดคู่มือ MT5</button><span style="flex:1"></span><button class="primary" data-act="ok">เข้าใจแล้ว</button></div></div>`;
+    <div class="${ROW_END}"><button data-act="guide">เปิดคู่มือ MT5</button><span style="flex:1"></span><button class="primary" data-act="ok">เข้าใจแล้ว</button></div></div>`;
   document.body.appendChild(m);
   const done = (guide: boolean): void => {
     m.remove(); store.set('vcgNoticeShown', 1);

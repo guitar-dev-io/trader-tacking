@@ -13,5 +13,4 @@
 /* chart news-marker tooltip */
 .news-tip { position: absolute; z-index: 6; pointer-events: none; max-width: 220px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 11px; box-shadow: 0 4px 16px var(--shadow); }
 .news-tip .muted { margin-top: 2px; }
-body.mobile .salerts-modal .modal-box { width: 100%; max-height: 100%; height: 100%; border-radius: 0; }
 body.mobile .sa-jump { flex-wrap: wrap; }

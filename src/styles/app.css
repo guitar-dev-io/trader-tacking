@@ -24,9 +24,7 @@
 @import '../../mm.css' layer(legacy);
 @import '../../mobile.css' layer(legacy);
 @import '../../setup.css' layer(legacy);
-@import '../../positions.css' layer(legacy);
 @import '../../pages.css' layer(legacy);
-@import '../../text-tools.css' layer(legacy);
 @import '../../layout.css' layer(legacy);
 @import '../pages/journal/journal.css' layer(legacy);
 @import '../ui/alerts/alerts.css' layer(legacy);

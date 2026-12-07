@@ -1,4 +1,5 @@
 import { def } from '../pt';
+import { PAGEBAR, PAGES as PAGES_HOST } from '../ui/chrome/shell';
 import { $, S, store, qs, qsa, tgt, mk } from './app-core';
 def({ PAGES: [() => PAGES] });
 // Page tabs (desktop): open a side-panel tab (บทเรียน, ข่าว, คำนวณ, ฝึก, วิเคราะห์, Log, ราคา) as a full page next to
@@ -16,8 +17,8 @@ const PAGES = (() => {
   };
   const ICONS: Record<string, any> = {};
   const center = $('center'), side = $('side');
-  const bar = mk('div'); bar.id = 'pagebar';
-  const host = mk('div'); host.id = 'pages'; host.className = 'hidden';
+  const bar = mk('div'); bar.id = 'pagebar'; bar.className = PAGEBAR;
+  const host = mk('div'); host.id = 'pages'; host.className = PAGES_HOST + ' hidden';
   center.prepend(bar); center.appendChild(host);
   let busy = false;
   // pages without a side tab (e.g. the dashboard) — PAGES.register(key, name, element)

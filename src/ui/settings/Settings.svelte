@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MODAL_BOX, MODAL_H } from '../chrome/dialog';
   // Settings window (Phase 4). Same ids/classes as the old markup (CSS + tests rely on them), state is local and
   // the main-process settings are read on open / written on save with the same set-settings payload as before.
   import { flushSync } from 'svelte';
@@ -263,8 +264,8 @@
   const USE = 'disabled:opacity-100 disabled:border-up disabled:bg-ok-bg disabled:text-up';
 </script>
 
-<div class="modal-box wide settings">
-  <div class="modal-h mb-3 border-b pb-2.5 text-base">การตั้งค่า <Button variant="ghost" size="icon-sm" class="x text-muted-foreground" aria-label="ปิด" onclick={close}><Icon name="x" /></Button></div>
+<div class="{MODAL_BOX} wide settings">
+  <div class={cn(MODAL_H, 'mb-3 border-b pb-2.5 text-base')}>การตั้งค่า <Button variant="ghost" size="icon-sm" class="x text-muted-foreground" aria-label="ปิด" onclick={close}><Icon name="x" /></Button></div>
   <div class="st-wrap flex min-h-[380px] gap-3.5 mobile:flex-col">
     <div class="st-nav flex w-[150px] shrink-0 flex-col gap-0.5 mobile:w-auto mobile:flex-row mobile:overflow-x-auto">
       {#each NAV as [k, label] (k)}<Button variant="ghost" size="sm" data-st={k} class={cn('h-8 justify-start px-2.5 text-sm font-normal text-muted-foreground', section === k && 'active bg-accent font-medium text-foreground')} onclick={() => show(k)}>{label}</Button>{/each}

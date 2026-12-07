@@ -22,7 +22,6 @@ import { def } from '../pt';
 import IndicatorPicker from '../ui/indicators/IndicatorPicker.svelte';
 import IndicatorSettings from '../ui/indicators/IndicatorSettings.svelte';
 import type { Candle } from '../core/types';
-import './ind.css';
 import { LEGEND_ROW, LEGEND_IND, LEGEND_BADGE } from '../ui/chrome/shell';
 
 export type { Ind } from './ind-model';

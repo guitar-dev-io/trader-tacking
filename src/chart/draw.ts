@@ -6,7 +6,7 @@ import { def } from '../pt';
 import { mount, flushSync } from 'svelte';
 import DrawTools from '../ui/chrome/DrawTools.svelte';
 import { drawTools, closeToolFly } from '../ui/chrome/draw-tools';
-import { ITEM, ITEM_CHK, GROUP } from '../ui/chrome/shell';
+import { ITEM, ITEM_CHK, GROUP, HIDDEN_CHIP } from '../ui/chrome/shell';
 import { ui } from '../ui/registry';
 import { pages } from '../pages/registry';
 import { view } from '../state';
@@ -693,7 +693,7 @@ $('magnet').onchange = () => { S.magnet = $('magnet').checked; store.set('magnet
 applyChartCfg(); buildMain(); buildIndicators();
 setTool('cursor');
 // "hide all" chip on the chart: while every drawing is hidden the chart says so, one click shows them again
-const hiddenChip = mk('button'); hiddenChip.id = 'draw-hidden-chip'; hiddenChip.type = 'button'; hiddenChip.className = 'hidden';
+const hiddenChip = mk('button'); hiddenChip.id = 'draw-hidden-chip'; hiddenChip.type = 'button'; hiddenChip.className = HIDDEN_CHIP + ' hidden';
 hiddenChip.title = 'แสดงรูปวาดทั้งหมด'; hiddenChip.textContent = 'ซ่อนรูปวาดอยู่ · กดเพื่อแสดง';
 hiddenChip.onclick = (e: MouseEvent) => { e.stopPropagation(); setAllHidden(false); };
 $('chart-wrap').appendChild(hiddenChip);

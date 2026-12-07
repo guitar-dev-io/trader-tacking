@@ -12,6 +12,7 @@ import { def } from '../pt';
 import { drawings, drawingsKey, loadDrawingsFor, saveDrawings, saveDrawingsFor, setDrawings } from './drawings';
 import { closeFly, pushHistory, renderLayers, uid } from './draw';
 import { FLY, FLY_ITEM } from '../ui/chrome/draw-tools';
+import { MODAL, MODAL_BOX, MODAL_H } from '../ui/chrome/dialog';
 import { countDrawings, fileName, forSymbol, makeFile, merge, parseFile, toChart, type DrawingsFile, type IoDrawing } from '../core/drawings-io';
 import { PINE_SUPPORTED, pinePaneScripts, toPine, type PineIndicator } from '../core/pine-export';
 import { indName, inds } from './ind-chart';
@@ -166,10 +167,12 @@ function openPine(): void {
 }
 
 // ---------------------------------------------------------------- UI
+/** the import / export dialogs' content (built as HTML strings below) */
+const IO = 'io-modal [&_p]:my-1.5 [&_p]:leading-[1.5] [&_.io-en]:text-[12px] [&_.io-en]:leading-[1.5] [&_.io-en]:text-muted-foreground [&_.io-warn]:flex [&_.io-warn]:items-start [&_.io-warn]:gap-2 [&_.io-warn]:rounded-lg [&_.io-warn]:bg-warn-bg [&_.io-warn]:px-2.5 [&_.io-warn]:py-2 [&_.io-warn]:text-warn-fg [&_.io-note]:flex [&_.io-note]:items-start [&_.io-note]:gap-1.5 [&_.io-note]:text-[12px] [&_.io-note]:text-muted-foreground [&_.warn]:text-warn-fg [&_.io-steps]:mt-1 [&_.io-steps]:mb-2 [&_.io-steps]:pl-5 [&_.io-steps]:leading-[1.7] [&_.io-code]:h-[280px] [&_.io-code]:w-full [&_.io-code]:resize-y [&_.io-code]:rounded-lg [&_.io-code]:border [&_.io-code]:bg-surface-2 [&_.io-code]:px-2.5 [&_.io-code]:py-2 [&_.io-code]:font-mono [&_.io-code]:text-[12px] [&_.io-code]:leading-[1.5] [&_.io-code]:whitespace-pre [&_.io-code]:text-foreground [&_.io-acts]:mt-2.5 [&_.io-acts]:flex [&_.io-acts]:flex-wrap [&_.io-acts]:gap-2 [&_.io-acts_button]:inline-flex [&_.io-acts_button]:items-center [&_.io-acts_button]:gap-1.5 [&_.io-acts_button]:rounded-lg [&_.io-acts_button]:px-3 [&_.io-acts_button]:py-[7px]';
 function modal(id: string, title: string, body: string, wide = false): HTMLElement {
   let m = document.getElementById(id);
-  if (!m) { m = mk('div'); m.id = id; m.className = 'modal hidden io-modal'; document.body.appendChild(m); }
-  m.innerHTML = `<div class="modal-box${wide ? ' wide' : ''}"><div class="modal-h"><span>${esc(title)}</span><button class="x" data-close aria-label="ปิด">${ICON.svg('x', 16)}</button></div>${body}</div>`;
+  if (!m) { m = mk('div'); m.id = id; m.className = MODAL + ' hidden ' + IO; document.body.appendChild(m); }
+  m.innerHTML = `<div class="${MODAL_BOX}${wide ? ' wide' : ''}"><div class="${MODAL_H}"><span>${esc(title)}</span><button class="x" data-close aria-label="ปิด">${ICON.svg('x', 16)}</button></div>${body}</div>`;
   m.querySelectorAll<HTMLElement>('[data-close]').forEach((b) => (b.onclick = () => m!.classList.add('hidden')));
   m.onclick = (e) => { if (e.target === m) m!.classList.add('hidden'); };
   m.classList.remove('hidden');

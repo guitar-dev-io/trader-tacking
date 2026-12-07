@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MODAL, MODAL_BOX, MODAL_H } from '../chrome/dialog';
   // Settings of ONE indicator instance: inputs (with ranges), per-line colour / width / shown, levels (e.g. 70 / 30),
   // pane (own pane or shared with another indicator), visibility; "save as default for this indicator".
   // Works on a copy: nothing changes until ตกลง. Opened from the legend (gear) — src/chart/ind-chart.ts.
@@ -30,9 +31,9 @@
 
 <svelte:window onkeydown={onKey} />
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="modal ind-set" onclick={(e) => { if (e.target === e.currentTarget) api.cancel(); }}>
-  <div class="modal-box mobile:max-h-screen mobile:w-screen mobile:rounded-none" role="dialog" aria-modal="true" aria-label={'ตั้งค่า ' + api.title}>
-    <div class="modal-h"><span><Icon name="settings" /> {api.title}</span><button class="x" aria-label="ปิด" onclick={api.cancel}><Icon name="x" /></button></div>
+<div class="{MODAL} ind-set" onclick={(e) => { if (e.target === e.currentTarget) api.cancel(); }}>
+  <div class={MODAL_BOX} role="dialog" aria-modal="true" aria-label={'ตั้งค่า ' + api.title}>
+    <div class={MODAL_H}><span><Icon name="settings" /> {api.title}</span><button class="x" aria-label="ปิด" onclick={api.cancel}><Icon name="x" /></button></div>
     {#if d}<p class="is-desc -mt-1 mb-1.5 text-sm text-muted-foreground">{d.nameTh} — {d.desc}</p>{/if}
     {#if api.notes.length}<div class="is-notes [&_p]:my-1 [&_p]:rounded-md [&_p]:bg-warn-bg [&_p]:px-2 [&_p]:py-1 [&_p]:text-sm [&_p]:text-warn-fg">{#each api.notes as n}<p><Icon name="info" size={13} /> {n}</p>{/each}</div>{/if}
 

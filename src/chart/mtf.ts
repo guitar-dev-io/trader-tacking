@@ -17,7 +17,7 @@ import { hub, linkChart, chipInfo } from './link';
 import { LINK_COLORS, defaultOverlayTfs, htfOverlay, nextGroup, normGroup, type HtfOverlay, type LinkGroup } from '../core/mtf-link';
 import { acquire, release, type Feed } from '../pages/dashboard/feeds';
 import { chartAccount } from '../app/accounts';
-import { TB, POPX_INLINE } from '../ui/chrome/shell';
+import { POPX_INLINE, MTF_ROW, MTF_PANE, MTF_HEAD, MTF_CHART_WRAP, MTF_TREND, MTF_BADGE, MTF_BTN, HTF_BTN, LINK_BTN, withState } from '../ui/chrome/shell';
 
 type Tf = { label: string; type: number; sec: number };
 type Analysis = ReturnType<typeof AN.analyze>;
@@ -35,20 +35,20 @@ export const MTF = (() => {
   let candles: Candle[] = [], bars: Candle[] = [], A: Analysis | null = null, pending = false, hoverT: number | null = null, mdirty = true, err = '';
 
   // ---------------- layout
-  const row = mk('div'); row.id = 'chart-row';
+  const row = mk('div'); row.id = 'chart-row'; row.className = MTF_ROW;
   $('chart-wrap').before(row); row.appendChild($('chart-wrap'));
-  const pane = mk('div'); pane.id = 'mtf-pane'; pane.className = 'hidden';
-  pane.innerHTML = `<div class="mtf-head"><b id="mtf-title"></b><span id="mtf-trend"></span><span class="grow"></span>
+  const pane = mk('div'); pane.id = 'mtf-pane'; pane.className = MTF_PANE + ' hidden';
+  pane.innerHTML = `<div class="${MTF_HEAD}"><b id="mtf-title"></b><span id="mtf-trend" class="${MTF_TREND}"></span><span class="grow"></span>
     <select id="mtf-tf" title="Timeframe ใหญ่"><option value="auto">อัตโนมัติ</option>${TFS.map((t: Tf) => `<option value="${t.type}">${t.label}</option>`).join('')}</select>
     <label class="chk" title="วาดโซนของ TF ใหญ่ลงบนกราฟหลัก"><input type="checkbox" id="mtf-zones"> โซน</label>
     <label class="chk" title="เส้น Swing High/Low ล่าสุดของ TF ใหญ่บนกราฟหลัก"><input type="checkbox" id="mtf-levels"> สวิง</label>
     <button id="mtf-x" class="${POPX_INLINE}" title="ปิด" aria-label="ปิด">${ICON.svg('x', 16)}</button></div>
-    <div id="mtf-chart-wrap"><div id="mtf-chart"></div><div id="mtf-msg" class="hidden"></div></div>`;
+    <div id="mtf-chart-wrap" class="${MTF_CHART_WRAP}"><div id="mtf-chart"></div><div id="mtf-msg" class="hidden"></div></div>`;
   row.appendChild(pane);
-  $('an-btn').closest('.dropdown').insertAdjacentHTML('afterend', `<button id="mtf-btn" class="${TB}" title="ดูหลาย Timeframe (top-down)"><i>${ICON.svg('layers', 16)}</i>MTF</button>`);
+  $('an-btn').closest('.dropdown').insertAdjacentHTML('afterend', `<button id="mtf-btn" class="${MTF_BTN}" title="ดูหลาย Timeframe (top-down)"><i>${ICON.svg('layers', 16)}</i>MTF</button>`);
   $('trend-badge').insertAdjacentHTML('afterend', '<span id="mtf-badge"></span>');
-  $('mtf-btn').insertAdjacentHTML('afterend', `<button id="htf-btn" class="${TB}" title="โซน/โครงสร้างของ TF ใหญ่ (เช่น 4H + 1D บนกราฟ 15m) แสดงจาง ๆ บนกราฟนี้ พร้อมป้าย TF"><i>${ICON.svg('layers', 16)}</i>HTF</button>`
-    + `<button id="link-btn" class="${TB} link-chip"><i>${ICON.svg('link', 16)}</i><b id="link-g"></b></button>`);
+  $('mtf-btn').insertAdjacentHTML('afterend', `<button id="htf-btn" class="${HTF_BTN}" title="โซน/โครงสร้างของ TF ใหญ่ (เช่น 4H + 1D บนกราฟ 15m) แสดงจาง ๆ บนกราฟนี้ พร้อมป้าย TF"><i>${ICON.svg('layers', 16)}</i>HTF</button>`
+    + `<button id="link-btn" class="${LINK_BTN}"><i>${ICON.svg('link', 16)}</i><b id="link-g"></b></button>`);
 
   const mch: any = LightweightCharts.createChart($('mtf-chart'), {
     autoSize: true,
@@ -141,8 +141,8 @@ export const MTF = (() => {
     const b = $('mtf-badge'), t = $('mtf-trend');
     if (!cfg.on || !A) { b.textContent = ''; b.className = ''; t.textContent = ''; return; }
     const tr = A.lastTrend, txtT = tr === 1 ? '▲ ขาขึ้น' : tr === -1 ? '▼ ขาลง' : '◆ ไซด์เวย์', cls = tr === 1 ? 'up' : tr === -1 ? 'down' : 'flat';
-    b.textContent = `${tfo().label} ${tr === 1 ? '▲' : tr === -1 ? '▼' : '◆'}`; b.className = 'tbadge ' + cls; b.title = `เทรนด์ ${tfo().label}: ${txtT}`;
-    t.textContent = txtT; t.className = cls;
+    b.textContent = `${tfo().label} ${tr === 1 ? '▲' : tr === -1 ? '▼' : '◆'}`; b.className = withState(MTF_BADGE, cls); b.title = `เทรนด์ ${tfo().label}: ${txtT}`;
+    t.textContent = txtT; t.className = withState(MTF_TREND, cls);
     const lt = S.A ? S.A.lastTrend : 0;
     if (A && S.A && tr && lt && tr !== lt) b.title += ` — สวนกับ ${tf().label} (ระวังการเทรดสวนเทรนด์ใหญ่)`;
   }

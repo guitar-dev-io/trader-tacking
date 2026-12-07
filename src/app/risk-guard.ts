@@ -2,6 +2,7 @@
 // rules (src/core/risk-rules.ts, set in การตั้งค่า → กฎความเสี่ยง) are crossed: an in-app toast, a desktop notification
 // (skipped during the smart-alerts quiet hours) and a banner when the daily loss limit is reached / a cool-down runs.
 // INFORMATION ONLY: these warnings never place, change or close an order (orders are sent only by the user, through the confirmation window of app/trading.ts).
+import { RISK_BANNER } from '../ui/chrome/shell';
 import { toast } from '../ui/toast';
 import { store } from '../state';
 import { inQuiet } from '../core/alert-rules';
@@ -47,7 +48,7 @@ function banner(reports: RiskReport[]): void {
   const dismissed = store.get<string>('risk.bannerHidden', '');
   const key = `${dayKey()}|${kind}`;
   if (!bannerEl) {
-    bannerEl = document.createElement('div'); bannerEl.id = 'risk-banner'; bannerEl.className = 'hidden'; bannerEl.setAttribute('role', 'status');
+    bannerEl = document.createElement('div'); bannerEl.id = 'risk-banner'; bannerEl.className = RISK_BANNER + ' hidden'; bannerEl.setAttribute('role', 'status');
     document.body.appendChild(bannerEl);
   }
   if (!kind || dismissed === key) { bannerEl.classList.add('hidden'); bannerEl.dataset.kind = ''; return; }

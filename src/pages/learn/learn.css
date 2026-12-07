@@ -13,7 +13,6 @@
 
 /* ---- page layout */
 .lc { display: flex; height: 100%; min-height: 0; background: var(--bg); color: var(--text); }
-#pages .page[data-page="learn"], #pages .page[data-page="news"] { max-width: none; padding: 0; height: 100%; }
 
 
 /* lesson body: wider, comfortable reading (the old side-panel rules are scoped to #lessons too) */

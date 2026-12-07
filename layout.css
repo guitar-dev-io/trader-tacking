@@ -10,7 +10,6 @@ body.lay-side-auto:not(.mobile):not(.hide-side) #side { position: fixed; top: 38
 body.lay-side-auto.lay-side-peek:not(.mobile):not(.hide-side) #side { transform: none; }
 body.lay-side-auto:not(.mobile) #side-rail { display: none !important; }
 body.lay-side-auto.resizing:not(.mobile) #side { transition: none; }
-body.lay-side-auto:not(.mobile) #risk-banner, body.lay-focus:not(.mobile) #risk-banner { right: 70px; max-width: min(460px, calc(100vw - 90px)); }
 /* focus chart: only the chart (and its toolbar, so the Layout menu stays reachable) */
 body.lay-focus:not(.mobile) #side, body.lay-focus:not(.mobile) #side-rail, body.lay-focus:not(.mobile) #tools,
 body.lay-focus:not(.mobile) #bottombar, body.lay-focus #side-edge { display: none !important; }

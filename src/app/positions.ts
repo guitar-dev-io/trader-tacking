@@ -1,4 +1,5 @@
 import * as LightweightCharts from 'lightweight-charts';
+import { PNL_PILL, withState } from '../ui/chrome/shell';
 import type { SeriesMarker, Time } from 'lightweight-charts';
 import { def } from '../pt';
 import { toast } from '../ui/toast';
@@ -245,7 +246,7 @@ const POSITIONS = (() => {
   function pill() {
     const host = $('titlebar'); if (!host) return;
     if (!pillEl) {
-      pillEl = document.createElement('button'); pillEl.id = 'pnl-pill'; pillEl.className = 'hidden'; pillEl.type = 'button';
+      pillEl = document.createElement('button'); pillEl.id = 'pnl-pill'; pillEl.className = PNL_PILL + ' hidden'; pillEl.type = 'button';
       pillEl.onclick = () => { const b = document.querySelector('#tabs [data-tab="market"]') as HTMLElement | null; if (b) b.click(); setTimeout(() => { const e = $('positions-panel'); if (e) e.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60); };
       host.insertBefore(pillEl, $('net') || null);
     }
@@ -257,7 +258,7 @@ const POSITIONS = (() => {
     const txt = `${n} ไม้ · ${M.fmtMoney(fl, c)}`;
     if (pillEl.dataset.t !== txt) {
       pillEl.dataset.t = txt;
-      pillEl.className = 'pnl-' + (M.signCls(fl) || 'flat');
+      pillEl.className = withState(PNL_PILL, 'pnl-' + (M.signCls(fl) || 'flat'));
       pillEl.textContent = txt;
       pillEl.title = `กำไร/ขาดทุนลอยตัวของออเดอร์ที่เปิดอยู่ (รวม swap)${M.isCentCurrency(c) ? ' · ' + M.usdEquivalent(fl, c) : ''} — กดเพื่อดูรายละเอียด`;
     }

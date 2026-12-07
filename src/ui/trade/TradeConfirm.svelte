@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MODAL, MODAL_BOX, MODAL_H } from '../chrome/dialog';
   // The confirmation window every order goes through (app/trading.ts): lists each order, the account and DEMO/LIVE,
   // total lots, and only then "ยืนยัน". Cancel sends nothing. After sending it becomes the per-order result table.
   // Also the rules screen shown before trading can be switched on (accept → the main process records the version).
@@ -19,9 +20,9 @@
   const close = () => { if (m && m.state !== 'sending') t().cancel(); };
 </script>
 {#if m}
-  <div class="modal trade-modal z-[80]" data-trade-modal={m.state}>
-    <div class="modal-box wide" role="dialog" aria-modal="true" aria-labelledby="tc-title">
-      <div class="modal-h flex-wrap gap-2"><span id="tc-title" class="flex items-center gap-1.5"><Icon name="list-checks" size={15} /> {m.title}</span>
+  <div class={cn(MODAL, 'trade-modal z-[80]')} data-trade-modal={m.state}>
+    <div class="{MODAL_BOX} wide" role="dialog" aria-modal="true" aria-labelledby="tc-title">
+      <div class="{MODAL_H} flex-wrap gap-2"><span id="tc-title" class="flex items-center gap-1.5"><Icon name="list-checks" size={15} /> {m.title}</span>
         <Badge variant={m.demo ? 'warn' : 'destructive'} class="tc-acct {m.demo ? 'demo' : 'live'} text-xs" data-acct={m.demo ? 'demo' : 'live'}>{m.account} · {m.demo ? 'DEMO' : 'LIVE (บัญชีจริง)'}</Badge></div>
       {#if m.blocked}<div class="tc-blocked my-1.5 flex items-center gap-1.5 rounded-md bg-bad-bg px-2.5 py-1.5 text-sm text-bad-fg" role="alert" data-blocked><Icon name="triangle-alert" size={14} /> {m.blocked}</div>{/if}
       <div class="overflow-hidden rounded-lg border">
@@ -53,9 +54,9 @@
   </div>
 {/if}
 {#if $tradeRules}
-  <div class="modal trade-modal z-[80]" data-trade-rules>
-    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="tr-title">
-      <div class="modal-h"><span id="tr-title" class="flex items-center gap-1.5"><Icon name="shield-check" size={15} /> ข้อกำหนดการส่งออเดอร์</span></div>
+  <div class={cn(MODAL, 'trade-modal z-[80]')} data-trade-rules>
+    <div class={MODAL_BOX} role="dialog" aria-modal="true" aria-labelledby="tr-title">
+      <div class={MODAL_H}><span id="tr-title" class="flex items-center gap-1.5"><Icon name="shield-check" size={15} /> ข้อกำหนดการส่งออเดอร์</span></div>
       <div class="rounded-lg border bg-muted px-3 py-1">{#each TRADE_TERMS as p}<p class="tr-p my-2 text-[12.5px] leading-normal">{p}</p>{/each}</div>
       <div class="row end"><Button variant="outline" data-act="decline" onclick={() => ui.trading?.answerTerms(false)}>ไม่ยอมรับ</Button><span class="flex-1"></span>
         <Button class="primary" data-act="accept" onclick={() => ui.trading?.answerTerms(true)}>ฉันอ่านและยอมรับ</Button></div>

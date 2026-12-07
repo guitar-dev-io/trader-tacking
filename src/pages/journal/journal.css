@@ -10,6 +10,5 @@
 
 /* ---------------- journal v2: trade drawer, insights, quick-tag toast ---------------- */
 @keyframes jr-dr-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-.toast.jr-qt { display: flex; align-items: center; gap: 8px; }
 .toast.jr-qt .jr-qt-b { margin-left: auto; border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 6px; padding: 3px 10px; font-size: 12px; cursor: pointer; white-space: nowrap; }
 .toast.jr-qt .jr-qt-x { border: none; background: transparent; color: inherit; cursor: pointer; padding: 2px; display: inline-flex; }

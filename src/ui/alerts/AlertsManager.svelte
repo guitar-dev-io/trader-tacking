@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MODAL, MODAL_BOX, MODAL_H } from '../chrome/dialog';
   // Smart-alerts manager (modal): presets for the open symbol/timeframe, the rule list (on/off, one-shot vs repeat,
   // cooldown, delete), delivery settings + quiet hours, and the history of fired alerts (click = jump the chart).
   // State: alertsUI in src/app/smart-alerts.ts. Nothing here trades.
@@ -40,9 +41,9 @@
 <svelte:window onkeydown={v.open ? onKey : undefined} />
 {#if v.open}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="modal salerts-modal" onclick={(e) => { if (e.target === e.currentTarget) api.close(); }}>
-    <div class="modal-box wide" role="dialog" aria-modal="true" aria-label="จัดการการแจ้งเตือน">
-      <div class="modal-h"><span><Icon name="bell" /> การแจ้งเตือนอัจฉริยะ · {v.symbol} {v.tf}</span>
+  <div class="{MODAL} salerts-modal" onclick={(e) => { if (e.target === e.currentTarget) api.close(); }}>
+    <div class="{MODAL_BOX} wide" role="dialog" aria-modal="true" aria-label="จัดการการแจ้งเตือน">
+      <div class={MODAL_H}><span><Icon name="bell" /> การแจ้งเตือนอัจฉริยะ · {v.symbol} {v.tf}</span>
         <button class="x" aria-label="ปิด" onclick={api.close}><Icon name="x" /></button></div>
       <div class="sa-tabs mb-2 flex flex-wrap gap-1 border-b" role="tablist">
         <Button variant="ghost" size="sm" role="tab" aria-selected={tab === 'rules'} class={cn('-mb-px rounded-none border-0 border-b-2 border-transparent px-2.5 py-1.5 text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground', tab === 'rules' && 'on border-primary text-foreground')} onclick={() => (tab = 'rules')}><Icon name="list-checks" /> กฎ ({v.rules.length})</Button>

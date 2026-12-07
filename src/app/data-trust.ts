@@ -2,6 +2,7 @@
 // a warning when it is N× its recent median, time since the last tick, market open / closed / weekend / holiday,
 // the data source), gap scanning for the chip tooltip, and ui.trust for analysis / alerts: when the prices are not live they
 // say so instead of acting as if they were.
+import { TRUST, withState } from '../ui/chrome/shell';
 import { def } from '../pt';
 import { ui } from '../ui/registry';
 import { connStatus } from '../state';
@@ -45,14 +46,14 @@ const note = (symbol: string = S.symbol): string | null => DT.trustNote(get(symb
 const medianSpread = (symbol: string = S.symbol): number | null => DT.median(spreads.get(symbol) || []);
 
 // ------------------------------------------------------------------ chip
-$('sym-title').insertAdjacentHTML('beforeend', '<span id="trust-chip" class="trust-chip" role="status"></span>');
+$('sym-title').insertAdjacentHTML('beforeend', `<span id="trust-chip" class="${TRUST}" role="status"></span>`);
 const STATE_SHORT: Record<DT.MarketState, string> = { open: 'เปิด', closed: 'ปิด', weekend: 'ปิด ส.–อา.', holiday: 'วันหยุด', unknown: '?' };
 function render(): void {
   const c = $('trust-chip'); if (!c) return;
   const t = get(), d = S.digits[S.symbol] ?? 2;
   const sp = t.spread.spread != null ? fmt(t.spread.spread, d) : '—';
   const age = t.ageSec == null ? 'ไม่มีราคา' : DT.fmtAge(t.ageSec);
-  c.className = 'trust-chip ' + t.level + (t.spread.wide ? ' wide' : '');
+  c.className = withState(TRUST, t.level + (t.spread.wide ? ' wide' : ''));
   c.dataset.state = t.state; c.dataset.live = String(t.live);
   c.innerHTML = `<i class="dot"></i><b>${t.live ? 'สด' : t.state === 'open' ? 'ไม่สด' : STATE_SHORT[t.state]}</b><span>สเปรด ${sp}${t.spread.wide ? ' ⚠' : ''}</span><span>${age}</span><span class="src">${t.source}</span>`;
   c.title = [

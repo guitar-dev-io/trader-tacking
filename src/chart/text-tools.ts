@@ -1,4 +1,5 @@
 // see the comment below
+import { TXE, TXS, TXT_BAR, CTX_MENU, NOTES_POP, NOTES_BTN } from '../ui/chrome/text-tools-ui';
 import { def } from '../pt';
 import { view } from '../state';
 import { toast } from '../ui/toast';
@@ -132,7 +133,7 @@ export const TXT = (() => {
   let ed: { box: HTMLElement; ta: HTMLTextAreaElement; commit: () => void; cancel: () => void; outside: (e: PointerEvent) => void } | null = null;
   function close(): void { if (ed) { ed.box.remove(); document.removeEventListener('pointerdown', ed.outside, true); ed = null; } }
   function styleBar(s: Partial<Style>, opts: { noSize?: boolean } = {}): string {
-    return `<div class="txs">
+    return `<div class="${TXS}">
       ${opts.noSize ? '' : `<div class="txs-seg" role="group" aria-label="ขนาด">${SIZES.map(([n, v]) => `<button data-sz="${v}" class="${s.size === v ? 'on' : ''}" title="ขนาด ${v}px">${n}</button>`).join('')}</div>`}
       <div class="txs-sw">${SWATCH.map((c) => `<button data-col="${c}" class="${(s.color || '').toLowerCase() === c ? 'on' : ''}" style="--c:${c}" title="${c}"></button>`).join('')}<input type="color" data-colin value="${(s.color || '#ffffff').slice(0, 7)}" title="สีอื่น"></div>
       ${opts.noSize ? '' : `<div class="txs-seg">
@@ -161,7 +162,7 @@ export const TXT = (() => {
     close();
     const kind = o.kind || 'text', d = o.existing || o.target || null;
     const s: Partial<Style> = kind === 'label' ? { color: (d && d.color) || '#ffffff' } : d ? { ...st(d), ...(d.size == null ? { size: 13 } : {}) } : { ...last, ...(kind === 'callout' ? { border: true } : {}) };
-    const box = mk('div'); box.className = 'txe' + (mobile() ? ' txe-sheet' : '');
+    const box = mk('div'); box.className = TXE + (mobile() ? ' txe-sheet' : '');
     const title = ({ text: d ? 'แก้ข้อความ' : 'ข้อความ', callout: d ? 'แก้โน้ตชี้จุด' : 'โน้ตชี้จุด', label: 'ข้อความบนรูปวาด' } as Record<string, string>)[kind];
     box.innerHTML = `<div class="txe-h"><b>${ic(kind === 'callout' ? 'callout' : 'type', 15)}${title}</b><span class="muted">Ctrl/⌘+Enter บันทึก · Esc ยกเลิก</span></div>
       ${kind === 'label' ? styleBar(s, { noSize: true }) : styleBar(s)}
@@ -222,7 +223,7 @@ export const TXT = (() => {
   }
 
   // ---- floating toolbar for the selected drawing
-  const bar = mk('div'); bar.className = 'txt-bar hidden';
+  const bar = mk('div'); bar.className = TXT_BAR + ' hidden';
   let barFor: Drawing | null = null, barKey = '';
   function applyTo(d: Drawing, patch: Partial<Style>): void {
     hook.pushHistory(); Object.assign(d, patch);
@@ -276,7 +277,7 @@ export const TXT = (() => {
   }
 
   // ---- right-click / long-press menu: "บันทึกราคา"
-  const menu = mk('div'); menu.className = 'ctx-menu hidden';
+  const menu = mk('div'); menu.className = CTX_MENU + ' hidden';
   function closeMenu(): void { menu.classList.add('hidden'); }
   function openMenu(cx: number, cy: number, x: number, y: number): void {
     const p = hook.pointAt(x, y, false); if (!p) return;
@@ -349,7 +350,7 @@ export const TXT = (() => {
       badge();
     }
     function open(): void {
-      if (!pop) { pop = mk('div'); pop.id = 'notes-pop'; pop.className = 'notes-pop'; pop.addEventListener('pointerdown', (e) => e.stopPropagation()); }
+      if (!pop) { pop = mk('div'); pop.id = 'notes-pop'; pop.className = NOTES_POP; pop.addEventListener('pointerdown', (e) => e.stopPropagation()); }
       const p = pop; (mobile() ? document.body : $('chart-wrap')).appendChild(p);
       p.classList.toggle('np-sheet', mobile());
       render(); p.classList.remove('hidden'); setTimeout(() => (p.querySelector('textarea') as HTMLTextAreaElement).focus(), 0);
@@ -365,7 +366,7 @@ export const TXT = (() => {
   })();
   function addNotesButton(): void {
     const end = $('tb-end'); if (!end || $('notes-btn')) return;
-    const b = mk('button'); b.id = 'notes-btn'; b.className = 'ib'; b.title = 'โน้ตของฉัน (แยกตาม symbol)';
+    const b = mk('button'); b.id = 'notes-btn'; b.className = NOTES_BTN; b.title = 'โน้ตของฉัน (แยกตาม symbol)';
     b.innerHTML = ic('sticky-note', 18); b.onclick = (e: MouseEvent) => { e.stopPropagation(); NOTES.toggle(); };
     end.insertBefore(b, end.firstChild);
   }
