@@ -28,11 +28,13 @@
     if (isNew) api.addRule(r); else api.updateRule(r.id, r);
     done();
   }
+  import { Button } from '../../lib/components/ui/button';
+  import { BOX } from './ui';
 </script>
 
-<form class="sa-edit" novalidate data-edit={d.id} onsubmit={(e) => { e.preventDefault(); save(); }}>
-  <div class="sa-edit-h"><b>{api.kindName[d.kind]}</b> · {api.describe(d)}</div>
-  <div class="sa-grid">
+<form class="sa-edit {BOX}" novalidate data-edit={d.id} onsubmit={(e) => { e.preventDefault(); save(); }}>
+  <div class="sa-edit-h mb-1.5 text-sm [&_b]:text-primary"><b>{api.kindName[d.kind]}</b> · {api.describe(d)}</div>
+  <div class="sa-grid grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-2.5 gap-y-1.5 text-sm [&_input]:text-sm [&_select]:text-sm [&_label]:flex [&_label]:flex-col [&_label]:gap-0.5 [&_label]:text-muted-foreground [&_label.chk]:flex-row [&_label.chk]:items-center [&_label.chk]:gap-1.5 [&_label.chk]:text-foreground">
     {#if d.kind !== 'session' && d.kind !== 'news'}
       <label>Symbol <input name="symbol" bind:value={d.symbol} placeholder="* = ที่เปิดบนกราฟ"></label>
     {/if}
@@ -67,8 +69,8 @@
     {/if}
     <label>แจ้ง <select name="once" value={d.once ? 'once' : 'repeat'} onchange={(e) => (d.once = e.currentTarget.value === 'once')}><option value="repeat">ซ้ำได้</option><option value="once">ครั้งเดียว</option></select></label>
     <label>พักก่อนแจ้งซ้ำ (นาที) <input name="cooldownMin" type="number" min="0" max="1440" bind:value={d.cooldownMin}></label>
-    <label class="sa-wide">ชื่อ/โน้ต <input name="label" bind:value={d.label} placeholder="(ไม่บังคับ)"></label>
+    <label class="sa-wide col-span-full">ชื่อ/โน้ต <input name="label" bind:value={d.label} placeholder="(ไม่บังคับ)"></label>
   </div>
-  {#if err}<p class="sa-err" role="alert">{err}</p>{/if}
-  <div class="row end"><button type="button" onclick={done}>ยกเลิก</button><button class="primary" data-a="save-rule">{isNew ? 'เพิ่มกฎ' : 'บันทึก'}</button></div>
+  {#if err}<p class="sa-err mt-1.5 mb-0 text-sm text-down" role="alert">{err}</p>{/if}
+  <div class="row end mt-2 gap-1.5"><Button variant="outline" size="sm" onclick={done}>ยกเลิก</Button><Button type="submit" size="sm" class="primary" data-a="save-rule">{isNew ? 'เพิ่มกฎ' : 'บันทึก'}</Button></div>
 </form>

@@ -1,24 +1,5 @@
 /* Smart alerts (src/ui/alerts): manager modal, the compact block in the ราคา tab, the header news badge and the
    chart's news-marker tooltip. Theme colours only (style.css variables). */
-.sa-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 8px; flex-wrap: wrap; }
-.sa-tabs button { background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px 10px; color: var(--muted); }
-.sa-tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
-.salerts-modal h4 { display: flex; align-items: center; gap: 10px; }
-.sa-any { font-weight: 400; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; margin-left: auto; }
-.sa-presets { display: flex; flex-wrap: wrap; gap: 6px; }
-.sa-preset { font-size: 12px; padding: 4px 8px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); color: var(--text); }
-.sa-preset:hover { border-color: var(--accent); }
-.sa-note { font-size: 11px; margin: 6px 0; }
-.sa-rules, .sa-hist { list-style: none; margin: 0; padding: 0; }
-.sa-rules li { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--line); }
-.sa-rules li.off .sa-desc { opacity: .5; }
-.sa-desc { flex: 1; min-width: 0; font-size: 12px; }
-.sa-desc b { color: var(--accent); font-weight: 600; margin-right: 4px; }
-.sa-rules select { font-size: 12px; }
-.sa-cd { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-size: 12px; }
-.sa-cd input { width: 52px; }
-.sa-del { background: none; border: none; color: var(--muted); padding: 4px; }
-.sa-del:hover { color: var(--down); }
 .sa-jump { display: flex; gap: 8px; width: 100%; text-align: left; background: none; border: none; border-bottom: 1px solid var(--line); border-radius: 0; padding: 6px 4px; color: var(--text); font-size: 12px; align-items: baseline; }
 .sa-jump:hover { background: var(--bg); }
 .sa-t { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -33,25 +14,4 @@
 .news-tip { position: absolute; z-index: 6; pointer-events: none; max-width: 220px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 11px; box-shadow: 0 4px 16px var(--shadow); }
 .news-tip .muted { margin-top: 2px; }
 body.mobile .salerts-modal .modal-box { width: 100%; max-height: 100%; height: 100%; border-radius: 0; }
-body.mobile .sa-rules li { flex-wrap: wrap; }
-body.mobile .sa-desc { flex-basis: calc(100% - 40px); }
 body.mobile .sa-jump { flex-wrap: wrap; }
-/* rule editor + custom rule + calendar opt-in */
-.sa-ed { background: none; border: none; color: var(--muted); padding: 4px; }
-.sa-ed:hover, .sa-ed[aria-expanded="true"] { color: var(--accent); }
-.sa-rules li.sa-edit-li { display: block; border-bottom: 1px solid var(--line); padding: 0 4px 8px; }
-.sa-edit, .sa-edit-new { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
-.sa-edit-h { font-size: 12px; margin-bottom: 6px; }
-.sa-edit-h b { color: var(--accent); }
-.sa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 10px; font-size: 12px; }
-.sa-grid label { display: flex; flex-direction: column; gap: 2px; color: var(--muted); }
-.sa-grid label.chk { flex-direction: row; align-items: center; gap: 6px; color: var(--text); }
-.sa-grid .sa-wide { grid-column: 1 / -1; }
-.sa-grid input, .sa-grid select { font-size: 12px; }
-.sa-err { color: var(--down); font-size: 12px; margin: 6px 0 0; }
-.sa-edit .row.end { margin-top: 8px; gap: 6px; }
-.sa-edit button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.sa-custom { margin: 8px 0 2px; gap: 6px; align-items: center; font-size: 12px; }
-.sa-newsopt { margin: 8px 0; padding: 6px 8px; border: 1px dashed var(--line); border-radius: 8px; font-size: 12px; }
-.sa-newsopt.on { border-color: var(--warn); }
-.sa-newsopt p { font-size: 11px; margin: 4px 0 0; }
