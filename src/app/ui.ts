@@ -1,5 +1,7 @@
 import { def } from '../pt';
 import { back } from '../ui/back';
+import { closeToolFly, toolFlyOpen } from '../ui/chrome/draw-tools';
+import { POPX } from '../ui/chrome/shell';
 import { ui } from '../ui/registry';
 import { view } from '../state';
 import { ICON } from './icons';
@@ -70,7 +72,7 @@ import { REPLAY } from './learn';
     const p = $(id); if (!p) return;
     new MutationObserver(() => {
       if (p.querySelector(':scope > .pop-x')) return;
-      const x = mk('button'); x.className = 'pop-x'; x.innerHTML = ICON.svg('x', 16); x.setAttribute('aria-label', 'ปิด'); x.title = 'ปิด (Esc)';
+      const x = mk('button'); x.className = POPX; x.innerHTML = ICON.svg('x', 16); x.setAttribute('aria-label', 'ปิด'); x.title = 'ปิด (Esc)';
       x.onclick = (e) => { e.stopPropagation(); p.classList.add('hidden'); };
       p.prepend(x);
     }).observe(p, { childList: true });
@@ -81,7 +83,7 @@ import { REPLAY } from './learn';
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       qsa('.menu, .modal').forEach((m) => m.classList.add('hidden'));
-      qsa('#tools .fly').forEach((f) => f.remove());
+      closeToolFly();
     }
     if ((e.metaKey || e.ctrlKey) && e.key === '\\') { e.preventDefault(); setUI('side', !S.ui.side); }
   });
@@ -90,7 +92,7 @@ import { REPLAY } from './learn';
     if (back()) return;
     const open = [...qsa('.menu:not(.hidden), .modal:not(.hidden)')];
     if (open.length) open.forEach((m) => m.classList.add('hidden'));
-    else if (qs('#tools .fly')) qsa('#tools .fly').forEach((f) => f.remove());
+    else if (toolFlyOpen()) closeToolFly();
     else if (S.replay && typeof REPLAY !== 'undefined') REPLAY.exit();
     else if (S.ui.side && mobile) setUI('side', false);
     else vcg.minimize();

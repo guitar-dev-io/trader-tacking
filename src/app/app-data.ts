@@ -20,6 +20,7 @@ import type { Candle } from '../core/types';
 import { HAS_VCG } from '../platform/flags';
 import { chartAccount, chartOnOtherAccount, onChartAccount } from './accounts';
 import { isValidBar, validPrice } from '../core/candles';
+import { CHG, withState } from '../ui/chrome/shell';
 def({ loadChart: [() => loadChart], onChartMsg: [() => onChartMsg], onQuotesMsg: [() => onQuotesMsg], renderConnect: [() => renderConnect], desktopNotify: [() => desktopNotify], beep: [() => beep] });
 // Price Tracker renderer · data: chart loading, live quotes/watchlist, status, price alerts
 // ---------------------------------------------------------------- data loading
@@ -174,7 +175,7 @@ function updateHeader() {
   $('cur-sym').textContent = S.symbol;
   $('cur-bid').textContent = q ? fmt(q.bid) : '—';
   const c = $('cur-chg');
-  if (q && q.changePct != null) { c.textContent = `${q.change >= 0 ? '+' : ''}${fmt(q.change)} (${q.changePct >= 0 ? '+' : ''}${q.changePct.toFixed(2)}%)`; c.className = q.change >= 0 ? 'up' : 'down'; }
+  if (q && q.changePct != null) { c.textContent = `${q.change >= 0 ? '+' : ''}${fmt(q.change)} (${q.changePct >= 0 ? '+' : ''}${q.changePct.toFixed(2)}%)`; c.className = withState(CHG, q.change >= 0 ? 'up' : 'down'); }
   else c.textContent = '';
   document.title = q ? `${S.symbol} ${fmt(q.bid)} — Price Tracker` : 'Price Tracker';
 }

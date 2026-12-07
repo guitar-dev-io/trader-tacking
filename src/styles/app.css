@@ -43,11 +43,16 @@
 @source '../ui/**/*.svelte';
 @source '../pages/**/*.svelte';
 @source '../lib/**/*.{svelte,ts}';
+/* the chrome that is still built as HTML strings: class names there are utilities on purpose (shared constants live
+ * in src/ui/chrome/*.ts) */
+@source '../ui/chrome/*.{ts,svelte}';
+@source '../chart/drawings-transfer.ts';
 
-/* `m2:` = the phone layout (body.m2, set by src/app/mobile.ts) */
-@custom-variant m2 (&:where(body.m2 *));
 /* `mobile:` = the phone / tablet app build (body.mobile) */
 @custom-variant mobile (&:where(body.mobile *));
+/* `m2:` = the phone layout (body.m2, set by src/app/mobile.ts; always also body.mobile) — registered after `mobile:`
+ * so it wins where both set the same property */
+@custom-variant m2 (&:where(body.m2 *));
 
 /* `dark:` = the dark and the high-contrast themes (data-theme on <html>) */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *, [data-theme='contrast'], [data-theme='contrast'] *));

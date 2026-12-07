@@ -1,6 +1,7 @@
 import { def } from '../pt';
 import { ui } from '../ui/registry';
 import { view } from '../state';
+import { SRC_ROW } from '../ui/chrome/shell';
 import { toast } from '../ui/toast';
 import { ICON } from './icons';
 import { $, S, TC, TZ, esc, store, tf, mk } from './app-core';
@@ -100,7 +101,7 @@ function setSource(src: string) {
 function renderSourceSel() {
   // the plain <select> is kept for the phone "more" page; on desktop the source pill menu (SRC_UI) switches sources
   if (!$('src-sel')) {
-    ($('src-sel-home') || $('add-form')).insertAdjacentHTML('beforeend', `<div class="row src-row"><span class="muted">แหล่งข้อมูล</span>
+    ($('src-sel-home') || $('add-form')).insertAdjacentHTML('beforeend', `<div class="${SRC_ROW}"><span class="muted">แหล่งข้อมูล</span>
       <select id="src-sel" style="flex:1">${HAS_VCG ? '<option value="vcg">VCG (ราคาจริง)</option>' : ''}<option value="mt5">MT5 — โบรกเกอร์ใดก็ได้ (EA)</option><option value="demo">Demo — Binance (ฝึก)</option></select></div>`);
     $('src-sel').onchange = () => setSource($('src-sel').value);
   }

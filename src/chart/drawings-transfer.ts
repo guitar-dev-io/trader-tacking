@@ -10,7 +10,8 @@ import { toast } from '../ui/toast';
 import { view } from '../state';
 import { def } from '../pt';
 import { drawings, drawingsKey, loadDrawingsFor, saveDrawings, saveDrawingsFor, setDrawings } from './drawings';
-import { pushHistory, renderLayers, uid } from './draw';
+import { closeFly, pushHistory, renderLayers, uid } from './draw';
+import { FLY, FLY_ITEM } from '../ui/chrome/draw-tools';
 import { countDrawings, fileName, forSymbol, makeFile, merge, parseFile, toChart, type DrawingsFile, type IoDrawing } from '../core/drawings-io';
 import { PINE_SUPPORTED, pinePaneScripts, toPine, type PineIndicator } from '../core/pine-export';
 import { indName, inds } from './ind-chart';
@@ -194,11 +195,11 @@ $('tools').addEventListener('click', (e) => {
   if (!t.closest('#t-io')) return;
   e.stopPropagation();
   const g = $('t-io-g'), open = g.querySelector('.fly');
-  document.querySelectorAll('#tools .fly').forEach((f) => f.remove());
+  closeFly();
   if (open) return;
-  const fly = mk('div'); fly.className = 'fly io-menu'; fly.setAttribute('role', 'menu');
-  fly.innerHTML = MENU.map(([k, ic, name, hint]) => `<button data-io="${k}" role="menuitem">${ICON.svg(ic, 18)} ${name}<small>${k === 'export' ? esc(S.symbol) : hint}</small></button>`).join('')
-    + '<div class="io-menu-tip">ลากไฟล์ .json มาวางบนกราฟเพื่อนำเข้าได้ · drop a .json on the chart</div>';
+  const fly = mk('div'); fly.className = FLY + ' io-menu min-w-[290px] [&_small]:pl-3'; fly.setAttribute('role', 'menu');
+  fly.innerHTML = MENU.map(([k, ic, name, hint]) => `<button data-io="${k}" role="menuitem" data-slot="button" class="${FLY_ITEM}">${ICON.svg(ic, 18)} ${name}<small>${k === 'export' ? esc(S.symbol) : hint}</small></button>`).join('')
+    + '<div class="io-menu-tip mt-1 border-t px-2 pt-1.5 pb-0.5 text-xs leading-[1.4] text-muted-foreground">ลากไฟล์ .json มาวางบนกราฟเพื่อนำเข้าได้ · drop a .json on the chart</div>';
   g.appendChild(fly);
 });
 // drop a .json file on the chart → import

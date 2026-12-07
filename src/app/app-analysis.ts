@@ -10,6 +10,7 @@ import Analysis from '../ui/tabs/Analysis.svelte';
 import { analysisTick } from '../ui/tabs/analysis-view';
 import * as BT from '../core/backtest-stats';
 import { resolveCosts } from '../ui/backtest/costs';
+import { TREND, withState, ITEM, ITEM_CHK, GROUP } from '../ui/chrome/shell';
 
 // Price Tracker renderer · structure analysis: menu, run/render, signal notifications
 // ---------------------------------------------------------------- analysis menu
@@ -26,9 +27,9 @@ function openAnalysisMenu() {
   const menu = $('an-menu');
   if (!menu.classList.contains('hidden')) return closeMenus();
   closeMenus();
-  menu.innerHTML = '<div class="item" style="gap:6px;justify-content:flex-start"><button id="an-all">แสดงทั้งหมด</button><button id="an-none">ซ่อนทั้งหมด</button></div><div class="group">แสดงบนกราฟ</div>' +
-    AN_ITEMS.map(([k, t]) => `<label class="item"><input type="checkbox" data-k="${k}" ${S.an[k] ? 'checked' : ''}> ${t}</label>`).join('') +
-    `<div class="item"><span>Swing length (แท่ง)</span><input type="number" id="an-len" min="2" max="30" value="${S.an.swingLen}"></div>`;
+  menu.innerHTML = `<div class="${ITEM}" style="gap:6px;justify-content:flex-start"><button id="an-all">แสดงทั้งหมด</button><button id="an-none">ซ่อนทั้งหมด</button></div><div class="${GROUP}">แสดงบนกราฟ</div>` +
+    AN_ITEMS.map(([k, t]) => `<label class="${ITEM_CHK}"><input type="checkbox" data-k="${k}" ${S.an[k] ? 'checked' : ''}> ${t}</label>`).join('') +
+    `<div class="${ITEM}"><span>Swing length (แท่ง)</span><input type="number" id="an-len" min="2" max="30" value="${S.an.swingLen}"></div>`;
   menu.classList.remove('hidden');
   menu.querySelectorAll('input[data-k]').forEach((i) => (i.onchange = () => { S.an[i.dataset.k] = i.checked; store.set('an', S.an); runAnalysis(); }));
   const setAll = (v: boolean) => { AN_VIEW_KEYS.forEach((k) => { S.an[k] = v && k !== 'td'; }); store.set('an', S.an); runAnalysis(); closeMenus(); openAnalysisMenu(); };
@@ -66,8 +67,8 @@ function activeSignal() {
 // panels: src/ui/tabs/Analysis.svelte (mounted below); this keeps the header trend badge and re-renders them
 function renderAnalysis() {
   const A = S.A, badge = $('trend-badge');
-  if (!A) { badge.textContent = ''; badge.className = ''; }
-  else { const tr = A.lastTrend; badge.textContent = tr === 1 ? '▲ ขาขึ้น' : tr === -1 ? '▼ ขาลง' : '◆ ไซด์เวย์'; badge.className = tr === 1 ? 'up' : tr === -1 ? 'down' : 'flat'; }
+  if (!A) { badge.textContent = ''; badge.className = TREND; }
+  else { const tr = A.lastTrend; badge.textContent = tr === 1 ? '▲ ขาขึ้น' : tr === -1 ? '▼ ขาลง' : '◆ ไซด์เวย์'; badge.className = withState(TREND, tr === 1 ? 'up' : tr === -1 ? 'down' : 'flat'); }
   analysisTick.update((n) => n + 1); flushSync();
 }
 

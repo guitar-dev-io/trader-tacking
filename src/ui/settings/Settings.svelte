@@ -11,6 +11,7 @@
   import RefPriceToggle from './RefPriceToggle.svelte';
   import AccountsPanel from '../accounts/AccountsPanel.svelte';
   import { HAS_VCG } from '../../platform/flags';
+  import { PILL } from '../chrome/shell';
   import { S, store, THEME, setMainCfg } from '../../state';
   import { toast } from '../toast';
   import { ui } from '../registry';
@@ -292,7 +293,7 @@
       <section data-sec="source" class:hidden={section !== 'source'}>
         <div class="src-cards grid gap-2.5">
           {#if HAS_VCG}<div id="st-src-vcg" class={cn(CARD, src === 'vcg' && 'on border-primary/60')}>
-            <div class={CARD_H}><b class="text-[14px]"><Icon name="globe" />VCG Markets</b><span id="st-vcg-pill" class="src-pill {vcgPill[0]}">{vcgPill[1]}</span></div>
+            <div class={CARD_H}><b class="text-[14px]"><Icon name="globe" />VCG Markets</b><span id="st-vcg-pill" class="{PILL} {vcgPill[0]}">{vcgPill[1]}</span></div>
             <p class={CARD_P}>login ด้วยอีเมล + รหัสผ่านของ VCG ในหน้าเว็บของ VCG เอง · แอปไม่เห็นและไม่เก็บรหัสผ่าน · ใช้ได้ทั้ง Mac / Windows / Android</p>
             <div class={BTNS}>
               <Button variant={src !== 'vcg' ? 'default' : 'outline'} size="sm" class={USE} id="st-use-vcg" disabled={src === 'vcg' || !caps.vcg} onclick={() => useSrc('vcg')}>{src === 'vcg' ? '✓ ใช้อยู่' : 'ใช้ VCG'}</Button>
@@ -302,7 +303,7 @@
             </div>
           </div>{/if}
           <div id="st-src-mt5" class={cn(CARD, src === 'mt5' && 'on border-primary/60')}>
-            <div class={CARD_H}><b class="text-[14px]"><Icon name="monitor" />MT5 — โบรกเกอร์ของฉัน</b><span id="st-mt5-pill" class="src-pill {mt5Pill[0]}">{mt5Pill[1]}</span></div>
+            <div class={CARD_H}><b class="text-[14px]"><Icon name="monitor" />MT5 — โบรกเกอร์ของฉัน</b><span id="st-mt5-pill" class="{PILL} {mt5Pill[0]}">{mt5Pill[1]}</span></div>
             <div id="st-mt5-info" class={NET}>
               {#if !caps.mt5}ใช้ได้เฉพาะแอปบนคอม (Mac / Windows)
               {:else if m.connected}{@html ICON.html('circle-check', 15, 'up')}<b>{m.broker || ''}</b> ({m.server || ''}){m.login ? ' · #' + m.login : ''}{m.currency ? ' · ' + m.currency : ''} · {(m.symbols || []).length} symbol ใน Market Watch{#if (status.accounts || []).length > 1} · บัญชีหลักจาก {(status.accounts || []).length} บัญชี{/if}{#if (m.unknown || []).length}<br>{@html ICON.html('triangle-alert', 15, 'warn')}ไม่พบใน MT5: {m.unknown.join(', ')}{/if}
@@ -336,7 +337,7 @@
             </details>
           </div>
           <div id="st-src-demo" class={cn(CARD, src === 'demo' && 'on border-primary/60')}>
-            <div class={CARD_H}><b class="text-[14px]"><Icon name="graduation-cap" />Demo</b><span class="src-pill ok">ไม่ต้อง login</span></div>
+            <div class={CARD_H}><b class="text-[14px]"><Icon name="graduation-cap" />Demo</b><span class="{PILL} ok">ไม่ต้อง login</span></div>
             <p class={CARD_P}>ราคาจาก Binance สำหรับฝึก · XAUUSD ใช้ PAXG แทนทองคำ ราคาใกล้เคียงแต่ไม่เท่ากับโบรกเกอร์</p>
             <div class={BTNS}><Button variant='outline' size="sm" class={USE} id="st-use-demo" disabled={src === 'demo'} onclick={() => useSrc('demo')}>{src === 'demo' ? '✓ ใช้อยู่' : 'ใช้ Demo'}</Button><Button variant='outline' size="sm" id="st-open-guide" onclick={() => guide()}><Icon name="book-open" />คู่มือเริ่มต้น</Button></div>
           </div>

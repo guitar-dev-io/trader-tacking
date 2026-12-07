@@ -5,6 +5,7 @@ import { buildIndicators, buildMain, refreshPriceLines } from '../chart/chart';
 import { renderAnalysis } from './app-analysis';
 import { loadChart, renderAlerts, updateHeader } from './app-data';
 import * as logTab from '../ui/tabs/log';
+import { TF } from '../ui/chrome/shell';
 
 // Price Tracker renderer · tabs, lessons, logs, toolbar and start-up (loaded last of the app-*.js files)
 // ---------------------------------------------------------------- tabs, lessons, logs
@@ -20,7 +21,7 @@ logTab.init();
 
 // ---------------------------------------------------------------- toolbar
 function renderTfs() {
-  $('tfs').innerHTML = TFS.map((t) => `<button data-t="${t.type}" class="${t.type === S.tf ? 'active' : ''}">${t.label}</button>`).join('');
+  $('tfs').innerHTML = TFS.map((t) => `<button data-t="${t.type}" class="${TF}${t.type === S.tf ? ' active' : ''}">${t.label}</button>`).join('');
   $('tfs').querySelectorAll('button').forEach((b) => (b.onclick = () => { if (S.replay && ui.replay) ui.replay.exit(); S.tf = +b.dataset.t; store.set('tf', S.tf); renderTfs(); loadChart(); }));
 }
 $('ctype').value = S.ctype;

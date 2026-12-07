@@ -7,6 +7,7 @@ import { setSource } from '../../app/extras';
 import { isWin, osKeys } from '../os';
 import { HAS_VCG } from '../../platform/flags';
 import { accountsNow } from '../../app/accounts';
+import { SRC_PILL, SRC_MENU, withState } from '../chrome/shell';
 
 export const SRC_UI = (() => {
   const st = (): Record<string, any> => connStatus || {};
@@ -31,7 +32,7 @@ export const SRC_UI = (() => {
     const pill = document.getElementById('src-pill')!, r = pill.getBoundingClientRect();
     const cap = vcg.capabilities || {};
     const it = (k: string, icon: string, t: string, sub: string, dis?: boolean) => `<button role="menuitemradio" aria-checked="${S.source === k}" data-src="${k}" ${dis ? 'disabled' : ''}><i>${ICON.svg(icon, 20)}</i><span><b>${t}</b><small>${sub}</small></span>${S.source === k ? '<em>' + ICON.svg('check', 16) + '</em>' : ''}</button>`;
-    m = document.createElement('div'); m.id = 'src-menu'; m.setAttribute('role', 'menu');
+    m = document.createElement('div'); m.id = 'src-menu'; m.className = SRC_MENU; m.setAttribute('role', 'menu');
     m.innerHTML = (HAS_VCG ? it('vcg', 'globe', 'VCG Markets', 'ราคาจริงจากบัญชี VCG', !cap.vcg) : '')
       + (cap.mt5 ? it('mt5', 'monitor', 'MT5 โบรกเกอร์ของฉัน', 'EA ส่งออเดอร์ไม่ได้จนกว่าคุณจะเปิดเอง (ปิดไว้เป็นค่าเริ่มต้น)') : '')
       + it('demo', 'graduation-cap', 'Demo (ฝึก)', 'ไม่ต้อง login')
@@ -49,7 +50,7 @@ export const SRC_UI = (() => {
   function render() {
     const pill = document.getElementById('src-pill') as (HTMLElement & { _wired?: number }) | null; if (!pill) return;
     if (!pill._wired) { pill._wired = 1; pill.onclick = (e) => { e.stopPropagation(); menu(); }; }
-    const i = info(), cls = 'src-pill ' + i.cls;
+    const i = info(), cls = withState(SRC_PILL, i.cls);
     if (pill.className !== cls) pill.className = cls;
     if (pill.textContent !== i.t) pill.textContent = i.t;
     const h = document.getElementById('src-hint'); if (h && h.textContent !== i.hint) h.textContent = i.hint;

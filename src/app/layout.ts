@@ -3,6 +3,7 @@ import { onBack } from '../ui/back';
 import { isWin } from '../ui/os';
 import { view } from '../state';
 import { ICON } from './icons';
+import { GROUP, LAY_ITEM, LAY_NOTE, LAY_SEP } from '../ui/chrome/shell';
 import { $, store, qs, qsa, tgt, mk } from './app-core';
 import { onChartEvent } from '../chart/hooks';
 import { fitMain } from '../chart/fit';
@@ -50,18 +51,18 @@ function reset(): void {
 const btn = $('layout-btn'), menu = $('layout-menu');
 const mac = !isWin();
 const item = (lay: string, icon: string, text: string, extra = '', cls = '') =>
-  `<div class="item lay-item${cls ? ' ' + cls : ''}" data-lay="${lay}" role="${lay === 'focus' || lay.startsWith('panel-') ? 'menuitemcheckbox' : 'menuitem'}" tabindex="0">${ICON.html(icon, 16)}<span class="lay-t">${text}</span>${extra}</div>`;
+  `<div class="${LAY_ITEM}${cls ? ' ' + cls : ''}" data-lay="${lay}" role="${lay === 'focus' || lay.startsWith('panel-') ? 'menuitemcheckbox' : 'menuitem'}" tabindex="0">${ICON.html(icon, 16)}<span class="lay-t">${text}</span>${extra}</div>`;
 if (btn && menu) {
   btn.innerHTML = ICON.svg('panels-top-left', 18);
-  menu.innerHTML = `<div class="group">Layout</div>` +
+  menu.innerHTML = `<div class="${GROUP}">Layout</div>` +
     item('fit', 'scan', 'พอดีหน้าจอ', `<kbd>${mac ? '⌥R' : 'Alt+R'}</kbd>`) +
     item('focus', 'target', 'โฟกัสกราฟ', '<small>Esc ออก</small>') +
-    `<div class="group lay-desk">แถบด้านขวา</div>` +
+    `<div class="${GROUP} lay-desk">แถบด้านขวา</div>` +
     item('panel-default', 'panel-right', 'ปกติ', '', 'lay-desk') +
     item('panel-auto', 'panel-right-dashed', 'กราฟเต็มความกว้าง', '<small>ซ่อนแถบอัตโนมัติ — เลื่อนเมาส์ไปขอบขวา</small>', 'lay-desk lay-2l') +
     item('panel-wide', 'panel-right-close', 'แถบกว้าง', '', 'lay-desk') +
-    `<div class="lay-note lay-desk">ลากขอบซ้ายของแถบเพื่อปรับความกว้าง — แอปจำไว้</div>` +
-    `<div class="lay-sep"></div>` +
+    `<div class="${LAY_NOTE} lay-desk">ลากขอบซ้ายของแถบเพื่อปรับความกว้าง — แอปจำไว้</div>` +
+    `<div class="${LAY_SEP}"></div>` +
     item('reset', 'rotate-ccw', 'คืนค่าเริ่มต้น');
   const run = (k: string) => {
     if (k === 'fit') fit();

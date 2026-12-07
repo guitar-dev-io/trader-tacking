@@ -23,6 +23,7 @@ import IndicatorPicker from '../ui/indicators/IndicatorPicker.svelte';
 import IndicatorSettings from '../ui/indicators/IndicatorSettings.svelte';
 import type { Candle } from '../core/types';
 import './ind.css';
+import { LEGEND_ROW, LEGEND_IND, LEGEND_BADGE } from '../ui/chrome/shell';
 
 export type { Ind } from './ind-model';
 /** a user script (store 'scripts') */
@@ -365,7 +366,7 @@ export function renderLegend(param?: any): void {
   let html = '';
   if (bar) {
     const ch = bar.close - bar.open, cls = ch >= 0 ? 'up' : 'down';
-    html += `<div class="row"><b>${S.symbol} · ${tf().label}</b>
+    html += `<div class="${LEGEND_ROW}"><b>${S.symbol} · ${tf().label}</b>
       <span>O <span class="${cls}">${fmt(bar.open)}</span></span><span>H <span class="${cls}">${fmt(bar.high)}</span></span>
       <span>L <span class="${cls}">${fmt(bar.low)}</span></span><span>C <span class="${cls}">${fmt(bar.close)}</span></span>
       <span class="${cls}">${ch >= 0 ? '+' : ''}${fmt(ch)} (${((ch / bar.open) * 100).toFixed(2)}%)</span></div>`;
@@ -375,13 +376,13 @@ export function renderLegend(param?: any): void {
     const isC = ind.type === 'custom', d = defOf(ind);
     if (!isC && !d) continue;
     const err = isC && customOut.get(ind.id)?.error ? `<span class="err" title="${esc(customOut.get(ind.id)?.error)}">${ICON.html('triangle-alert', 12)}error</span>` : '';
-    const badges = (d && d.repaints ? `<span class="ind-badge" title="ค่าย้อนหลังของตัวนี้เปลี่ยนได้เมื่อมีแท่งใหม่ (วาดใหม่) — อย่าใช้ทดสอบย้อนหลัง">วาดใหม่</span>` : '') +
-      (d && d.volume ? (noVol ? '<span class="ind-badge warn" title="แหล่งราคานี้ไม่ส่งวอลุ่มมา">ไม่มีวอลุ่ม</span>' : S.source === 'mt5' ? '<span class="ind-badge" title="MT5 ส่ง tick volume (จำนวนครั้งที่ราคาเปลี่ยน) ไม่ใช่ปริมาณซื้อขายจริง">tick vol</span>' : '') : '') +
-      (d && d.secondary && !(secondary.get(ind.id)?.candles.length) ? '<span class="ind-badge warn" title="กำลังโหลดราคาของอีก symbol">รอข้อมูล</span>' : '');
+    const badges = (d && d.repaints ? `<span class="${LEGEND_BADGE}" title="ค่าย้อนหลังของตัวนี้เปลี่ยนได้เมื่อมีแท่งใหม่ (วาดใหม่) — อย่าใช้ทดสอบย้อนหลัง">วาดใหม่</span>` : '') +
+      (d && d.volume ? (noVol ? `<span class="${LEGEND_BADGE} warn" title="แหล่งราคานี้ไม่ส่งวอลุ่มมา">ไม่มีวอลุ่ม</span>` : S.source === 'mt5' ? '<span class="${LEGEND_BADGE}" title="MT5 ส่ง tick volume (จำนวนครั้งที่ราคาเปลี่ยน) ไม่ใช่ปริมาณซื้อขายจริง">tick vol</span>' : '') : '') +
+      (d && d.secondary && !(secondary.get(ind.id)?.candles.length) ? `<span class="${LEGEND_BADGE} warn" title="กำลังโหลดราคาของอีก symbol">รอข้อมูล</span>` : '');
     const g = ind.pane && d && d.placement === 'pane' ? order.indexOf(ind.pane) : -1;
     const mv = g >= 0 && order.length > 1 ? `<button data-act="up" title="ย้ายหน้าต่างขึ้น" aria-label="ย้ายหน้าต่างขึ้น" ${g === 0 ? 'disabled' : ''}>${ICON.svg('arrow-up', 13)}</button><button data-act="down" title="ย้ายหน้าต่างลง" aria-label="ย้ายหน้าต่างลง" ${g === order.length - 1 ? 'disabled' : ''}>${ICON.svg('arrow-down', 13)}</button>` : '';
     const nameCol = d && d.outputs[0] ? M.outColor(ind, d, d.outputs[0].key) : ind.color || 'var(--text)';
-    html += `<div class="row"><span class="ind${ind.hidden ? ' off' : ''}" data-id="${ind.id}"><b style="color:${ind.hidden ? 'var(--muted)' : nameCol}">${esc(indName(ind))}</b> ${ind.hidden ? '' : legendValues(ind, d, lastParam)} ${badges}${err}
+    html += `<div class="${LEGEND_ROW}"><span class="${LEGEND_IND}${ind.hidden ? ' off' : ''}" data-id="${ind.id}"><b style="color:${ind.hidden ? 'var(--muted)' : nameCol}">${esc(indName(ind))}</b> ${ind.hidden ? '' : legendValues(ind, d, lastParam)} ${badges}${err}
       <button data-act="eye" title="${ind.hidden ? 'แสดง' : 'ซ่อน'}" aria-label="${ind.hidden ? 'แสดง' : 'ซ่อน'}" aria-pressed="${ind.hidden ? 'true' : 'false'}">${ICON.svg(ind.hidden ? 'eye-off' : 'eye', 14)}</button>${mv}
       ${isC ? '<button data-act="code" title="แก้โค้ด">{ }</button>' : ''}<button data-act="edit" title="ตั้งค่า" aria-label="ตั้งค่า">${ICON.svg('settings', 14)}</button><button data-act="del" title="ลบ" aria-label="ลบ">${ICON.svg('x', 14)}</button></span></div>`;
   }

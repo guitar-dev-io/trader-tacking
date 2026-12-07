@@ -15,6 +15,8 @@ import { SETUP } from '../ui/setup/index';
 import { pages } from '../pages/registry';
 import { HAS_VCG } from '../platform/flags';
 import * as LAYOUT from './layout';
+import { SHEET, SHEET_BACK, SHEET_PANEL, SHEET_GRAB, SHEET_HEAD, SHEET_TITLE, SHEET_X, SHEET_BODY, M_TOOLS, M_ROW2, M_SWITCH, M_SEC, M_SEG, M_LIST, M_ADD, M_SYMS, M_NOTE,
+  M_CARET, M_TFROW, M_TFS, M_ACTS, M_DOTS, M_DRAW, M_PILL, M_PAGE_H, M_BACK, M_MORE, M_MORE_SEC, M_SRC, M_VER, M_NAV } from '../ui/chrome/mobile-ui';
 // Phone layout (Android app / narrow windows). The desktop UI is a TradingView-style workstation; on a phone we
 // re-arrange the same parts into a mobile shell instead of shrinking the desktop:
 //   header: symbol (tap → symbol sheet) · price · change · status dot
@@ -29,8 +31,8 @@ import * as LAYOUT from './layout';
 
   // ------------------------------------------------------------ bottom sheet
   const sheet = mk('div');
-  sheet.id = 'msheet'; sheet.className = 'hidden';
-  sheet.innerHTML = '<div class="ms-back"></div><div class="ms-panel"><div class="ms-grab"></div><div class="ms-head"><b class="ms-title"></b><button class="ms-x" aria-label="ปิด">' + ICON.svg('x', 20) + '</button></div><div class="ms-body"></div></div>';
+  sheet.id = 'msheet'; sheet.className = SHEET + ' hidden';
+  sheet.innerHTML = `<div class="${SHEET_BACK}"></div><div class="${SHEET_PANEL}"><div class="${SHEET_GRAB}"></div><div class="${SHEET_HEAD}"><b class="${SHEET_TITLE}"></b><button class="${SHEET_X}" aria-label="ปิด">${ICON.svg('x', 20)}</button></div><div class="${SHEET_BODY}"></div></div>`;
   document.body.appendChild(sheet);
   let borrowed: any = null, borrowedHome: any = null, watch: MutationObserver|null = null, onCloseCb: any = null;
   function closeSheet() {
@@ -70,13 +72,13 @@ import * as LAYOUT from './layout';
   // ------------------------------------------------------------ header + timeframe row
   const tb = $('titlebar');
   $('sym-title').insertAdjacentHTML('afterbegin', '');
-  $('cur-sym').insertAdjacentHTML('afterend', '<span class="m-caret">▾</span>');
+  $('cur-sym').insertAdjacentHTML('afterend', `<span class="${M_CARET}">▾</span>`);
   on($('sym-title'), 'click', () => openSymbols());
-  const row = mk('div'); row.id = 'mtfrow';
-  row.innerHTML = `<div class="m-tfs"></div><div class="m-acts">
+  const row = mk('div'); row.id = 'mtfrow'; row.className = M_TFROW;
+  row.innerHTML = `<div class="${M_TFS}"></div><div class="${M_ACTS}">
     <button data-m="ind" aria-label="อินดิเคเตอร์">${ICON.svg('fx', 20)}</button>
     <button data-m="an" aria-label="วิเคราะห์บนกราฟ">${ICON.svg('brain', 20)}</button>
-    <button data-m="opts" aria-label="ตัวเลือกกราฟ"><span class="m-dots">⋯</span></button></div>`;
+    <button data-m="opts" aria-label="ตัวเลือกกราฟ"><span class="${M_DOTS}">⋯</span></button></div>`;
   tb.after(row);
   // network warning: a thin strip under the timeframe row instead of squeezing the price header
   if ($('netbanner')) document.body.appendChild($('netbanner'));
@@ -90,8 +92,8 @@ import * as LAYOUT from './layout';
 
   // ------------------------------------------------------------ chart: draw button + active-tool pill
   const wrap = $('chart-wrap');
-  wrap.insertAdjacentHTML('beforeend', `<button id="m-draw" aria-label="เครื่องมือวาด">${ICON.svg('trend', 22)}</button>
-    <div id="m-pill" class="hidden"><span class="mp-ic"></span><span class="mp-t"></span><button class="mp-undo" aria-label="ย้อนกลับ">${ICON.svg('undo-2', 18)}</button><button class="mp-x" aria-label="เลิกวาด">${ICON.svg('x', 18)}</button></div>`);
+  wrap.insertAdjacentHTML('beforeend', `<button id="m-draw" class="${M_DRAW}" aria-label="เครื่องมือวาด">${ICON.svg('trend', 22)}</button>
+    <div id="m-pill" class="${M_PILL} hidden"><span class="mp-ic"></span><span class="mp-t"></span><button class="mp-undo" aria-label="ย้อนกลับ">${ICON.svg('undo-2', 18)}</button><button class="mp-x" aria-label="เลิกวาด">${ICON.svg('x', 18)}</button></div>`);
   on($('m-draw'), 'click', openTools);
   on(wrap.querySelector('.mp-x'), 'click', () => setTool('cursor'));
   on(wrap.querySelector('.mp-undo'), 'click', () => { undo(); view.dirty = true; });
@@ -105,9 +107,9 @@ import * as LAYOUT from './layout';
   onToolChange(() => syncPill());   // every tool change, incl. draw's own switch back to cursor
 
   function openTools() {
-    const body = openSheet('เครื่องมือวาด', `<div class="m-tools">${GROUPS.flat().filter((k) => TOOLS[k]).map((k) =>
+    const body = openSheet('เครื่องมือวาด', `<div class="${M_TOOLS}">${GROUPS.flat().filter((k) => TOOLS[k]).map((k) =>
       `<button data-t="${k}" class="${S.tool === k ? 'on' : ''}">${ICON.svg(TOOLS[k].icon, 22)}<span>${esc(TOOLS[k].name.split(' (')[0].split(' ·')[0])}</span></button>`).join('')}</div>
-      <div class="m-row2"><label class="m-switch"><input type="checkbox" id="m-magnet" ${S.magnet ? 'checked' : ''}> Magnet (ดูดเข้าราคา)</label>
+      <div class="${M_ROW2}"><label class="${M_SWITCH}"><input type="checkbox" id="m-magnet" ${S.magnet ? 'checked' : ''}> Magnet (ดูดเข้าราคา)</label>
       <button id="m-layers">รูปวาดทั้งหมด</button><button id="m-undo">${ICON.html('undo-2', 16)}ย้อน</button></div>`);
     body.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { setTool(b.dataset.t as ToolKind); closeSheet(); }));
     body.querySelector('#m-magnet').onchange = (e: Event) => { S.magnet = tgt(e).checked; store.set('magnet', S.magnet); const m = $('magnet'); if (m) m.checked = S.magnet; };
@@ -119,13 +121,13 @@ import * as LAYOUT from './layout';
   function openOptions() {
     const ct = $('ctype').value;
     const body = openSheet('ตัวเลือกกราฟ', `
-      <div class="m-sec">รูปแบบกราฟ</div>
-      <div class="m-seg">${[['candles', 'แท่งเทียน'], ['ha', 'Heikin Ashi'], ['bars', 'Bars'], ['line', 'เส้น'], ['area', 'Area']].map(([v, n]) => `<button data-ct="${v}" class="${ct === v ? 'on' : ''}">${n}</button>`).join('')}</div>
-      <div class="m-sec">ช่วงเวลา</div><div class="m-seg m-ranges"></div>
-      <div class="m-sec">สเกลราคา</div>
-      <div class="m-seg">${[['auto', 'อัตโนมัติ'], ['log', 'Log'], ['pct', '%']].map(([v, n]) => `<button data-sc="${v}">${n}</button>`).join('')}</div>
-      <div class="m-list">
-        <label class="m-switch"><input type="checkbox" data-chk="show-ask" ${$('show-ask').checked ? 'checked' : ''}> แสดงราคา Ask</label>
+      <div class="${M_SEC}">รูปแบบกราฟ</div>
+      <div class="${M_SEG}">${[['candles', 'แท่งเทียน'], ['ha', 'Heikin Ashi'], ['bars', 'Bars'], ['line', 'เส้น'], ['area', 'Area']].map(([v, n]) => `<button data-ct="${v}" class="${ct === v ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <div class="${M_SEC}">ช่วงเวลา</div><div class="${M_SEG} m-ranges"></div>
+      <div class="${M_SEC}">สเกลราคา</div>
+      <div class="${M_SEG}">${[['auto', 'อัตโนมัติ'], ['log', 'Log'], ['pct', '%']].map(([v, n]) => `<button data-sc="${v}">${n}</button>`).join('')}</div>
+      <div class="${M_LIST}">
+        <label class="${M_SWITCH}"><input type="checkbox" data-chk="show-ask" ${$('show-ask').checked ? 'checked' : ''}> แสดงราคา Ask</label>
         <button data-a="replay">${ICON.html('rewind', 18)}Bar Replay (ย้อนดูทีละแท่ง)</button>
         <button data-a="settings">${ICON.html('settings', 18)}ตั้งค่ากราฟ (สี, เส้นตาราง, Session, Fibo)</button>
         <button data-a="shot">${ICON.html('camera', 18)}บันทึกภาพกราฟ</button>
@@ -152,16 +154,16 @@ import * as LAYOUT from './layout';
     const syms = [...new Set([S.symbol, ...(S.symbols || []), ...Object.keys(S.quotes)])].filter(Boolean);
     const row = (s: string) => { const q = S.quotes[s]; const ch = q && isFinite(q.changePct) ? q.changePct : null;
       return `<button data-s="${esc(s)}" class="${s === S.symbol ? 'on' : ''}"><b>${esc(s)}</b><span class="ms-px">${q ? fmt(q.bid, q.digits) : '—'}</span><span class="${ch > 0 ? 'up' : ch < 0 ? 'down' : 'muted'}">${ch == null ? '' : (ch > 0 ? '+' : '') + ch.toFixed(2) + '%'}</span></button>`; };
-    const body = openSheet('เลือก Symbol', `<form class="m-add"><input placeholder="เพิ่ม symbol เช่น GBPUSD, BTCUSD" autocomplete="off" autocapitalize="characters"><button>เพิ่ม</button></form>
-      <div class="m-syms">${syms.map(row).join('')}</div><p class="muted m-note">แตะเพื่อเปิดกราฟ · จัดการรายการ/แจ้งเตือนราคาได้ที่แท็บ "ราคา"</p>`);
+    const body = openSheet('เลือก Symbol', `<form class="${M_ADD}"><input placeholder="เพิ่ม symbol เช่น GBPUSD, BTCUSD" autocomplete="off" autocapitalize="characters"><button>เพิ่ม</button></form>
+      <div class="${M_SYMS}">${syms.map(row).join('')}</div><p class="muted ${M_NOTE}">แตะเพื่อเปิดกราฟ · จัดการรายการ/แจ้งเตือนราคาได้ที่แท็บ "ราคา"</p>`);
     body.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => { switchSymbol(b.dataset.s); closeSheet(); goChart(); }));
     body.querySelector('.m-add').onsubmit = (e: any) => { e.preventDefault(); const v = tgt(e).querySelector('input').value.trim().toUpperCase(); if (!v) return; vcg.addSymbol(v); switchSymbol(v); closeSheet(); goChart(); };
   }
 
   // ------------------------------------------------------------ pages + bottom nav
   const side = $('side');
-  side.insertAdjacentHTML('afterbegin', '<div id="m-page-h"><button class="mph-back" aria-label="กลับ">‹</button><b class="mph-t"></b></div>');
-  side.insertAdjacentHTML('beforeend', `<div class="tab hidden" id="tab-more"><div class="m-more">
+  side.insertAdjacentHTML('afterbegin', `<div id="m-page-h" class="${M_PAGE_H}"><button class="${M_BACK}" aria-label="กลับ">‹</button><b class="mph-t"></b></div>`);
+  side.insertAdjacentHTML('beforeend', `<div class="tab hidden" id="tab-more"><div class="${M_MORE}">
     <button data-do="dash">${ICON.svg('chart-candlestick', 22)}<span><b>แดชบอร์ด</b><small>หลายกราฟพร้อมกัน + ข่าว ราคา Session</small></span></button>
     <button data-go="calc">${ICON.svg('calc', 22)}<span><b>คำนวณ lot / จุดเติม</b><small>ขนาดไม้จาก % ความเสี่ยง, SL เป็นจุด</small></span></button>
     <button data-do="news">${ICON.svg('newspaper', 22)}<span><b>ข่าวและปฏิทิน</b><small>FXStreet, Investing, Fed, ECB, BLS + ปฏิทินเศรษฐกิจ</small></span></button>
@@ -169,12 +171,12 @@ import * as LAYOUT from './layout';
     <button data-do="learn">${ICON.svg('graduation-cap', 22)}<span><b>ศูนย์การเรียนรู้</b><small>บทเรียน แท่งเทียน, Demand & Supply, MM + แบบฝึก</small></span></button>
     <button data-go="log">${ICON.svg('logs', 22)}<span><b>Log</b><small>สถานะการเชื่อมต่อ · ส่งให้ผู้พัฒนาเมื่อมีปัญหา</small></span><i id="m-logb"></i></button>
     <button data-do="settings">${ICON.svg('gear', 22)}<span><b>การตั้งค่า</b><small>เวลา, แจ้งเตือน, Session, ข้อมูล</small></span></button>
-    <div class="m-sec">การเชื่อมต่อ</div>
+    <div class="${M_MORE_SEC}">การเชื่อมต่อ</div>
     <button data-do="guide">${ICON.svg('book-open', 22)}<span><b>คู่มือเริ่มต้น</b><small>ติดตั้งแอป · วิธี login · เลือกแหล่งราคา</small></span></button>
-    <div class="m-src"></div>
+    <div class="${M_SRC}"></div>
     ${HAS_VCG ? `<button data-do="login">${ICON.svg('log-in', 22)}<span><b>เข้าสู่ระบบ VCG</b><small>เปิดหน้า login ของ VCG WebTrader</small></span></button>` : ''}
     <button data-do="reconnect">${ICON.svg('refresh-cw', 22)}<span><b>เชื่อมต่อใหม่</b><small>${HAS_VCG ? 'โหลดหน้า VCG ใหม่' : 'ต่อ EA ใน MT5 ใหม่'}</small></span></button>
-    <p class="muted m-ver"></p></div></div>`);
+    <p class="muted ${M_VER}"></p></div></div>`);
   const PAGES: Record<string, any> = { market: 'ราคา', analysis: 'วิเคราะห์', practice: 'ฝึกเทรด', calc: 'คำนวณ', log: 'Log', more: 'เพิ่มเติม' };
   const SUB: Record<string, any> = { calc: 1, log: 1 };
   let page: string = '';
@@ -205,7 +207,7 @@ import * as LAYOUT from './layout';
   // data source selector lives in the "more" page on phones
   const srcRow = $('src-sel') && $('src-sel').closest('.row'); if (srcRow) side.querySelector('.m-src').appendChild(srcRow);
 
-  const nav = mk('nav'); nav.id = 'mnav2';
+  const nav = mk('nav'); nav.id = 'mnav2'; nav.className = M_NAV;
   const NAV = [['chart', 'candles', 'กราฟ'], ['market', 'list', 'ราคา'], ['analysis', 'brain', 'วิเคราะห์'], ['learn', 'graduation-cap', 'เรียนรู้'], ['practice', 'play', 'ฝึก'], ['more', 'menu', 'เพิ่มเติม']];
   nav.innerHTML = NAV.map(([k, i, n]) => `<button data-nav="${k}">${ICON.svg(i, 22) || ''}<span>${n}</span>${k === 'more' ? '<i class="nb"></i>' : ''}</button>`).join('');
   document.body.appendChild(nav);

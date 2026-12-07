@@ -3,6 +3,10 @@
 // ./drawings.ts, chart prefs (FIB levels, candle colours, timezone) change through app-core setters, and the
 // modules loaded later (news, MTF, trade sim, calculator) are reached through the UI registry instead of PT.
 import { def } from '../pt';
+import { mount, flushSync } from 'svelte';
+import DrawTools from '../ui/chrome/DrawTools.svelte';
+import { drawTools, closeToolFly } from '../ui/chrome/draw-tools';
+import { ITEM, ITEM_CHK, GROUP } from '../ui/chrome/shell';
 import { ui } from '../ui/registry';
 import { pages } from '../pages/registry';
 import { view } from '../state';
@@ -83,45 +87,23 @@ const inkColor = (c?: string): string => { c = c || '#ffffff'; return /^#f{3}(f{
 const DEFAULT_COLOR: Partial<Record<ToolKind, string>> = { hline: '#f5a623', vline: '#9aa0ad', text: '#ffffff', arrowUp: '#26a69a', arrowDown: '#ef5350', brush: '#f5a623' };
 
 // ---------------------------------------------------------------- toolbar
+let toolsView: unknown = null;
 function buildToolbar(): void {
-  const tb = $('tools');
-  const btn = (name: ToolKind, cls = '') => `<button data-tool="${name}" class="${cls}" title="${TOOLS[name].name}${TOOLS[name].key ? ' (' + TOOLS[name].key + ')' : ''}">${ICON.svg(TOOLS[name].icon)}</button>`;
-  let h = '';
-  GROUPS.forEach((g, gi) => {
-    const cur = groupSel[gi];
-    h += `<div class="tg" data-g="${gi}">${btn(cur, S.tool === cur ? 'active' : '')}${g.length > 1 ? '<span class="more"></span>' : ''}</div>`;
-  });
-  h += '<div class="sep"></div>';
-  h += `<div class="tg"><button id="t-magnet" class="${S.magnet ? 'on' : ''}" title="Magnet: ดูดเข้าราคา OHLC">${ICON.svg('magnet')}</button></div>`;
-  h += `<div class="tg"><button id="t-lock" class="${S.locked ? 'on' : ''}" title="ล็อกรูปวาด (กันลาก/ลบโดยไม่ตั้งใจ)">${ICON.svg(S.locked ? 'lock' : 'unlock')}</button></div>`;
-  h += `<div class="tg"><button id="t-hide" class="${S.hidden ? 'on' : ''}" aria-pressed="${S.hidden ? 'true' : 'false'}" title="${S.hidden ? 'แสดงรูปวาดทั้งหมด (ตอนนี้ซ่อนอยู่)' : 'ซ่อนรูปวาดทั้งหมด'}">${ICON.svg(S.hidden ? 'eyeOff' : 'eye')}</button></div>`;
-  h += `<div class="tg"><button id="t-layers" title="รายการรูปวาด (Object tree)">${ICON.svg('layers')}</button></div>`;
-  // menu: export / import drawings (JSON), export to TradingView — wired in drawings-transfer.ts
-  h += `<div class="tg" id="t-io-g"><button id="t-io" title="ส่งออก / นำเข้าเส้น · TradingView (Export / Import drawings)" aria-haspopup="menu">${ICON.svg('file-braces')}</button></div>`;
-  h += `<div class="tg"><button id="t-clear" title="ลบรูปวาดทั้งหมด">${ICON.svg('trash')}</button></div>`;
-  tb.innerHTML = h;
-
-  tb.querySelectorAll('.tg[data-g]').forEach((g: HTMLElement) => {
-    const gi = +(g.dataset.g as string), group = GROUPS[gi];
-    (g.querySelector('button') as HTMLButtonElement).onclick = (e: MouseEvent) => {
-      e.stopPropagation();
-      if (group.length === 1) return setTool(group[0]);
-      if (g.querySelector('.fly')) { closeFly(); return; }
-      closeFly();
-      const fly = mk('div'); fly.className = 'fly';
-      fly.innerHTML = group.map((t) => `<button data-t="${t}">${ICON.svg(TOOLS[t].icon, 18)} ${TOOLS[t].name}<small>${TOOLS[t].key || ''}</small></button>`).join('');
-      fly.querySelectorAll('button').forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); groupSel[gi] = b.dataset.t as ToolKind; store.set('groupSel', groupSel); closeFly(); setTool(b.dataset.t as ToolKind); }));
-      g.appendChild(fly);
-    };
-  });
-  $('t-magnet').onclick = () => { S.magnet = !S.magnet; store.set('magnet', S.magnet); $('magnet').checked = S.magnet; buildToolbar(); };
-  $('t-lock').onclick = () => { S.locked = !S.locked; store.set('locked', S.locked); buildToolbar(); };
-  // shared with the dashboard charts: the listener below rebuilds this toolbar and the chip
-  $('t-hide').onclick = () => { S.selected = null; setAllHidden(!S.hidden); };
-  $('t-layers').onclick = (e: MouseEvent) => { e.stopPropagation(); toggleLayers(); };
-  $('t-clear').onclick = () => { if (!drawings.length || S.locked || pages.dash?.isActive()) return; pushHistory(); setDrawings([]); S.selected = null; saveDrawings(); view.dirty = true; renderLayers(); };
+  drawTools.set({ groups: GROUPS, sel: [...groupSel], tool: S.tool, magnet: !!S.magnet, locked: !!S.locked, hidden: !!S.hidden, tools: TOOLS });
+  if (!toolsView) toolsView = mount(DrawTools, { target: $('tools'), props: { api: {
+    pick: (gi: number, t: string) => { groupSel[gi] = t as ToolKind; store.set('groupSel', groupSel); setTool(t as ToolKind); },
+    setTool: (t: string) => setTool(t as ToolKind),
+    magnet: () => { S.magnet = !S.magnet; store.set('magnet', S.magnet); $('magnet').checked = S.magnet; buildToolbar(); },
+    lock: () => { S.locked = !S.locked; store.set('locked', S.locked); buildToolbar(); },
+    // shared with the dashboard charts: the visibility listener rebuilds this toolbar and the chip
+    hide: () => { S.selected = null; setAllHidden(!S.hidden); },
+    layers: () => toggleLayers(),
+    clear: () => { if (!drawings.length || S.locked || pages.dash?.isActive()) return; pushHistory(); setDrawings([]); S.selected = null; saveDrawings(); view.dirty = true; renderLayers(); },
+  } } });
+  flushSync();
 }
-function closeFly(): void { qsa('#tools .fly').forEach((f) => f.remove()); }
+/** close the tool-group flyout and the export / import menu */
+const closeFly = closeToolFly;
 document.addEventListener('click', (e) => { const t = tgt(e) as Element; if (!t.isConnected) return;   // the click's button was re-rendered away (e.g. delete in the object tree)
   if (!t.closest('#tools')) closeFly(); if (!t.closest('#layers-pop') && !t.closest('#t-layers')) $('layers-pop').classList.add('hidden'); });
 
@@ -464,10 +446,10 @@ function renderLayers(): void {
   const p = $('layers-pop'); if (p.classList.contains('hidden')) return;
   const desc = (d: Drawing): string => d.type === 'hline' ? fmt(d.pts[0].price) : (d.type === 'text' || d.type === 'callout') ? esc(String(d.text || '').split('\n')[0]) : d.label ? esc(d.label.split('\n')[0]) : d.type === 'vline' ? fmtTime(d.pts[0].time) : d.pts[0] ? fmt(d.pts[0].price) : '';
   const nHidden = hiddenCount(drawings);
-  p.innerHTML = `<div class="group">รูปวาดบน ${S.symbol} (${drawings.length})${nHidden ? ` · ซ่อน ${nHidden} <button data-showall title="แสดงรูปวาดที่ซ่อนไว้ทั้งหมด">แสดงทั้งหมด</button>` : ''}</div>` +
-    (S.locked && drawings.length ? `<div class="item lp-lock"><span>${ICON.svg('lock', 14)} รูปวาดถูกล็อกอยู่ ลบไม่ได้</span><button data-unlock>ปลดล็อก</button></div>` : '') + (drawings.map((d: Drawing, i: number) =>
-    `<div class="item ${S.selected === i ? 'sel' : ''}${d.hidden ? ' is-hidden' : ''}" data-i="${i}"><span>${ICON.svg(TOOLS[d.type as ToolKind]?.icon || 'trend', 16)} ${TOOLS[d.type as ToolKind]?.name.split(' (')[0] || d.type} <small>${desc(d)}</small>${d.hidden ? ' <small>(ซ่อนอยู่)</small>' : ''}</span>
-     <span><input type="color" data-c="${i}" value="${(d.color || '#2962ff').slice(0, 7)}" style="width:22px;height:18px;padding:0;border:none;background:none"> <button data-vis="${i}" aria-label="${d.hidden ? 'แสดงรูปวาดนี้' : 'ซ่อนรูปวาดนี้'}" title="${d.hidden ? 'แสดงรูปวาดนี้' : 'ซ่อนรูปวาดนี้'}">${ICON.svg(d.hidden ? 'eyeOff' : 'eye', 14)}</button> <button data-del="${i}" class="${S.locked ? 'is-locked' : ''}" aria-label="ลบ" title="${S.locked ? 'รูปวาดถูกล็อกอยู่ — กดปลดล็อกก่อน' : 'ลบรูปวาดนี้'}">${ICON.svg(S.locked ? 'lock' : 'x', 14)}</button></span></div>`).join('') || '<div class="item muted">ยังไม่มีรูปวาด</div>');
+  p.innerHTML = `<div class="${GROUP}">รูปวาดบน ${S.symbol} (${drawings.length})${nHidden ? ` · ซ่อน ${nHidden} <button data-showall title="แสดงรูปวาดที่ซ่อนไว้ทั้งหมด">แสดงทั้งหมด</button>` : ''}</div>` +
+    (S.locked && drawings.length ? `<div class="${ITEM} lp-lock"><span>${ICON.svg('lock', 14)} รูปวาดถูกล็อกอยู่ ลบไม่ได้</span><button data-unlock>ปลดล็อก</button></div>` : '') + (drawings.map((d: Drawing, i: number) =>
+    `<div class="${ITEM} ${S.selected === i ? 'sel' : ''}${d.hidden ? ' is-hidden' : ''}" data-i="${i}"><span>${ICON.svg(TOOLS[d.type as ToolKind]?.icon || 'trend', 16)} ${TOOLS[d.type as ToolKind]?.name.split(' (')[0] || d.type} <small>${desc(d)}</small>${d.hidden ? ' <small>(ซ่อนอยู่)</small>' : ''}</span>
+     <span><input type="color" data-c="${i}" value="${(d.color || '#2962ff').slice(0, 7)}" style="width:22px;height:18px;padding:0;border:none;background:none"> <button data-vis="${i}" aria-label="${d.hidden ? 'แสดงรูปวาดนี้' : 'ซ่อนรูปวาดนี้'}" title="${d.hidden ? 'แสดงรูปวาดนี้' : 'ซ่อนรูปวาดนี้'}">${ICON.svg(d.hidden ? 'eyeOff' : 'eye', 14)}</button> <button data-del="${i}" class="${S.locked ? 'is-locked' : ''}" aria-label="ลบ" title="${S.locked ? 'รูปวาดถูกล็อกอยู่ — กดปลดล็อกก่อน' : 'ลบรูปวาดนี้'}">${ICON.svg(S.locked ? 'lock' : 'x', 14)}</button></span></div>`).join('') || '<div class="${ITEM} muted">ยังไม่มีรูปวาด</div>');
   p.querySelectorAll('[data-i]').forEach((r: HTMLElement) => (r.onclick = (e) => { if ((tgt(e) as Element).closest('button, input')) return; S.selected = +(r.dataset.i as string); view.dirty = true; renderLayers(); }));
   const unlock = p.querySelector<HTMLButtonElement>('[data-unlock]');
   if (unlock) unlock.onclick = (e) => { e.stopPropagation(); S.locked = false; store.set('locked', false); buildToolbar(); renderLayers(); };
@@ -529,19 +511,19 @@ function applyChartCfg(): void {
 $('cs-btn').onclick = (e: MouseEvent) => {
   e.stopPropagation();
   const m = $('cs-menu'); if (!m.classList.contains('hidden')) { m.classList.add('hidden'); return; }
-  m.innerHTML = `<div class="group">ตั้งค่ากราฟ</div>
-    <div class="item"><span>สีแท่งขึ้น</span><input type="color" id="cs-up" value="${S.chartCfg.up}"></div>
-    <div class="item"><span>สีแท่งลง</span><input type="color" id="cs-down" value="${S.chartCfg.down}"></div>
-    <div class="item"><span>สีแบบ VCG (น้ำเงิน/แดง)</span><button id="cs-vcg">ใช้</button></div>
-    <label class="item"><input type="checkbox" id="cs-grid" ${S.chartCfg.grid ? 'checked' : ''}> เส้นตาราง</label>
-    <label class="item" title="เวลาที่เหลือก่อนแท่งเทียนปัจจุบันปิด แสดงใต้ป้ายราคาล่าสุดบนแกนราคา (รวมกราฟในแดชบอร์ด)"><input type="checkbox" id="cs-countdown" ${S.chartCfg.countdown !== false ? 'checked' : ''}> นับถอยหลังปิดแท่ง</label>
-    <label class="item"><input type="checkbox" id="cs-sess" ${S.showSessions ? 'checked' : ''}> แสดงช่วงเวลาตลาด (Sessions)</label>
-    <label class="item" title="ปิดไว้เป็นค่าเริ่มต้น — ข้อมูลปฏิทินมาจากผู้ให้บริการภายนอก"><input type="checkbox" id="cs-news" ${calendarFeatures.on() ? 'checked' : ''}> ${calendarFeatures.label()}</label>
-    <div class="group">ระดับ Fibonacci (คั่นด้วย ,)</div>
-    <div class="item fibrow"><span>ย่อตัว</span><input id="cs-fib" value="${FIB.join(', ')}"></div>
-    <label class="item"><input type="checkbox" id="cs-fibrev" ${FIB_REVERSE ? 'checked' : ''}> Fibo กลับด้าน: จุดแรก = 0, จุดที่สอง = 1 (ระดับ 1.272 / 1.618 / 2 / 2.618 ต่อเลยจุดที่สอง เป็นเป้า)</label>
-    <div class="item fibrow"><span>เป้า (Extension)</span><input id="cs-fibx" value="${FIBX.join(', ')}"></div>
-    <div class="item fibpre" style="gap:6px;justify-content:flex-start;flex-wrap:wrap">${Object.keys(FIB_PRESETS).map((k) => `<button data-fp="${k}" title="${FIB_PRESETS[k as keyof typeof FIB_PRESETS].join(', ')}">${k}</button>`).join('')}<button id="cs-fib-reset">ค่าเริ่มต้น</button></div>`;
+  m.innerHTML = `<div class="${GROUP}">ตั้งค่ากราฟ</div>
+    <div class="${ITEM}"><span>สีแท่งขึ้น</span><input type="color" id="cs-up" value="${S.chartCfg.up}"></div>
+    <div class="${ITEM}"><span>สีแท่งลง</span><input type="color" id="cs-down" value="${S.chartCfg.down}"></div>
+    <div class="${ITEM}"><span>สีแบบ VCG (น้ำเงิน/แดง)</span><button id="cs-vcg">ใช้</button></div>
+    <label class="${ITEM_CHK}"><input type="checkbox" id="cs-grid" ${S.chartCfg.grid ? 'checked' : ''}> เส้นตาราง</label>
+    <label class="${ITEM_CHK}" title="เวลาที่เหลือก่อนแท่งเทียนปัจจุบันปิด แสดงใต้ป้ายราคาล่าสุดบนแกนราคา (รวมกราฟในแดชบอร์ด)"><input type="checkbox" id="cs-countdown" ${S.chartCfg.countdown !== false ? 'checked' : ''}> นับถอยหลังปิดแท่ง</label>
+    <label class="${ITEM_CHK}"><input type="checkbox" id="cs-sess" ${S.showSessions ? 'checked' : ''}> แสดงช่วงเวลาตลาด (Sessions)</label>
+    <label class="${ITEM_CHK}" title="ปิดไว้เป็นค่าเริ่มต้น — ข้อมูลปฏิทินมาจากผู้ให้บริการภายนอก"><input type="checkbox" id="cs-news" ${calendarFeatures.on() ? 'checked' : ''}> ${calendarFeatures.label()}</label>
+    <div class="${GROUP}">ระดับ Fibonacci (คั่นด้วย ,)</div>
+    <div class="${ITEM} fibrow"><span>ย่อตัว</span><input id="cs-fib" value="${FIB.join(', ')}"></div>
+    <label class="${ITEM_CHK}"><input type="checkbox" id="cs-fibrev" ${FIB_REVERSE ? 'checked' : ''}> Fibo กลับด้าน: จุดแรก = 0, จุดที่สอง = 1 (ระดับ 1.272 / 1.618 / 2 / 2.618 ต่อเลยจุดที่สอง เป็นเป้า)</label>
+    <div class="${ITEM} fibrow"><span>เป้า (Extension)</span><input id="cs-fibx" value="${FIBX.join(', ')}"></div>
+    <div class="${ITEM} fibpre" style="gap:6px;justify-content:flex-start;flex-wrap:wrap">${Object.keys(FIB_PRESETS).map((k) => `<button data-fp="${k}" title="${FIB_PRESETS[k as keyof typeof FIB_PRESETS].join(', ')}">${k}</button>`).join('')}<button id="cs-fib-reset">ค่าเริ่มต้น</button></div>`;
   m.classList.remove('hidden');
   const save = () => { store.set('chartCfg', S.chartCfg); applyChartCfg(); buildMain(); buildIndicators(); view.dirty = true; };
   $('cs-up').oninput = () => { S.chartCfg.up = $('cs-up').value; save(); };
@@ -670,12 +652,12 @@ $('sess-status').onclick = (e: MouseEvent) => {
   const now = Math.floor(Date.now() / 1000);
   const p = $('layers-pop');
   const today = sessionsAround(now).filter((x) => x.b > now).sort((a, b) => a.a - b.a).slice(0, 4);
-  p.innerHTML = `<div class="group">ตารางเวลาตลาด (เวลาตาม timezone กราฟ)</div>` +
+  p.innerHTML = `<div class="${GROUP}">ตารางเวลาตลาด (เวลาตาม timezone กราฟ)</div>` +
     SESSIONS.map((s) => { const x = (today.find((q) => q.s === s) || sessionsAround(now).find((q) => q.s === s && q.b > now)) as { s: Session; a: number; b: number };
       const isOpen = now >= x.a && now < x.b;
-      return `<div class="item"><span style="color:${s.color}">● ${s.name}</span><span>${hm(x.a)}–${hm(x.b)} ${isOpen ? '<b class="up">เปิดอยู่</b>' : `<small>เปิดอีก ${fmtDur(x.a - now)}</small>`}</span></div>`; }).join('') +
-    `<div class="item muted" style="display:block;line-height:1.5">ช่วง London+New York ซ้อนกันมักผันผวนสูงสุด · เวลาปรับตามเวลาฤดูร้อน (DST) อัตโนมัติ</div>
-    <div class="item"><button id="sess-edit">${ICON.html('settings', 14)}แก้ไขช่วงเวลา…</button></div>`;
+      return `<div class="${ITEM}"><span style="color:${s.color}">● ${s.name}</span><span>${hm(x.a)}–${hm(x.b)} ${isOpen ? '<b class="up">เปิดอยู่</b>' : `<small>เปิดอีก ${fmtDur(x.a - now)}</small>`}</span></div>`; }).join('') +
+    `<div class="${ITEM} muted" style="display:block;line-height:1.5">ช่วง London+New York ซ้อนกันมักผันผวนสูงสุด · เวลาปรับตามเวลาฤดูร้อน (DST) อัตโนมัติ</div>
+    <div class="${ITEM}"><button id="sess-edit">${ICON.html('settings', 14)}แก้ไขช่วงเวลา…</button></div>`;
   $('sess-edit').onclick = () => { p.classList.add('hidden'); ui.settings?.open('sess'); };
   p.classList.remove('hidden'); p.style.left = 'auto'; p.style.right = '10px'; p.style.top = 'auto'; p.style.bottom = '6px';
   setTimeout(() => { p.style.left = ''; }, 0);
@@ -741,7 +723,7 @@ Object.assign(chartHooks, {
   renderDrawing, hitTestList, startDrag, moveDrag, makeDrawing: (t: string, pts: DPoint[]) => makeDrawing(t as ToolKind, pts), normalize,
   toolPoints: (t: string) => TOOLS[t as ToolKind]?.n ?? 0, onToolChange: (cb: (t: string) => void) => onToolChange(cb),
 });
-export { onToolChange, DEFAULT_COLOR, DEFAULT_SESSIONS, GROUPS, SESSIONS_ALL, TOOLS, ZONES, _sessionWindow, applyChartCfg, handles, hitTest, inkColor, normalize, pointAt, posLevels, pushHistory, redo, redraw, renderLayers, setSessions, setTool, uid, undo, xOfT };
+export { closeFly, onToolChange, DEFAULT_COLOR, DEFAULT_SESSIONS, GROUPS, SESSIONS_ALL, TOOLS, ZONES, _sessionWindow, applyChartCfg, handles, hitTest, inkColor, normalize, pointAt, posLevels, pushHistory, redo, redraw, renderLayers, setSessions, setTool, uid, undo, xOfT };
 
 // tests / devtools (window.PT): only the names the UI suite uses
 def({ redraw: [() => redraw], undo: [() => undo], redo: [() => redo], setTool: [() => setTool], xOfT: [() => xOfT], hitTest: [() => hitTest] });

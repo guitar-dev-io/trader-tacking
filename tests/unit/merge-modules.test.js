@@ -14,8 +14,10 @@ test('build-core: NODE_ONLY keeps the modules of v3-fixes, multi-symbol and trad
   assert.equal(new Set(list).size, list.length, 'duplicate entry');
 });
 test('title bar markup: the v3-fixes buttons are still there (journal, dashboard, shrinking #sym-title)', () => {
-  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8'), css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
-  assert.ok(/id="sym-title"/.test(html) && /#sym-title \{[^}]*min-width: 0;[^}]*overflow: hidden/.test(css));
+  // #sym-title shrinks (min-width 0 + overflow hidden): Tailwind classes from src/ui/chrome/shell.ts
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8'), shell = fs.readFileSync(path.join(root, 'src/ui/chrome/shell.ts'), 'utf8');
+  const sym = /'sym-title': '([^']*)'/.exec(shell);
+  assert.ok(/id="sym-title"/.test(html) && sym && /\bmin-w-0\b/.test(sym[1]) && /\boverflow-hidden\b/.test(sym[1]));
   const j = fs.readFileSync(path.join(root, 'src/pages/journal/index.ts'), 'utf8'), d = fs.readFileSync(path.join(root, 'src/pages/dashboard/index.ts'), 'utf8');
   assert.ok(/id = 'journal-btn'/.test(j) && j.includes('ผลการเทรด') && /id = 'dash-btn'/.test(d) && d.includes('แดชบอร์ด'));
   assert.ok(/addChart/.test(d) && /feeds/.test(d));

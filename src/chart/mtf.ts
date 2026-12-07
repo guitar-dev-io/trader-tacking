@@ -17,6 +17,7 @@ import { hub, linkChart, chipInfo } from './link';
 import { LINK_COLORS, defaultOverlayTfs, htfOverlay, nextGroup, normGroup, type HtfOverlay, type LinkGroup } from '../core/mtf-link';
 import { acquire, release, type Feed } from '../pages/dashboard/feeds';
 import { chartAccount } from '../app/accounts';
+import { TB, POPX_INLINE } from '../ui/chrome/shell';
 
 type Tf = { label: string; type: number; sec: number };
 type Analysis = ReturnType<typeof AN.analyze>;
@@ -41,13 +42,13 @@ export const MTF = (() => {
     <select id="mtf-tf" title="Timeframe ใหญ่"><option value="auto">อัตโนมัติ</option>${TFS.map((t: Tf) => `<option value="${t.type}">${t.label}</option>`).join('')}</select>
     <label class="chk" title="วาดโซนของ TF ใหญ่ลงบนกราฟหลัก"><input type="checkbox" id="mtf-zones"> โซน</label>
     <label class="chk" title="เส้น Swing High/Low ล่าสุดของ TF ใหญ่บนกราฟหลัก"><input type="checkbox" id="mtf-levels"> สวิง</label>
-    <button id="mtf-x" class="pop-x" style="position:static" title="ปิด" aria-label="ปิด">${ICON.svg('x', 16)}</button></div>
+    <button id="mtf-x" class="${POPX_INLINE}" title="ปิด" aria-label="ปิด">${ICON.svg('x', 16)}</button></div>
     <div id="mtf-chart-wrap"><div id="mtf-chart"></div><div id="mtf-msg" class="hidden"></div></div>`;
   row.appendChild(pane);
-  $('an-btn').closest('.dropdown').insertAdjacentHTML('afterend', `<button id="mtf-btn" class="tb-btn" title="ดูหลาย Timeframe (top-down)"><i>${ICON.svg('layers', 16)}</i>MTF</button>`);
+  $('an-btn').closest('.dropdown').insertAdjacentHTML('afterend', `<button id="mtf-btn" class="${TB}" title="ดูหลาย Timeframe (top-down)"><i>${ICON.svg('layers', 16)}</i>MTF</button>`);
   $('trend-badge').insertAdjacentHTML('afterend', '<span id="mtf-badge"></span>');
-  $('mtf-btn').insertAdjacentHTML('afterend', `<button id="htf-btn" class="tb-btn" title="โซน/โครงสร้างของ TF ใหญ่ (เช่น 4H + 1D บนกราฟ 15m) แสดงจาง ๆ บนกราฟนี้ พร้อมป้าย TF"><i>${ICON.svg('layers', 16)}</i>HTF</button>`
-    + `<button id="link-btn" class="tb-btn link-chip"><i>${ICON.svg('link', 16)}</i><b id="link-g"></b></button>`);
+  $('mtf-btn').insertAdjacentHTML('afterend', `<button id="htf-btn" class="${TB}" title="โซน/โครงสร้างของ TF ใหญ่ (เช่น 4H + 1D บนกราฟ 15m) แสดงจาง ๆ บนกราฟนี้ พร้อมป้าย TF"><i>${ICON.svg('layers', 16)}</i>HTF</button>`
+    + `<button id="link-btn" class="${TB} link-chip"><i>${ICON.svg('link', 16)}</i><b id="link-g"></b></button>`);
 
   const mch: any = LightweightCharts.createChart($('mtf-chart'), {
     autoSize: true,

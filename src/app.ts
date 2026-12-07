@@ -1,6 +1,7 @@
 // App modules in evaluation order: modules only import EARLIER modules and reach later ones through the
 // registries (src/ui/registry.ts, src/pages/registry.ts) or src/chart/hooks.ts. Add a new module here.
 import './pt';
+import './ui/chrome/shell';   // Tailwind classes onto the static shell (index.html) before anything renders
 import './legacy/core';
 import './platform/bridge';
 import './chart/indicators';
