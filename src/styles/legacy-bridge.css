@@ -1,0 +1,49 @@
+/* Bridge for screens that are not migrated yet: the legacy controls (plain <button>, <input>, <select>, .menu,
+ * .modal-box, .toast) get the shadcn-svelte look — same radius, shadow, focus ring and colours as
+ * src/lib/components/ui — so old and new screens sit together. Loaded last inside the `legacy` layer (app.css), so
+ * every Tailwind utility and every shadcn component still wins over it. Visual properties only (no display,
+ * size or position changes): the layout of the legacy screens stays as it is. Delete a rule when the last screen
+ * using that control has moved to the components. */
+
+/* controls: soft shadow, focus ring like the components (ring = --accent at half strength) */
+button, select, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), textarea {
+  transition: background-color .12s, border-color .12s, box-shadow .12s, color .12s;
+}
+button:not(.ib):not([data-tab]), select, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]) {
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / .05);
+}
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { box-shadow: 0 1px 2px 0 rgb(0 0 0 / .1); }
+button.primary:hover { background: color-mix(in srgb, var(--accent) 90%, #000); border-color: color-mix(in srgb, var(--accent) 90%, #000); }
+
+/* popovers / menus (shadcn popover: rounded-lg, border, shadow-md) */
+.menu { border-radius: 10px; box-shadow: 0 10px 38px -10px rgb(0 0 0 / .35), 0 10px 20px -15px rgb(0 0 0 / .2); }
+.menu .item { border-radius: 6px; }
+.menu .item:hover { background: var(--hover); }
+
+/* dialogs (shadcn dialog: rounded-xl, border, shadow-2xl, dim overlay) */
+.modal { background: rgb(0 0 0 / .55); }
+.modal-box { border-radius: 14px; box-shadow: 0 25px 50px -12px rgb(0 0 0 / .45); }
+.modal-h { font-size: 14px; letter-spacing: .1px; }
+
+/* toasts (sonner-like card: border, rounded, shadow; the kind shows in the icon colour and a thin edge) */
+.toast { background: var(--panel); border-radius: 10px; border-left-width: 3px; box-shadow: 0 8px 24px -6px rgb(0 0 0 / .35); padding: 10px 12px; line-height: 1.45; }
+
+/* the side-panel tabs: shadcn "line" tabs */
+#tabs button[data-tab] { transition: color .12s, border-color .12s; }
+#tabs button[data-tab]:hover { color: var(--text); background: transparent; }
+#tabs button[data-tab].active { font-weight: 600; }
+
+/* small status pills used across screens */
+.badge { border-radius: 999px; font-weight: 500; }

@@ -35,6 +35,7 @@
 @import '../pages/news/news.css' layer(legacy);
 @import '../pages/dashboard/dashboard.css' layer(legacy);
 @import '../ui/tabs/side-panel.css' layer(legacy);
+@import './legacy-bridge.css' layer(legacy);   /* shadcn look for the legacy controls — last, so it wins inside the layer */
 
 @import 'tw-animate-css';
 /* utilities only for classes used in Svelte components and the component library — not every word in the legacy
