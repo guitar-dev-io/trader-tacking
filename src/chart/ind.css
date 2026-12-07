@@ -1,3 +1,0 @@
-/* indicator picker (#ind-menu) — src/chart/ind-chart.ts (the legend is styled in src/ui/chrome/shell.ts) */
-#ind-menu.ind-picker { padding: 10px; }
-body.mobile #msheet #ind-menu.ind-picker { padding: 0; }
