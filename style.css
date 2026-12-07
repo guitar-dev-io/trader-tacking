@@ -237,18 +237,6 @@ body.hide-zoom #zoombar, body.hide-legend #legend, body.hide-netbanner #netbanne
 #replaybar .rp-exit { color: var(--bad-fg); }
 body.replaying #zoombar { left: auto; right: 80px; transform: none; }
 body.picking #chart { cursor: col-resize; }
-#tab-practice .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; }
-#tab-practice label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 11px; }
-#tab-practice label.note { margin-top: 6px; }
-#tab-practice .seg { display: flex; } #tab-practice .seg button { flex: 1; border-radius: 0; }
-#tab-practice .seg button:first-child { border-radius: 6px 0 0 6px; } #tab-practice .seg button:last-child { border-radius: 0 6px 6px 0; }
-#tab-practice .seg button.on.buy { background: #26a69a; color: #fff; } #tab-practice .seg button.on.sell { background: #ef5350; color: #fff; }
-#tab-practice h4 { margin: 12px 0 6px; font-size: 12px; }
-#tab-practice .sum { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-variant-numeric: tabular-nums; }
-#tab-practice .sum b { text-align: right; }
-#tab-practice .btns { flex-direction: row; flex-wrap: wrap; }
-#tab-practice table.stat button { padding: 1px 6px; font-size: 11px; }
-.journal .jr { padding: 5px 0; border-top: 1px solid var(--surface-2); line-height: 1.5; font-size: 11px; }
 .ui-toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; }
 
 /* ---- mobile / narrow screens ---- */
@@ -277,7 +265,6 @@ body.mobile #zoombar { opacity: 1; bottom: 8px; }
 body.mobile #replaybar { left: 6px; right: 6px; bottom: 46px; flex-wrap: wrap; }
 body.mobile.hide-side #side { display: none !important; }
 body.mobile button, body.mobile select, body.mobile input { min-height: 32px; }
-#tab-practice label input, #tab-practice label select { width: 100%; min-width: 0; box-sizing: border-box; } #tab-practice .grid > label { min-width: 0; }
 body.mobile #bottombar, body.mobile #ranges { flex-wrap: nowrap; white-space: nowrap; }
 body.mobile #bottombar { height: 34px; flex-shrink: 0; scrollbar-width: none; }
 body.mobile #ranges { display: flex; }
@@ -342,7 +329,6 @@ body.mobile #toasts { bottom: 70px; }
 #toolbar::-webkit-scrollbar { display: none; }
 #center { min-width: 0; overflow: hidden; }
 .menu { max-height: calc(100vh - 120px); overflow-y: auto; z-index: 60; }
-#tab-practice .bulk button { font-size: 11px; padding: 4px 8px; } #tab-practice .upb { color: var(--up); } #tab-practice .downb { color: var(--down); } #tab-practice h4 .mini { font-size: 10.5px; padding: 1px 6px; margin-left: 6px; font-weight: 400; }
 
 /* v2.3.6: toolbar = scrollable tools + pinned right group; side panel never painted over */
 #toolbar { overflow: visible !important; }
