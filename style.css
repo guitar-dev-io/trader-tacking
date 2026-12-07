@@ -473,6 +473,7 @@ button > .ic:first-child, button > [data-icon]:first-child { margin-left: -2px; 
 .toast.ok .toast-ic { color: var(--up); } .toast.warn .toast-ic { color: var(--warn); } .toast.error .toast-ic { color: var(--down); } .toast.info .toast-ic { color: var(--accent); }
 .imp { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: .05em; background: #ff9800; }
 .imp.hi { background: var(--down); }
+.imp.lo { background: var(--muted); }
 #netbanner > [data-icon] { margin-right: 8px; }
 .badge .ic { margin-right: .3em; }
 .cn-logo { display: flex; align-items: center; gap: 6px; } .cn-logo .ic { margin: 0; color: var(--accent); }

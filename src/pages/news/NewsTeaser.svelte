@@ -2,6 +2,7 @@
   // "ข่าวล่าสุด" — 3 headlines in the ราคา tab, with a link to the full news page.
   import Icon from '../../ui/Icon.svelte';
   import { HEADLINES } from '../../app/news';
+  import { Button } from '../../lib/components/ui/button';
 
   let { onall }: { onall: () => void } = $props();
   let version = $state(0);
@@ -10,5 +11,5 @@
   const list = $derived.by((): H[] => { void version; return HEADLINES.latest ? HEADLINES.latest(3) : []; });
 </script>
 
-<div class="panel-h nt-h"><span><Icon name="newspaper" size={15} />ข่าวล่าสุด</span><button class="nt-all" onclick={onall}>ดูทั้งหมด <Icon name="chevron-right" size={13} /></button></div>
-      {#if list.length}{#each list as x}<a class="nt-item" href={x.link} target="_blank" rel="noopener noreferrer"><span>{x.title}</span><small>{x.src} · {x.ago}</small></a>{/each}{:else}<p class="muted">ยังไม่มีข่าว</p>{/if}
+<div class="panel-h nt-h flex items-center justify-between [&_.ic]:m-0"><span class="inline-flex items-center gap-1.5"><Icon name="newspaper" size={15} />ข่าวล่าสุด</span><Button variant="link" size="xs" class="nt-all h-auto gap-0.5 px-1 py-0.5 text-sm font-normal text-link" onclick={onall}>ดูทั้งหมด <Icon name="chevron-right" size={13} /></Button></div>
+      {#if list.length}{#each list as x}<a class="nt-item group block border-t py-1.5 text-[12.5px] leading-[1.45] text-foreground no-underline" href={x.link} target="_blank" rel="noopener noreferrer"><span class="group-hover:text-link">{x.title}</span><small class="block text-xs text-muted-foreground">{x.src} · {x.ago}</small></a>{/each}{:else}<p class="muted">ยังไม่มีข่าว</p>{/if}
