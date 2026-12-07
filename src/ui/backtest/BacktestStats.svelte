@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { PANEL_H } from '../../ui/chrome/panel';
+  import { cn } from '../../lib/utils';
   // Honest back-test block: before / after costs, in-sample (first 70% of the bars) / out-of-sample (last 30%),
   // n + Wilson 95% CI on every win rate, expectancy (R), profit factor, max consecutive losses, max drawdown (R),
   // the cost assumptions (editable; spread defaults to the live median spread) and the disclaimer.
@@ -20,7 +22,7 @@
 </script>
 
 <div class="bt mt-2.5" data-bt>
-  <div class="panel-h bt-h"><span><Icon name="chart-column" />{label}</span></div>
+  <div class={cn(PANEL_H, 'bt-h')}><span><Icon name="chart-column" />{label}</span></div>
   <table class="stat bt-t [&_td_small]:text-[10px] [&_tr.small_td:first-child]:opacity-85"><thead><tr><th></th><th title="จำนวนไม้ที่จบแล้ว">n</th><th title="อัตราชนะ + ช่วงความเชื่อมั่น 95% (Wilson)">ชนะ (95% CI)</th><th title="ค่าเฉลี่ยต่อไม้ หน่วย R">เฉลี่ย</th><th title="Profit factor = กำไรรวม ÷ ขาดทุนรวม">PF</th><th title="แพ้ติดกันมากสุด">แพ้ติด</th><th title="Drawdown สูงสุด หน่วย R">DD</th></tr></thead><tbody>
     {#each rows as [name, s, k]}{@const c = BT.wrCell(s.wins, s.n)}<tr data-row={k} class={s.small ? 'small' : ''}><td>{name}{#if s.small && s.n}<small class={SMALL} title="น้อยกว่า {BT.SMALL_N} ไม้"><Icon name="triangle-alert" size={11} />{BT.SMALL_TEXT}</small>{/if}</td><td>{s.n}</td><td>{c.wr}<small class="muted"> {c.ci}</small></td><td class={cls(s.expectancy)}>{BT.rr(s.expectancy)}</td><td>{BT.pf(s.profitFactor)}</td><td>{s.maxConsecLosses}</td><td class={s.maxDrawdown > 0 ? 'down' : ''}>{s.n ? '-' + s.maxDrawdown.toFixed(1) + 'R' : '—'}</td></tr>{/each}
   </tbody></table>

@@ -2,19 +2,8 @@
    tabular prices, sticky watchlist header, no-data / duplicate states, alerts list, orders empty states, news clamp,
    focus rings. Loaded after the other sheets; scoped to the market tab so other tabs keep their look. */
 #tab-market { --row-line: color-mix(in srgb, var(--line) 75%, transparent); }
-#tab-market > .panel, #tab-market > details.panel, #news-teaser { padding: 12px; }
 
-/* section headers: icon + title + (count) + right-aligned action */
-#tab-market .panel-h { display: flex; align-items: center; gap: 8px; min-height: 24px; margin: 0 0 8px; font-size: 12.5px; font-weight: 600; color: var(--text); }
-#tab-market .panel-h > span:first-child { display: inline-flex; align-items: center; gap: 8px; }
-#tab-market .panel-h .ic, #tab-market .panel-h > span > i[data-icon], #tab-market summary.panel-h > i[data-icon] { color: var(--muted); margin: 0; display: inline-flex; }
-#tab-market .panel-h i[data-icon] svg { width: 15px; height: 15px; }
-#tab-market details.fold[open] > summary { margin-bottom: 8px; }
-#tab-market details.fold > summary { margin-bottom: 0; border-radius: 6px; }
-/* collapse chevron: same size/weight as the Lucide chevrons used by "ดูทั้งหมด" */
-#tab-market details.fold > summary::after { width: 7px; height: 7px; margin-right: 4px; border-width: 0 1.75px 1.75px 0; border-style: solid; border-color: var(--muted); transform: rotate(-45deg); }
-#tab-market details.fold[open] > summary::after { transform: translateY(-2px) rotate(45deg); }
-#tab-market summary:focus-visible, #tab-market .wl-h .wl-tip:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+#tab-market .wl-h .wl-tip:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 
 /* "ดูทั้งหมด"-style links */
 #news-teaser .nt-all, #tab-market .sec-link { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; padding: 2px 4px; border: none; border-radius: 4px; background: none; color: var(--link); font-size: 11.5px; font-weight: 500; }
@@ -43,8 +32,6 @@
 .al-err { display: block; color: var(--bad-fg); font-size: 11px; margin-top: 4px; } .al-err:empty { display: none; }
 #alerts { margin: 8px 0 0; }
 
-/* footer: smaller, muted, still readable */
-#tab-market .panel-foot { gap: 8px; padding-bottom: 16px; }
 #tab-market .ro-note { display: flex; align-items: flex-start; justify-content: center; gap: 6px; font-size: 10.5px; line-height: 1.5; color: var(--muted); text-wrap: balance; }
 #tab-market .ro-note i[data-icon] { flex: none; display: inline-flex; margin-top: 1px; }
 #tab-market .ro-note i[data-icon] svg { width: 12px; height: 12px; }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PANEL_H } from '../../ui/chrome/panel';
   // Lesson packs: export the drawings + a note for the current symbol, or import someone else's pack.
   import { lessonView } from './practice-view';
   import { cn } from '../../lib/utils';
@@ -12,7 +13,7 @@
 </script>
 
 {#if v}
-  <div class="panel-h">แพ็กบทเรียน (แชร์รูปวาด)</div>
+  <div class={PANEL_H}>แพ็กบทเรียน (แชร์รูปวาด)</div>
   <p class="mb-2 text-xs leading-relaxed text-muted-foreground">ส่งออกโซน/เส้นที่วาดบน {v.symbol} พร้อมโน้ต ให้คนอื่นนำเข้าแล้วเห็นบนกราฟจุดเดียวกัน (ถ้าอยู่ใน Replay จะจำจุดเริ่มไว้ด้วย)</p>
   <Input id="lp-note" placeholder="โน้ตสำหรับผู้เรียน เช่น ดูการย่อมาแตะ Demand H1" bind:value={note} />
   <div class="btns mt-2 grid grid-cols-2 gap-1.5"><Button variant="secondary" size="sm" id="lp-export" onclick={() => api.exportPack(note)}>ส่งออก / คัดลอก</Button><Button variant="outline" size="sm" id="lp-import-btn" onclick={importClick}>นำเข้า</Button></div>

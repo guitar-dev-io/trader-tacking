@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PANEL_H } from '../../ui/chrome/panel';
   // จุดเด้ง (bounce finder) panel of the วิเคราะห์ tab: buy/sell zone cards, the per-type stats table and the
   // liquidity map. Data: S.B (BOUNCE.find in app-bounce.ts); `bounceTick` re-renders.
   import Icon from '../Icon.svelte';
@@ -65,7 +66,7 @@
   </div>
 {/snippet}
 
-<div class="panel-h {BNH}"><span><Icon name="target" />หาจุดเด้ง · {v.sym} {v.tfl}</span>
+<div class={cn(PANEL_H, BNH)}><span><Icon name="target" />หาจุดเด้ง · {v.sym} {v.tfl}</span>
   <label class="chk" title="แสดงโซนบนกราฟ"><input type="checkbox" id="bn-show" checked={v.show} onchange={(e) => { S.an.bounce = (e.currentTarget as HTMLInputElement).checked; saveAn(); }}> บนกราฟ</label></div>
 <div class="seg bn-seg mt-1.5 mb-1 flex"><Button variant={v.both ? 'default' : 'outline'} size="sm" data-bs="both" class={cn('flex-1 rounded-none first:rounded-l-md last:rounded-r-md', v.both && 'on border-[#2962ff] bg-[#2962ff] text-white hover:bg-[#2962ff] hover:text-white')} onclick={() => side('both')}>▲▼ ทั้งสองฝั่ง</Button><Button variant={v.mode === 'buy' ? 'up' : 'outline'} size="sm" data-bs="buy" class={cn('flex-1 rounded-none first:rounded-l-md last:rounded-r-md', v.mode === 'buy' && 'on buy border-[#26a69a] bg-[#26a69a] text-white hover:bg-[#26a69a] hover:text-white')} onclick={() => side('buy')}>▲ Buy</Button><Button variant={v.mode === 'sell' ? 'down' : 'outline'} size="sm" data-bs="sell" class={cn('flex-1 rounded-none first:rounded-l-md last:rounded-r-md', v.mode === 'sell' && 'on sell border-[#ef5350] bg-[#ef5350] text-white hover:bg-[#ef5350] hover:text-white')} onclick={() => side('sell')}>▼ Sell</Button></div>
 {#if v.note && v.B}<div class={TRUST} data-trust-note><Icon name="triangle-alert" size={13} />{v.note} — สถานะ "ยืนยันแล้ว" ด้านล่างไม่ได้มาจากราคาสด</div>{/if}
@@ -81,7 +82,7 @@
     {#each zs as z, k}{@render card(sd, z, k)}{:else}<p class="muted">ยังไม่พบโซน{sd === 'buy' ? 'รับ' : 'ต้าน'}ที่ยังใช้ได้ในระยะ 10 ATR</p>{/each}
   {/each}
   {#if v.stRows.length}
-    <div class="panel-h {BNH} mt-3"><span><Icon name="chart-column" />โซนแบบไหนเด้งดีในกราฟนี้</span></div>
+    <div class={cn(PANEL_H, BNH, 'mt-3')}><span><Icon name="chart-column" />โซนแบบไหนเด้งดีในกราฟนี้</span></div>
     <table class="stat bn-st [&_td]:px-1 [&_td]:py-[3px] [&_td]:text-[11.5px] [&_th]:px-1 [&_th]:py-[3px] [&_th]:text-[11.5px] [&_td:nth-child(n+3)]:text-right [&_th:nth-child(n+3)]:text-right"><thead><tr><th>ฝั่ง</th><th>แบบ</th><th>n</th><th>ถึง 1R</th><th>ถึง 2R</th></tr></thead><tbody>
       {#each v.stRows as [sd, t, x]}{@const c1 = BT.wrCell(x.w1, x.n)}{@const c2 = BT.wrCell(x.w2, x.n)}<tr class={c1.small ? 'small' : ''}><td class={sd === 'buy' ? 'up' : 'down'}>{sd === 'buy' ? '▲' : '▼'}</td><td>{TYPE[t][sd === 'buy' ? 'name' : 'sname']}{#if c1.small}<small class={SMALL} title={BT.SMALL_TEXT}>n&lt;{BT.SMALL_N}</small>{/if}</td><td>{x.n}</td><td class={cellCls(x.wr1)}>{pct(x.wr1)}<br><span class={WRCI}>{c1.ci}</span></td><td class={cellCls(x.wr2)}>{pct(x.wr2)}<br><span class={WRCI}>{c2.ci}</span></td></tr>{/each}
     </tbody></table>
@@ -90,7 +91,7 @@
   {#if v.B.trades}<BacktestStats trades={v.order.flatMap((sd: string) => v.B.trades[sd])} nBars={v.n} digits={S.digits[S.symbol] ?? 2} symbol={v.sym} label="ทุกโซน{v.both ? '' : v.mode === 'buy' ? ' ฝั่ง Buy' : ' ฝั่ง Sell'}: Limit ที่ขอบโซน ถือถึง 2R / SL / หมดเวลา" />{/if}
   {#if v.B.liq}
     {@const L = v.B.liq}
-    <div class="panel-h {BNH} mt-3"><span><Icon name="coins" />จุดที่มีเงิน (SL เม่ากองอยู่)</span>
+    <div class={cn(PANEL_H, BNH, 'mt-3')}><span><Icon name="coins" />จุดที่มีเงิน (SL เม่ากองอยู่)</span>
       <label class="chk"><input type="checkbox" id="lq-show" checked={v.liq} onchange={(e) => { S.an.liquidity = (e.currentTarget as HTMLInputElement).checked; saveAn(); }}> บนกราฟ</label></div>
     <table class="stat lq [&_td]:px-1 [&_td]:py-[3px] [&_td:last-child]:text-right [&_td:last-child]:tracking-[1px] [&_td:last-child]:text-warn-fg"><tbody>
       {#each L.highs.slice(0, 3).reverse() as p}<tr><td><span class="down">▲</span> <b>{fmt(p.price)}</b></td><td>{BOUNCE.poolName(p, false)}</td><td>{'$'.repeat(Math.min(3, p.strength))}</td></tr>{/each}

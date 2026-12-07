@@ -1,4 +1,5 @@
 import { def } from '../pt';
+import { PANEL, PANEL_H } from '../ui/chrome/panel';
 import { ui } from '../ui/registry';
 import { view } from '../state';
 import { SRC_ROW } from '../ui/chrome/shell';
@@ -189,9 +190,9 @@ const NEWS = (() => {
   const hhmm = (t: number) => { const d = new Date((t + TZ) * 1000); return `${['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'][d.getUTCDay()]} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
   function render() {
     let box = $('an-news');
-    if (!box) { $('an-trend').insertAdjacentHTML('beforebegin', '<div class="panel" id="an-news"></div>'); box = $('an-news'); }
+    if (!box) { $('an-trend').insertAdjacentHTML('beforebegin', `<div class="${PANEL}" id="an-news"></div>`); box = $('an-news'); }
     if (!calendarFeatures.on()) {
-      box.innerHTML = `<div class="panel-h">ข่าวสำคัญสัปดาห์นี้ (${ccyOf(S.symbol).join('/')})</div><p class="muted">ดูปฏิทินเศรษฐกิจบนเว็บ ${esc(calendarSource().name)} โดยตรง หรือเปิดใช้ปฏิทินในแอปที่ ตั้งค่ากราฟ</p>` +
+      box.innerHTML = `<div class="${PANEL_H}">ข่าวสำคัญสัปดาห์นี้ (${ccyOf(S.symbol).join('/')})</div><p class="muted">ดูปฏิทินเศรษฐกิจบนเว็บ ${esc(calendarSource().name)} โดยตรง หรือเปิดใช้ปฏิทินในแอปที่ ตั้งค่ากราฟ</p>` +
         `<button class="btn" data-open-cal>${ICON.html('calendar-days', 14)} เปิดปฏิทิน ${esc(calendarSource().name)}</button>`;
       const b = box.querySelector<HTMLButtonElement>('[data-open-cal]');
       if (b) b.onclick = () => { const u = 'https://www.forexfactory.com/calendar'; if (vcg.openSite) vcg.openSite(u); else window.open(u, '_blank', 'noopener'); };
@@ -199,7 +200,7 @@ const NEWS = (() => {
     }
     const now = Date.now() / 1000;
     const list = relevant().filter((e) => e.t > now - 3 * 3600).slice(0, 12);
-    box.innerHTML = `<div class="panel-h">ข่าวสำคัญสัปดาห์นี้ (${ccyOf(S.symbol).join('/')})</div>` + (list.length ? `<table class="stat"><tbody>${list.map((e) => {
+    box.innerHTML = `<div class="${PANEL_H}">ข่าวสำคัญสัปดาห์นี้ (${ccyOf(S.symbol).join('/')})</div>` + (list.length ? `<table class="stat"><tbody>${list.map((e) => {
       const soon = e.t - now < 1800 && e.t > now, past = e.t < now;
       return `<tr style="${past ? 'opacity:.45' : soon ? 'background:#5c4a1233' : ''}"><td><i class="imp ${e.impact === 'High' ? 'hi' : 'md'}"></i>${hhmm(e.t)}</td><td style="text-align:left">${esc(e.ccy)} ${esc(e.title)}</td><td class="muted">${esc(e.forecast || '')}</td></tr>`;
     }).join('')}</tbody></table>` : '<p class="muted">ไม่มีข่าวแรงที่เกี่ยวข้อง หรือยังโหลดไม่ได้</p>') + `<p class="muted">ข้อมูลจาก ${esc(calendarSource().name)} · <i class="imp hi"></i>= ผลกระทบสูง · เวลาตาม timezone กราฟ</p>`;

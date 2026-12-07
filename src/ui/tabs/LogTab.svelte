@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PANEL } from '../../ui/chrome/panel';
   import Icon from '../Icon.svelte';
   import { logs, LV, copyText } from './log';
   const vcg = (window as any).vcg;
@@ -11,7 +12,7 @@
   import { Button } from '../../lib/components/ui/button';
 </script>
 
-<div class="panel log-tools sticky top-0 z-1 flex gap-1.5 bg-background">
+<div class={cn(PANEL, 'log-tools sticky top-0 z-1 flex gap-1.5 bg-background')}>
   <select id="log-level" bind:value={level}><option value="">ทุกระดับ</option><option value="error">error</option><option value="warn">warn+</option><option value="info">info+</option></select>
   <input id="log-search" class="min-w-0 flex-1" placeholder="ค้นหา…" bind:value={q}>
   <Button variant="outline" size="icon-sm" id="log-file" title="เปิดไฟล์ log" aria-label="เปิดไฟล์ log" onclick={() => vcg.openLogFile()}><Icon name="file-text" /></Button>

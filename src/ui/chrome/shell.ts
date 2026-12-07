@@ -1,4 +1,5 @@
 import { MODAL, MODAL_BOX, MODAL_H, ROW, ROW_END } from './dialog';
+import { PANEL, PANEL_MKT, PANEL_FOOT, PANEL_H_MKT, FOLD_SUM, FOLD_N } from './panel';
 // Tailwind classes for the static app shell in index.html (title bar, …). Applied once at start (applyShell), before
 // the app modules run; code that rewrites one of these elements' className (state classes) uses the same constant.
 // Tailwind scans this file (src/styles/app.css @source), so every class here is generated.
@@ -143,6 +144,13 @@ export const PAGES = 'min-h-0 flex-1 overflow-auto bg-panel [&_.page]:mx-auto [&
 export const PNL_PILL = 'mx-1.5 cursor-pointer rounded-full border bg-surface px-2.5 py-0.5 text-[12px] whitespace-nowrap text-foreground tabular-nums [-webkit-app-region:no-drag] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary [&.pnl-down]:border-[color-mix(in_srgb,var(--down)_45%,transparent)] [&.pnl-down]:text-down [&.pnl-up]:border-[color-mix(in_srgb,var(--up)_45%,transparent)] [&.pnl-up]:text-up mobile:px-2 mobile:py-px mobile:text-[11px]';
 export const RISK_BANNER = 'fixed top-[42px] right-[calc(var(--side-w,330px)+10px)] z-44 flex max-w-[min(460px,calc(100vw-var(--side-w,330px)-30px))] flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg bg-bad-bg px-3 py-2 text-[12.5px] text-bad-fg shadow-[0_4px_14px_var(--shadow)] data-[kind=cool]:bg-warn-bg data-[kind=cool]:text-warn-fg [body.hide-side_&]:right-[70px] [body.hide-side_&]:max-w-[min(460px,calc(100vw-90px))] [body.lay-focus:not(.mobile)_&]:right-[70px] [body.lay-focus:not(.mobile)_&]:max-w-[min(460px,calc(100vw-90px))] [body.lay-side-auto:not(.mobile)_&]:right-[70px] [body.lay-side-auto:not(.mobile)_&]:max-w-[min(460px,calc(100vw-90px))] [&_span]:flex-[1_1_260px] [&_span]:font-medium [&_small]:text-[10.5px] [&_small]:opacity-85 [&_button]:ml-auto [&_button]:cursor-pointer [&_button]:rounded-md [&_button]:border [&_button]:border-current [&_button]:bg-transparent [&_button]:px-2 [&_button]:py-0.5 [&_button]:text-[11px] [&_button]:text-inherit m2:right-2! m2:left-2 m2:max-w-none!';
 Object.assign(SHELL, { 'positions-panel': 'border-b p-3 text-[12px]' });
+
+// side-panel sections in index.html (ราคา / วิเคราะห์ / ฝึก tabs); the tab components use the same constants
+Object.assign(SHELL, { '#tab-market .wl-h': PANEL_H_MKT, '[data-fold="alerts"] > summary': FOLD_SUM, '[data-fold="tools"] > summary': FOLD_SUM, 'alerts-n': FOLD_N });
+const addPanel = (sel: string, cls: string): void => { for (const el of document.querySelectorAll(sel)) el.className += ' ' + cls; };
+addPanel('#tab-market > .panel:not(.panel-foot)', PANEL_MKT);
+addPanel('#tab-market > .panel-foot', PANEL_FOOT);
+addPanel('#tab-analysis > .panel, #tab-practice > .panel', PANEL);
 
 // last: every SHELL entry above is in place
 applyShell();

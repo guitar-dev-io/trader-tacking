@@ -18,8 +18,6 @@ body.m2 #side { position: fixed; top: var(--mh); bottom: var(--mn); left: 0; rig
 body.m2.hide-side #side { display: none !important; }
 body.m2 #side .tab { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 6px 12px 24px; }
 body.m2 #side .tab.hidden { display: none; }
-body.m2 #side .panel { border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); padding: 12px; margin: 8px 0; }
-body.m2 #side .panel-h { font-size: 15px; }
 body.m2 #side input, body.m2 #side select { min-height: 40px; font-size: 15px; }
 body.m2 #side button { min-height: 38px; }
 body.m2 #wl th { padding: 10px 6px; font-size: 14px; }

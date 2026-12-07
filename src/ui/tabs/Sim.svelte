@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PANEL_H } from '../../ui/chrome/panel';
   // Paper-trading panel (simulated orders on live or replay data). learn.ts SIM owns the account; this only renders
   // the snapshot and calls back. Same ids/data-attributes as the old HTML (tests + muscle memory).
   import { simView } from './practice-view';
@@ -30,7 +31,7 @@
 </script>
 
 {#if v}
-  <div class="panel-h">บัญชีจำลอง · {v.mode === 'replay' ? 'Replay' : 'ราคาสด'}</div>
+  <div class={PANEL_H}>บัญชีจำลอง · {v.mode === 'replay' ? 'Replay' : 'ราคาสด'}</div>
   <div class={SUM}><span>เงินทุน</span><b>{v.balance}</b><span>กำไร/ขาดทุนที่เปิดอยู่</span><b id="sim-open" class={v.open >= 0 ? 'up' : 'down'}>{v.openS}</b><span>Equity</span><b id="sim-eq">{v.eq}</b></div>
   <h4 class={H4}>ส่งคำสั่ง (จำลอง)</h4>
   <div class="seg flex w-full rounded-md border bg-muted p-0.5"><Button variant="ghost" data-t="side" data-v="1" class={cn(SEG_BTN, v.ticket.side === 1 && 'on buy bg-up text-white hover:bg-up hover:text-white')} onclick={() => set('side', 1)}>▲ Buy</Button><Button variant="ghost" data-t="side" data-v="-1" class={cn(SEG_BTN, v.ticket.side === -1 && 'on sell bg-down text-white hover:bg-down hover:text-white')} onclick={() => set('side', -1)}>▼ Sell</Button></div>

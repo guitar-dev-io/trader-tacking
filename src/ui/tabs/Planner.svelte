@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PANEL_H } from '../../ui/chrome/panel';
   // "คำนวณ" tab: position size / scale-in calculator. The maths stays in planner.ts (computePlan & friends);
   // this component renders S.plan and writes user input back into it. `tick` re-renders after outside changes
   // (symbol switch, quotes, Claude's `plan` command → renderPlanner()).
@@ -81,7 +82,7 @@
   <label class={FIELD}>{lbl}<Input data-k={k} type="number" step="any" value={v.p[k]} placeholder={ph} class="tabular-nums" onchange={(e) => set(k, val(e))} /></label>
 {/snippet}
 
-<div class="panel-h">เครื่องคำนวณขนาดไม้ / จุดเติม · {v.sym}</div>
+<div class={PANEL_H}>เครื่องคำนวณขนาดไม้ / จุดเติม · {v.sym}</div>
 {@render seg('side', [['buy', '▲ Buy', 'buy'], ['sell', '▼ Sell', 'sell']])}
 <div class="mt-2">{@render seg('account', [['auto', 'บัญชี: อัตโนมัติ'], ['std', 'มาตรฐาน (USD)'], ['cent', 'เซ็นต์ (USC)']])}
   <div class="pl-acct-hint mt-1 text-xs text-muted-foreground">{#if v.p.account === 'auto'}ตรวจจากชื่อ {v.sym}: <b class="text-foreground">{v.cent ? 'บัญชีเซ็นต์' : 'บัญชีมาตรฐาน'}</b> · {/if}{v.cent ? 'ใส่ทุนเป็น USC (10,000 USC = $100) · lot เป็น cent lot (1.00 = 0.01 lot มาตรฐาน)' : 'ทุนเป็น USD · lot มาตรฐาน'}</div></div>

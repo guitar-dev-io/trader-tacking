@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PANEL_H } from '../../ui/chrome/panel';
   // One panel of the วิเคราะห์ tab, chosen by `part`: market structure, the active/last signal card, or the
   // back-test table. Data: S.A (from runAnalysis in app-analysis.ts); `analysisTick` re-renders.
   import Icon from '../Icon.svelte';
@@ -52,21 +53,21 @@
 {#if part === 'trend'}
   {#if !v}<p class="muted">ต้องมีข้อมูลกราฟอย่างน้อย 50 แท่ง</p>
   {:else}
-    <div class="panel-h">โครงสร้างตลาด · {v.sym} {v.tfl}</div>
+    <div class={PANEL_H}>โครงสร้างตลาด · {v.sym} {v.tfl}</div>
     <div>เทรนด์: <b class={v.tr === 1 ? 'up' : v.tr === -1 ? 'down' : ''}>{v.tr === 1 ? 'ขาขึ้น' : v.tr === -1 ? 'ขาลง' : 'ยังไม่ชัด'}</b></div>
     {#if v.ev}<div>ล่าสุด: <b>{v.ev.type}</b> {v.ev.dir === 1 ? 'ขึ้น' : 'ลง'} ทะลุ {fmt(v.ev.price)} ({v.A.n - 1 - v.ev.idx} แท่งก่อน)</div>{/if}
     <div>สวิงล่าสุด: {#each v.A.swings.slice(-4) as s, i}{#if i} → {/if}<span>{s.label}</span>{:else}—{/each}</div>
   {/if}
 {:else if part === 'signal'}
   {#if v}
-    {#if v.s}<div class="panel-h">สัญญาณที่ยังเปิดอยู่</div>{@render card(v.s, true)}
-    {:else}<div class="panel-h">สัญญาณ</div><p class="muted">ตอนนี้ยังไม่มีสัญญาณใหม่ (รอแท่งเทียนกลับตัวที่โซน/ตามเทรนด์)</p>
-      {#if v.last}<div class="panel-h mt-2">สัญญาณล่าสุด</div>{@render card(v.last, false)}{/if}
+    {#if v.s}<div class={PANEL_H}>สัญญาณที่ยังเปิดอยู่</div>{@render card(v.s, true)}
+    {:else}<div class={PANEL_H}>สัญญาณ</div><p class="muted">ตอนนี้ยังไม่มีสัญญาณใหม่ (รอแท่งเทียนกลับตัวที่โซน/ตามเทรนด์)</p>
+      {#if v.last}<div class={cn(PANEL_H, 'mt-2')}>สัญญาณล่าสุด</div>{@render card(v.last, false)}{/if}
     {/if}
   {/if}
 {:else if v}
   {@const st = v.A.stats}
-  <div class="panel-h">ทดสอบย้อนหลัง ({v.A.n} แท่ง · {v.sym} {v.tfl})</div>
+  <div class={PANEL_H}>ทดสอบย้อนหลัง ({v.A.n} แท่ง · {v.sym} {v.tfl})</div>
   <table class="stat"><thead><tr><th>กลุ่ม</th><th>ไม้</th><th>TP1</th><th>TP2</th><th>เฉลี่ย</th></tr></thead><tbody>
     {@render row('ทั้งหมด', st.all, true)}{@render row('เฉพาะที่ผ่านโหมดเรียนรู้', st.learned, true)}
     {#each Object.entries(st.bySetup) as [k, s]}{@render row(api.SETUP_TH[k], s)}{/each}

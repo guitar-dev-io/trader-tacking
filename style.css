@@ -47,8 +47,6 @@ input:focus, select:focus { border-color: var(--accent); }
 
 
 #side { width: 300px; border-left: 1px solid var(--line); overflow-y: auto; }
-.panel { padding: 10px 12px; border-bottom: 1px solid var(--line); }
-.panel-h { font-weight: 600; margin-bottom: 8px; }
 #wl { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 #wl th { text-align: right; color: var(--muted); font-weight: 400; padding: 3px 4px; }
 #wl th:first-child { text-align: left; }
@@ -144,23 +142,13 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
 /* settings → source tab */
 
 /* news tab */
-#tab-news .panel-h { display: flex; justify-content: space-between; align-items: center; }
 #news-badge:not(:empty) { background: #2962ff; color: #fff; border-radius: 8px; padding: 0 4px; font-size: 9px; line-height: 13px; margin-left: 1px; vertical-align: 1px; }
 
 /* ---------- side panel: watchlist header, collapsible sections, read-only note ---------- */
 .wl-h { display: flex; align-items: center; gap: 6px; }
 .wl-h .wl-tip { font-style: normal; color: var(--muted); font-size: 12px; cursor: help; }
-details.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; margin-bottom: 0; user-select: none; }
-details.fold > summary::-webkit-details-marker { display: none; }
-details.fold > summary::after { content: ''; margin-left: auto; width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; }
-details.fold[open] > summary::after { transform: rotate(45deg); }
-details.fold[open] > summary { margin-bottom: 8px; }
-details.fold > summary:hover { color: var(--strong); }
-.fold-n:not(:empty) { font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 8px; background: var(--surface); color: var(--muted); }
 details.fold .btns { margin: 0 0 8px; }
 details.fold .chk { margin: 4px 0 6px; }
-.panel-foot { border-bottom: none; display: flex; flex-direction: column; gap: 8px; }
-.panel-foot #open-settings { width: 100%; justify-content: center; }
 .ro-note { margin: 0; font-size: 11px; line-height: 1.5; color: var(--muted); text-align: center; }
 
 
@@ -173,7 +161,6 @@ details.fold .chk { margin: 4px 0 6px; }
 .panel.foldable > .panel-h:first-child { cursor: pointer; position: relative; padding-right: 18px; }
 .panel.foldable > .panel-h:first-child::after { content: ''; position: absolute; right: 2px; top: 5px; width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); transition: transform .15s; }
 .panel.foldable.folded > .panel-h:first-child::after { transform: rotate(-45deg); top: 7px; }
-.panel.foldable.folded > .panel-h:first-child { margin-bottom: 0; }
 .panel.foldable.folded > :not(.panel-h:first-child) { display: none !important; }
 
 /* ---------------------------------------------------------------- icons (Lucide, icons.ts) */

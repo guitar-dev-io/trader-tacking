@@ -1,6 +1,7 @@
 import { onBack } from '../../ui/back';
 // "ข่าวและปฏิทิน" page (Svelte). Desktop: a page tab with a titlebar button + unread badge.
 // Phone: a full-screen page from the More page. The ราคา tab keeps a small "ข่าวล่าสุด" teaser.
+import { PANEL_MKT } from '../../ui/chrome/panel';
 import { mount } from 'svelte';
 import { def } from '../../pt';
 import { pages, lazyMount, type PageApi } from '../registry';
@@ -26,7 +27,7 @@ export const NEWSPAGE: PageApi = (() => {
   function teaser() {
     if (!teaserView) {
       const host = $('tab-market'); if (!host) return;
-      const el = document.createElement('div'); el.id = 'news-teaser'; el.className = 'panel';
+      const el = document.createElement('div'); el.id = 'news-teaser'; el.className = PANEL_MKT;
       const after = $('positions-panel'); if (after) after.after(el); else host.appendChild(el);
       teaserView = mount(NewsTeaser, { target: el, props: { onall: () => open() } }) as unknown as { refresh(): void };
     } else teaserView.refresh();
