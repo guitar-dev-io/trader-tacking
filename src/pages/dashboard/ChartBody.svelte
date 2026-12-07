@@ -98,4 +98,4 @@
   });
 </script>
 
-<div class="wd-cv" bind:this={host}></div><div class="wd-msg" class:hidden={msgHidden}>{msg}</div>{#if refOn}<div class="wd-ref" role="status" title="MT5 ปิดอยู่ — แสดงราคาอ้างอิงจาก Binance (ตั้งค่า → แหล่งราคา)">ราคาอ้างอิง (Binance) — ไม่ใช่ราคาโบรกเกอร์</div>{/if}{#if drawHidden && nDraw}<div class="wd-dh" role="status" title="กด ซ่อน/แสดงรูปวาด ด้านบน หรือรูปตาในแถบเครื่องมือ">รูปวาดซ่อนอยู่</div>{/if}
+<div class="wd-cv absolute inset-0 z-0 [&.crosshair-tool]:cursor-crosshair" bind:this={host}></div><div class="wd-msg pointer-events-none absolute inset-0 z-[5] flex items-center justify-center p-3 text-center text-sm text-muted-foreground" class:hidden={msgHidden}>{msg}</div>{#if refOn}<div class="wd-ref" role="status" title="MT5 ปิดอยู่ — แสดงราคาอ้างอิงจาก Binance (ตั้งค่า → แหล่งราคา)">ราคาอ้างอิง (Binance) — ไม่ใช่ราคาโบรกเกอร์</div>{/if}{#if drawHidden && nDraw}<div class="wd-dh pointer-events-none absolute bottom-8 left-1.5 z-[3] rounded-[5px] border bg-panel px-1.5 py-px text-[10.5px] font-semibold text-muted-foreground" role="status" title="กด ซ่อน/แสดงรูปวาด ด้านบน หรือรูปตาในแถบเครื่องมือ">รูปวาดซ่อนอยู่</div>{/if}
