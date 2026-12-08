@@ -149,14 +149,21 @@ const POSITIONS = (() => {
     lastKey = ''; render(); drawChart();
   }
   // the "ออเดอร์" dock under the chart (src/ui/tabs/PositionsDock.svelte): same snapshot, hides itself when nothing is open
-  let dock: HTMLElement | null = null;
+  // a "ออเดอร์" button in the bottom bar (after the ranges) shows/hides it (remembered)
+  let dock: HTMLElement | null = null, dockBtn: HTMLElement | null = null, dockOn = !!store.get('posDockOn', true), dockSrc = false;
   function dockPanel(show: boolean) {
+    dockSrc = show;
     if (!dock) {
       const bar = $('bottombar'); if (!bar) return;
       dock = mk('div'); dock.id = 'pos-dock'; bar.insertAdjacentElement('afterend', dock);
       mount(PositionsDock, { target: dock, props: { onRow: (sym: string) => { if (!same(sym, S.symbol)) switchSymbol(sym); } } });
+      const sep = mk('div'); sep.className = 'sep';
+      dockBtn = mk('button'); dockBtn.id = 'pos-dock-btn'; dockBtn.textContent = 'ออเดอร์'; dockBtn.title = 'แสดง/ซ่อนตารางออเดอร์ใต้กราฟ';
+      dockBtn.onclick = () => { dockOn = !dockOn; store.set('posDockOn', dockOn); dockPanel(dockSrc); };
+      $('ranges').after(dockBtn, sep);   // next to the ranges: the bar's right end is cut off on a narrow window
     }
-    dock.classList.toggle('hidden', !show);
+    dock.classList.toggle('hidden', !(show && dockOn));
+    if (dockBtn) { dockBtn.classList.toggle('hidden', !show); dockBtn.nextElementSibling?.classList.toggle('hidden', !show); dockBtn.classList.toggle('active', dockOn); dockBtn.setAttribute('aria-pressed', String(dockOn)); }
   }
   function render() {
     const el = panel(); if (!el) return;

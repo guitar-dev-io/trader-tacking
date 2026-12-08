@@ -1,6 +1,6 @@
 <script lang="ts">
   // "ออเดอร์" dock under the chart (like MT5's Trade tab): every open position and pending order of the shown account in
-  // one table, with live price and P/L. It shows itself only while there is something open. The data is the same
+  // one table, with live price and P/L. Always shown with the MT5 source; with nothing open it is one short line. The data is the same
   // snapshot the side panel (Positions.svelte) gets from positions.ts. Closing a row only opens the confirmation window
   // (app/trading.ts), nothing is sent from here.
   import Icon from '../Icon.svelte';
@@ -22,6 +22,7 @@
   const tOn = $derived(!!$tradeCfg && $tradeCfg.enabled && !!v.trade);
   const total = $derived(pos.reduce((s: number, p: any) => s + p.profit + p.swap, 0));
   const lots = $derived(+pos.reduce((s: number, p: any) => s + p.vol, 0).toFixed(2));
+  const any = $derived(pos.length + ord.length > 0);
   let open = $state(!!store.get('posDockOpen', true));
   const toggle = () => { open = !open; store.set('posDockOpen', open); };
   // height of the open dock: drag the top edge (the chart above shrinks or grows with it), double-click resets
@@ -49,16 +50,19 @@
   const TD = 'px-2 py-[3px]';
 </script>
 
-{#if pos.length || ord.length}
-  <div class="pos-dock relative flex flex-col border-t border-border bg-card text-[12px]" data-open={open} style={open ? `height:${h}px` : ''}>
-    {#if open}<div class={cn('absolute inset-x-0 -top-[3px] z-10 h-[6px] cursor-row-resize hover:bg-primary/40', dragging && 'bg-primary/60')} role="separator" aria-orientation="horizontal" aria-label="ลากเพื่อปรับความสูง" title="ลากเพื่อปรับความสูง · ดับเบิลคลิกเพื่อคืนค่าเดิม" onpointerdown={drag} ondblclick={resetH}></div>{/if}
+<div class="pos-dock relative flex flex-col border-t border-border bg-card text-[12px]" data-open={open} data-empty={!any} style={open && any ? `height:${h}px` : ''}>
+    {#if open && any}<div class={cn('absolute inset-x-0 -top-[3px] z-10 h-[6px] cursor-row-resize hover:bg-primary/40', dragging && 'bg-primary/60')} role="separator" aria-orientation="horizontal" aria-label="ลากเพื่อปรับความสูง" title="ลากเพื่อปรับความสูง · ดับเบิลคลิกเพื่อคืนค่าเดิม" onpointerdown={drag} ondblclick={resetH}></div>{/if}
     <button type="button" class="flex shrink-0 items-center gap-2 px-2 py-1 text-left hover:bg-hover" onclick={toggle} aria-expanded={open}>
       <Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />
       <b class="font-semibold">ออเดอร์</b>
-      <span class="text-muted-foreground">{pos.length} ไม้{#if lots} · {lots} lot{/if}{#if ord.length} · รอ {ord.length}{/if}</span>
-      <span class="ml-auto tabular-nums font-semibold {cls(total)}" title="กำไร/ขาดทุนลอยตัวรวม (profit + swap)">{fmtMoney(total, C, { sign: true })}</span>
+      {#if any}
+        <span class="text-muted-foreground">{pos.length} ไม้{#if lots} · {lots} lot{/if}{#if ord.length} · รอ {ord.length}{/if}</span>
+        <span class="ml-auto tabular-nums font-semibold {cls(total)}" title="กำไร/ขาดทุนลอยตัวรวม (profit + swap)">{fmtMoney(total, C, { sign: true })}</span>
+      {:else}
+        <span class="text-muted-foreground">{v.data ? 'ไม่มีออเดอร์เปิดอยู่' : 'รอข้อมูลบัญชีจาก MT5…'}</span>
+      {/if}
     </button>
-    {#if open}
+    {#if open && any}
       <div class="min-h-0 flex-1 overflow-auto">
         <Table.Root wrap={false} class="text-[12px]">
           <Table.Header class="sticky top-0 z-1 bg-card"><Table.Row class="hover:bg-transparent">
@@ -92,4 +96,3 @@
       </div>
     {/if}
   </div>
-{/if}
