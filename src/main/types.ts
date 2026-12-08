@@ -39,6 +39,9 @@ export interface Mt5Settings {
   pyBridge?: boolean;
   /** broker servers that logged in fine (offered in the login form) */
   servers?: string[];
+  /** accounts the app's MT5 logged in to (login + server only, never a password): the switch-account menu.
+   *  saved = MT5 should still have its password (cleared by sign-out, which makes MT5 forget them). */
+  known?: KnownAccount[];
 }
 /** Sending orders to MT5 (EA ≥ 1.10). Everything is off by default: `enabled` unlocks demo accounts (and needs the rules accepted: `terms` = the
  *  TERMS_VERSION the user accepted, 0 = never), `live` additionally unlocks real-money accounts, `maxExposure` = most lots open at once (0 = no limit). */
@@ -89,6 +92,8 @@ export interface LogEntry { t: string; level: LogLevel; source: string; msg: str
 
 export interface Mt5Status {
   listening: boolean; connected: boolean; broker: string | null; server: string | null; symbols: string[];
+  /** the EA / bridge is on the line (connected = linked AND, for the Python bridge, the terminal is logged in to an account) */
+  linked?: boolean;
   eaVersion: number | null; eaBuild: number | null; unknown: string[]; port: number; lastTick: number;
   /** read-only account info from the EA hello (login number, currency, company) */
   login?: number | string | null; currency?: string | null; company?: string | null;
@@ -98,6 +103,7 @@ export interface Mt5Status {
   catalog?: number;
 }
 /** One MT5 account's link, for the status bar and the account pickers (`status.accounts`). */
+export interface KnownAccount { login: number; server: string; company?: string; at: number; saved: boolean }
 export interface AccountStatus extends Mt5Status {
   id: string; nickname: string; enabled: boolean; autoLaunch: boolean; mt5Folder: string;
   /** connected / EA old / MT5 closed / reconnecting / waiting for the EA / disabled */

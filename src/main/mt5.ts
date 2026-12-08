@@ -26,7 +26,7 @@ export interface Mt5Info {
   /** EA ≥ 1.05: company, account currency and the port the EA was set to (read-only account info) */
   company?: string; currency?: string; port?: number;
   /** Python bridge: its script version (pt_bridge.py PY_VERSION) */
-  bridge?: string; pyv?: number;
+  bridge?: string; pyv?: number; loggedIn?: boolean;
 }
 export interface Mt5Hooks {
   symbols(): string[];
@@ -74,6 +74,8 @@ export interface Bridge {
   login(o: { login: string; server: string; password: string }): Promise<LoginResult>;
   /** Python bridge: show (true) or hide the terminal's window */
   show(on: boolean): boolean;
+  /** Python bridge: stop the bridge script (the terminal keeps running until it is closed) */
+  quit(): boolean;
 }
 export interface LoginResult { ok: boolean; code?: number; msg?: string; login?: number; server?: string; company?: string }
 /** LOGIN fields go in a |-separated line: escape what would split it (the bridge url-decodes them) */
@@ -160,7 +162,7 @@ export function createBridge(id = 'a1'): Bridge {
       case 'hello': {
         const info: Mt5Info = { broker: m.broker, server: m.server, login: m.login || null, build: m.build || null, offset: m.offset, symbols: m.symbols || [], v: m.v || 1, caps: m.caps || [],
           ...(m.company ? { company: m.company } : {}), ...(m.currency ? { currency: m.currency } : {}), ...(m.port ? { port: m.port } : {}),
-          ...(m.bridge ? { bridge: m.bridge, pyv: m.pyv || 0 } : {}) };
+          ...(m.bridge ? { bridge: m.bridge, pyv: m.pyv || 0, loggedIn: m.loggedIn !== false } : {}) };
         st.connected = true; st.info = info; st.positions = null; st.lostAt = 0; st.drawn.clear();
         st.catalog = []; st.catalogNames = []; st.catalogPart = []; st.catalogId = ''; st.lastWatch = '';
         log.info('mt5', `EA เชื่อมต่อแล้ว${tag}: ${m.broker} (${m.server})${m.login ? ' #' + m.login : ''}${m.currency ? ' ' + m.currency : ''} เวลา server = GMT${m.offset >= 0 ? '+' : ''}${m.offset / 3600}`, { symbols: (m.symbols || []).slice(0, 40) });
@@ -258,6 +260,7 @@ export function createBridge(id = 'a1'): Bridge {
     });
   }
   const show = (on: boolean): boolean => !!(st.info && st.info.caps.includes('login')) && send('SHOW|' + (on ? '1' : '0'));
+  const quit = (): boolean => !!(st.info && st.info.bridge === 'python') && send('QUIT');
 
   function sendHist(hid: string, p: Pending): void {
     const o = p.o;
@@ -367,7 +370,7 @@ export function createBridge(id = 'a1'): Bridge {
     st.unknown.clear();
     if (send(line)) st.lastWatch = line;
   }
-  const status = (): Mt5Status => ({ listening: !!st.server, connected: st.connected, broker: st.info && st.info.broker, server: st.info && st.info.server,
+  const status = (): Mt5Status => ({ listening: !!st.server, connected: st.connected && !(st.info && st.info.loggedIn === false), linked: st.connected, broker: st.info && st.info.broker, server: st.info && st.info.server,
     symbols: st.info ? st.info.symbols : [], eaVersion: st.info ? st.info.v : null, eaBuild: st.info ? st.info.build || null : null, unknown: [...st.unknown], port, lastTick: st.lastTick,
     login: st.info ? st.info.login : null, currency: (st.info && st.info.currency) || (st.positions && st.positions.acct && st.positions.acct.currency) || null,
     company: st.info ? st.info.company || st.info.broker || null : null, offset: st.info && typeof st.info.offset === 'number' ? st.info.offset : null,
@@ -375,7 +378,7 @@ export function createBridge(id = 'a1'): Bridge {
   const symbols = (): SymbolCatalog => st.catalog.length ? { from: 'broker', list: st.catalog }
     : st.connected && st.info && st.info.symbols.length ? { from: 'marketwatch', list: st.info.symbols.map((s) => ({ s })) } : { from: 'none', list: [] };
   return { id, start, stop, request, positions, deals, drawSync, drawClear, trade, watch, getPositions: () => st.positions, info: () => st.info, symbols, status,
-    link: () => ({ backoffUntil: st.backoffUntil, lostAt: st.lostAt, attempt: st.attempt }), login, show };
+    link: () => ({ backoffUntil: st.backoffUntil, lostAt: st.lostAt, attempt: st.attempt }), login, show, quit };
 }
 
 /** Watchlist names are upper-case and generic (XAUUSD); MT5 names are case-sensitive and often carry a

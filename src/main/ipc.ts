@@ -3,7 +3,7 @@
 // and subscribes through on(). A channel name or payload that doesn't match is a compile error on both sides.
 import type {
   AccountStatus, AppStatus, ApiCmd, ApiCmdResult, ChartMsg, ChartRequest, ClaudeSetupResult, ClaudeStatus, EaUpdateEvent, LogEntry,
-  LogLevel, NetReport, Quote, SettingsPatch, SettingsView, StepsResult, TradingPatch, TradingSettings,
+  KnownAccount, LogLevel, NetReport, Quote, SettingsPatch, SettingsView, StepsResult, TradingPatch, TradingSettings,
 } from './types';
 import type { Mt5Account } from './mt5-accounts';
 import type { Account, Deal, PendingOrder, Position } from '../core/mt5-protocol';
@@ -72,6 +72,12 @@ export interface InvokeMap {
   'mt5-login': [[o: { account?: string; login: string; server: string; password: string }], { ok: boolean; msg: string }];
   'mt5-show': [[o: { account?: string; on: boolean }], boolean];
   'mt5-servers': [[], string[]];
+  /** accounts the app's MT5 has logged in to, newest first (no passwords) */
+  'mt5-known': [[], KnownAccount[]];
+  /** log the account's MT5 in to another known account, with the password MT5 saved */
+  'mt5-switch': [[o: { account?: string; login: number | string; server: string }], { ok: boolean; msg: string; needPassword?: boolean }];
+  /** sign out: stop the bridge + MT5 and make MT5 forget the saved accounts/passwords (the app's own MT5 only) */
+  'mt5-logout': [[o: { account?: string }], { ok: boolean; msg: string }];
   'open-site': [[url: string], boolean | 'external'];
   'mt5-auto-now': [[], boolean];
   'mt5-update-ea': [[account?: string], StepsResult];

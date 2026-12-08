@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 import MetaTrader5 as mt5
 
 BUILD = 110          # same protocol level as EA 1.10 (the app compares it with its bundled EA build)
-PY_VERSION = 2       # this script's own version: the app restarts an older bridge (keep in sync with PY_BRIDGE_VERSION in mt5-bottle.ts)
+PY_VERSION = 3       # this script's own version: the app restarts an older bridge (keep in sync with PY_BRIDGE_VERSION in mt5-bottle.ts)
 TF = {"M1": mt5.TIMEFRAME_M1, "M5": mt5.TIMEFRAME_M5, "M15": mt5.TIMEFRAME_M15, "M30": mt5.TIMEFRAME_M30,
       "H1": mt5.TIMEFRAME_H1, "H4": mt5.TIMEFRAME_H4, "D1": mt5.TIMEFRAME_D1, "W1": mt5.TIMEFRAME_W1}
 ORDER_TYPES = {2: "buy_limit", 3: "sell_limit", 4: "buy_stop", 5: "sell_stop", 6: "buy_stop_limit", 7: "sell_stop_limit"}
@@ -138,6 +138,7 @@ def ensure_link():
     hello()
     return sock is not None
 last_try = 0.0
+quitting = False
 
 def read_commands():
     global rx
@@ -162,7 +163,7 @@ def read_commands():
 
 # ------------------------------------------------------------------ commands (same as the EA)
 def handle(line):
-    global pos_sub, hide
+    global pos_sub, hide, quitting
     f = line.split("|"); c = f[0]
     if c == "PING": send({"t": "pong"})
     elif c == "WATCH" and len(f) >= 2:
@@ -182,6 +183,8 @@ def handle(line):
         send({"t": "objs", "id": int(f[1] or 0), "s": f[2], "charts": 0, "del": 0})    # no chart drawing from Python
     elif c == "OBJ": pass
     elif c == "LOGIN" and len(f) >= 5: login(f[1], f[2], unquote(f[3]), unquote("|".join(f[4:])))
+    elif c == "QUIT":
+        log("asked to quit by the app"); quitting = True
     elif c == "SHOW" and len(f) >= 2:
         hide = f[1] == "0"; show_terminal(not hide)
     elif c == "TRADE" and len(f) >= 2:
@@ -194,8 +197,9 @@ def login(rid, login_no, server, password):
     try: n = int(login_no)
     except ValueError:
         send({"t": "login", "id": int(rid), "ok": False, "code": -2, "msg": "account number must be digits"}); return
-    log("login to", n, "on", server)
-    ok = mt5.login(n, password=password, server=server, timeout=60000)
+    log("login to", n, "on", server, "(saved password)" if not password else "")
+    # no password: MT5 uses the one it saved for this account (switching between accounts it already knows)
+    ok = mt5.login(n, password=password, server=server, timeout=60000) if password else mt5.login(n, server=server, timeout=60000)
     err = mt5.last_error()
     a = mt5.account_info() if ok else None
     send({"t": "login", "id": int(rid), "ok": bool(ok), "code": err[0] if err else 0, "msg": err[1] if err else "",
@@ -304,6 +308,8 @@ def main():
             log("terminal gone:", mt5.last_error(), "- starting it again"); drop(); mt5.shutdown(); connect_terminal()
         if ensure_link():
             read_commands()
+            if quitting:
+                drop(); return
             if sock:
                 if time.time() - off_at > 300: off_at = time.time(); calc_offset(list(watch) or market_watch())
                 send_ticks(); send_subs(); positions(False)

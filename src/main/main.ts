@@ -598,7 +598,7 @@ handle('mt5-bottle-setup', async () => {
     const l = await launchWithEA({ account: a.id, force: true });
     const first = !pyMode(settings.accounts.find((x) => x.id === a.id) as Mt5Account)
       ? 'login บัญชีโบรกเกอร์ในหน้าต่าง MT5 ที่เปิดขึ้นมา (ครั้งแรกครั้งเดียว) — หลังจากนั้นแอปเปิด/ซ่อน MT5 ให้เอง'
-      : 'ถ้ายังไม่เคย login ใน MT5 ตัวนี้: ปิดตัวเลือก "ซ่อน MT5" ใน Settings แล้ว login 1 ครั้ง — หลังจากนั้นแอปเปิด MT5 แบบซ่อนให้เอง';
+      : 'ขั้นต่อไป: login บัญชีโบรกเกอร์ในหน้าแรก หรือ Settings → บัญชี MT5 (ครั้งเดียว) — หลังจากนั้นแอปเปิด MT5 แบบซ่อนให้เอง';
     return { ok: l.ok, steps: [...r.steps, ...l.steps, ...(l.ok ? [{ ok: true, t: first }] : [])] };
   } catch (e) { return { ok: false, steps: [{ ok: false, t: 'ติดตั้งไม่สำเร็จ: ' + errMsg(e) }] }; }
   finally { bottleBusy = false; }
@@ -616,16 +616,69 @@ function loginMessage(r: { ok: boolean; code?: number; msg?: string }): string {
   if (r.code === -10005 || /timeout/i.test(m)) return 'MT5 ไม่ตอบ — ลองใหม่อีกครั้ง หรือกดแสดงหน้าต่าง MT5 ดูว่าค้างอยู่ไหม';
   return 'login ไม่ผ่าน: ' + (m || 'ไม่ทราบสาเหตุ') + (r.code != null ? ` (${r.code})` : '');
 }
+/** accounts the app's MT5 logged in to (no passwords): newest first, at most 20 */
+function rememberAccount(login: unknown, server: unknown, company?: string | null): void {
+  const n = Number(login), s = String(server || '').trim(); if (!n || !s) return;
+  const list = (settings.mt5.known || []).filter((k) => !(k.login === n && k.server === s));
+  settings.mt5.known = [{ login: n, server: s, ...(company ? { company } : {}), at: Date.now(), saved: true }, ...list].slice(0, 20);
+  rememberServer(s); saveSettings();
+}
+/** wait until the account's bridge is on the line (first start: Wine + MT5 + Python can take a minute) */
+async function linkedBridge(a: Mt5Account, ms = 180000): Promise<Bridge | null> {
+  const until = Date.now() + ms;
+  for (;;) {
+    const b = bridges.get(a.id);
+    if (b && b.status().linked) return b;
+    if (Date.now() > until) return null;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+async function loginVia(a: Mt5Account, o: { login: string; server: string; password: string }): Promise<{ ok: boolean; msg: string; needPassword?: boolean }> {
+  const b = await linkedBridge(a);
+  if (!b) return { ok: false, msg: 'ตัวเชื่อม MT5 ยังไม่พร้อม — ถ้าเพิ่งติดตั้ง รออีกครู่แล้วลองใหม่ (ดูความคืบหน้าในแท็บ Log)' };
+  try {
+    const r = await b.login(o);
+    log.info('mt5', `login "${a.nickname}" #${o.login} @ ${o.server}${o.password ? '' : ' (รหัสที่ MT5 จำไว้)'}: ${r.ok ? 'สำเร็จ' : 'ไม่ผ่าน'}`, r.ok ? undefined : { code: r.code, msg: r.msg });
+    if (r.ok) { rememberAccount(r.login || o.login, r.server || o.server, r.company); return { ok: true, msg: 'login สำเร็จ' }; }
+    if (!o.password) {
+      // MT5 did not have (or no longer has) this account's password: mark it and ask for it
+      settings.mt5.known = (settings.mt5.known || []).map((k) => (String(k.login) === String(o.login) && k.server === o.server ? { ...k, saved: false } : k)); saveSettings();
+      return { ok: false, needPassword: true, msg: 'MT5 ไม่ได้จำรหัสผ่านของบัญชีนี้ — กรอกรหัสผ่านอีกครั้ง' };
+    }
+    return { ok: false, msg: loginMessage(r) };
+  } catch (e) { return { ok: false, msg: errMsg(e) }; }
+}
 handle('mt5-login', async (_e, o) => {
   const a = acct(o && o.account) || primary();
-  const b = a && bridges.get(a.id);
-  if (!a || !b) return { ok: false, msg: 'ยังไม่มีบัญชี MT5 ในแอป' };
+  if (!a) return { ok: false, msg: 'ยังไม่มีบัญชี MT5 ในแอป' };
+  if (!String(o.password || '')) return { ok: false, msg: 'ใส่รหัสผ่าน' };
+  return loginVia(a, { login: String(o.login || '').trim(), server: String(o.server || '').trim(), password: String(o.password) });
+});
+handle('mt5-known', () => [...(settings.mt5.known || [])].sort((x, y) => y.at - x.at));
+handle('mt5-switch', async (_e, o) => {
+  const a = acct(o && o.account) || primary();
+  if (!a) return { ok: false, msg: 'ยังไม่มีบัญชี MT5 ในแอป' };
+  return loginVia(a, { login: String(o.login || '').trim(), server: String(o.server || '').trim(), password: '' });
+});
+handle('mt5-logout', async (_e, o) => {
+  const a = acct(o && o.account) || primary();
+  if (!a || !pyMode(a)) return { ok: false, msg: 'ออกจากระบบได้เฉพาะ MT5 ในแอป' };
+  const p = bp(), wine = settings.mt5.wine as string, env = { ...process.env, ...bottle.wineEnv(p) };
+  const run = (args: string[]): Promise<void> => new Promise((res) => { const c = spawn(wine, args, { env, stdio: 'ignore' }); const t = setTimeout(() => { try { c.kill(); } catch (_) { /* gone */ } res(); }, 20000); c.on('exit', () => { clearTimeout(t); res(); }); c.on('error', () => { clearTimeout(t); res(); }); });
+  const s = autoOf(a.id); s.launching = true;                    // keep auto-launch away until MT5 has forgotten the accounts
   try {
-    const r = await b.login({ login: String(o.login || ''), server: String(o.server || ''), password: String(o.password || '') });
-    log.info('mt5', `login "${a.nickname}" #${o.login} @ ${o.server}: ${r.ok ? 'สำเร็จ' : 'ไม่ผ่าน'}`, r.ok ? undefined : { code: r.code, msg: r.msg });
-    if (r.ok) rememberServer(r.server || o.server);
-    return { ok: r.ok, msg: loginMessage(r) };
-  } catch (e) { return { ok: false, msg: errMsg(e) }; }
+    bridges.get(a.id)?.quit();
+    await new Promise((r) => setTimeout(r, 1500));
+    await run(['taskkill', '/IM', 'terminal64.exe']);             // graceful: MT5 saves its state
+    for (let i = 0; i < 15 && listProcsSync().some((x) => /terminal64\.exe/i.test(x.cmd) && !/pt_bridge/i.test(x.cmd)); i++) await new Promise((r) => setTimeout(r, 1000));
+    await run(['taskkill', '/F', '/IM', 'terminal64.exe']); await run(['taskkill', '/F', '/IM', 'python.exe']);
+    // MT5 keeps every saved account + password in Config/accounts.dat: removing it is the only way to make it forget
+    for (const f of [path.join(p.installDir, 'Config', 'accounts.dat'), path.join(p.installDir, 'config', 'accounts.dat')]) { try { fs.rmSync(f, { force: true }); } catch (_) { /* not there */ } }
+    settings.mt5.known = (settings.mt5.known || []).map((k) => ({ ...k, saved: false })); saveSettings();
+    log.info('mt5', `ออกจากระบบ "${a.nickname}" แล้ว — MT5 ในแอปลืมบัญชีและรหัสผ่านที่จำไว้`);
+    return { ok: true, msg: 'ออกจากระบบแล้ว — MT5 ลืมรหัสผ่านที่จำไว้ทั้งหมด' };
+  } catch (e) { return { ok: false, msg: 'ออกจากระบบไม่สำเร็จ: ' + errMsg(e) }; }
+  finally { s.launching = false; s.tries = []; s.gaveUp = false; AUTO.started = Date.now() - 5000; sendAccounts(); }
 });
 handle('mt5-show', (_e, o) => { const a = acct(o && o.account) || primary(); const b = a && bridges.get(a.id); return !!(b && b.show(!!(o && o.on))); });
 handle('mt5-servers', () => [...new Set([...(settings.mt5.servers || []), ...settings.accounts.map((a) => bridges.get(a.id)?.info()?.server || '').filter(Boolean)])]);
@@ -851,7 +904,7 @@ const EA_BUNDLED = eaUpd.bundledBuild(fs.readFileSync(path.join(ROOT, 'mt5', 'Pr
 const fmtBuild = (b: number | null): string => (b == null ? '?' : (b / 100).toFixed(2));
 /** EA hello of an account (`accId`: the account whose hook is running). */
 function eaHello(info: Mt5Info, accId: string = ctxAcc || primary()?.id || 'a1'): void {
-  if (info.bridge === 'python') { restartOldBridge(info, accId); return; }     // no EA to update: the bridge is a script the app copies at start
+  if (info.bridge === 'python') { restartOldBridge(info, accId); if (info.loggedIn !== false && info.login) rememberAccount(info.login, info.server, info.company); return; }     // no EA to update: the bridge is a script the app copies at start
   if (!settings.mt5.eaSeen) { settings.mt5.eaSeen = true; saveSettings(); }
   const w = eaWaiters.get(accId);
   if (w && EA_BUNDLED && eaUpd.helloBuild(info) >= EA_BUNDLED) { eaWaiters.delete(accId); w(info); }

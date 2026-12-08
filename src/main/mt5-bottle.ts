@@ -30,7 +30,7 @@ export const PY_WHEELS: PyFile[] = [
     sha256: '1e254a00cdf42b1e4d5b3d68d33af63268d41340d8885df2ab6470f2e1500147' },
 ];
 /** mt5/pt_bridge.py PY_VERSION: a running bridge that reports less (or nothing) is restarted with the bundled one. */
-export const PY_BRIDGE_VERSION = 2;
+export const PY_BRIDGE_VERSION = 3;
 /** MetaQuotes' own installer (the one metatrader5.com links to). */
 export const MT5_SETUP_URL = 'https://download.terminal.free/cdn/web/metaquotes.ltd/mt5/mt5setup.exe';
 

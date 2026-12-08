@@ -3,6 +3,9 @@
   import Icon from '../Icon.svelte';
   import { cnModel, type CnAction } from './connect';
   import { HAS_VCG } from '../../platform/flags';
+  import MacConnect from '../mt5login/MacConnect.svelte';
+  // Mac app: MT5 runs inside the app (Wine bottle + Python bridge) — install + broker login on this card
+  const MAC_APP = typeof vcg !== 'undefined' && !!vcg.mt5BottleStatus && document.documentElement.classList.contains('os-darwin');
   let { act }: { act: (a: CnAction) => void } = $props();
   const m = $derived($cnModel);
   const MT5_STEPS = ['เปิด MT5 และ login บัญชีโบรกเกอร์', 'อนุญาต WebRequest ให้ 127.0.0.1', 'ติด EA PriceTrackerBridge บนกราฟ'];
@@ -36,6 +39,13 @@
     <div class={CARD}><div class={LOGO}><Icon name="chart-line" size={18} />Price Tracker</div><h3>เวอร์ชันเว็บใช้ข้อมูล Demo</h3>
       <p class="cn-p mt-0 mb-3.5 leading-[1.6] text-text-2">ราคาจริงจาก MT5 ใช้ได้ในแอปบนคอม (Mac / Windows) · VCG ใช้ได้ในแอป Android · บนเว็บฝึกได้ทุกอย่างด้วยข้อมูล Demo</p>
       <button data-slot="button" class={PRIMARY} data-cn="demo" onclick={() => act('demo')}>เริ่มใช้ Demo</button><button data-slot="button" class="{LINK} mx-auto mt-3 flex" data-cn="guide" onclick={() => act('guide')}><Icon name="book-open" size={14} />วิธีติดตั้งแอป Mac / Android</button></div>
+  {:else if m.kind === 'mt5' && MAC_APP}
+    <div class={CARD}><div class={LOGO}><Icon name="chart-line" size={18} />Price Tracker</div>{@render choices()}
+      <h3>เชื่อมต่อบัญชีโบรกเกอร์ (MT5)</h3>
+      {@render status()}
+      <MacConnect />
+      <button data-slot="button" class="{LINK} mx-auto mt-2 flex" data-cn="mt5guide" onclick={() => act('mt5guide')}><Icon name="book-open" size={14} />ใช้ MT5 ของ MetaQuotes ที่ติดตั้งเองแทน</button>
+      {@render foot()}</div>
   {:else if m.kind === 'mt5'}
     <div class={CARD}><div class={LOGO}><Icon name="chart-line" size={18} />Price Tracker</div>{@render choices()}
       <h3>รอราคาจาก MT5</h3>
