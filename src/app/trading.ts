@@ -17,7 +17,7 @@ import type { PendingOrder, Position } from '../core/mt5-protocol';
 /** the account the positions table shows: who would receive the orders */
 export interface TradeCtx { acc: string; name: string; demo: boolean; positions: Position[]; orders: PendingOrder[] }
 export interface SltpInput { sl: string | number | null; tp: string | number | null; /** abs = prices, pts = distance from the open price in points */ mode: 'abs' | 'pts' }
-/** the word typed to confirm an order on a real account (and to allow real accounts in Settings) */
+/** the word typed once in Settings to allow real accounts (an order itself is confirmed with one click or Enter) */
 export const LIVE_WORD = 'LIVE';
 const can = (): boolean => typeof vcg !== 'undefined' && !!vcg.mt5Trade && !!vcg.tradeSettings;
 let ctx: TradeCtx | null = null, pending: { items: TradeItem[]; acc: string } | null = null, rulesDone: ((ok: boolean) => void) | null = null;
@@ -54,7 +54,7 @@ function request(title: string, items: TradeItem[], texts: string[], pre?: (stri
   if (!blocked && !ctx.demo && !c.live) blocked = 'บัญชีนี้เป็นบัญชีจริง — ยังไม่ได้อนุญาตให้ส่งออเดอร์ไปบัญชีจริง (ตั้งค่า → การเชื่อมต่อ)';
   const lots = Math.round(bound.items.reduce((a, it) => a + (it.op === 'open' ? it.vol : it.op === 'close' ? it.vol || it.posVol || 0 : 0), 0) * 100) / 100;
   pending = blocked ? null : { items: bound.items, acc: ctx.acc };
-  tradeModal.set({ title, account: ctx.name, demo: ctx.demo, rows, lots, blocked, phrase: ctx.demo ? null : LIVE_WORD, state: blocked ? 'blocked' : 'confirm', summary: '' });
+  tradeModal.set({ title, account: ctx.name, demo: ctx.demo, rows, lots, blocked, phrase: null, state: blocked ? 'blocked' : 'confirm', summary: '' });
   return true;
 }
 /** "ยืนยัน": send the one batch the window showed. Ignored while a send is running (no double submit). */

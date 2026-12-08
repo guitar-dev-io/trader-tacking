@@ -131,11 +131,7 @@ module.exports = async function tradingScenario({ A, ipcMain, check, sleep }) {
     await js(`PT.TRADING.setLive(true, 'LIVE')`); await sleep(300); await push(false);
     await sel(11); await click('[data-act=close-sel]'); await sleep(250);
     m = await modal();
-    check('trading: real account allowed → confirm needs the word typed in the window', m && m.state === 'confirm' && m.acct === 'live' && m.confirmOff, m);
-    await click('[data-trade-modal] [data-act=confirm]'); await sleep(200);
-    check('trading: confirm without the word sends nothing', calls.length === 0, calls);
-    await setv('#tc-phrase', 'LIVE'); await sleep(150);
-    check('trading: typing LIVE enables confirm', !(await modal()).confirmOff);
+    check('trading: real account allowed → one-click confirm (no word to type in the window)', m && m.state === 'confirm' && m.acct === 'live' && !m.confirmOff && !(await J(`!!document.getElementById('tc-phrase')`)), m);
     await click('[data-trade-modal] [data-act=cancel]'); await sleep(150);
     check('trading: cancel on the real account sends nothing', calls.length === 0 && !(await modal()), calls);
     // 9. turning trading off hides everything again

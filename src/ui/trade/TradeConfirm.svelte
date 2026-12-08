@@ -18,7 +18,17 @@
   $effect(() => { if (!m || m.state === 'confirm') phrase = ''; });
   const okToSend = $derived(!!m && m.state === 'confirm' && (!m.phrase || phrase.trim() === m.phrase));
   const close = () => { if (m && m.state !== 'sending') t().cancel(); };
+  // one click: Enter = "ยืนยัน" (or "ปิด" on the result), Esc = cancel; the confirm button gets the focus when the window opens
+  function key(e: KeyboardEvent) {
+    if (!m || e.isComposing) return;
+    if (e.key === 'Escape') { e.preventDefault(); close(); }
+    else if (e.key === 'Enter' && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
+      if (okToSend) { e.preventDefault(); t().confirm(phrase); } else if (m.state === 'done' || m.state === 'blocked') { e.preventDefault(); close(); }
+    }
+  }
+  $effect(() => { if (m && m.state === 'confirm') queueMicrotask(() => (document.querySelector('[data-trade-modal=confirm] [data-act=confirm]') as HTMLElement | null)?.focus()); });
 </script>
+<svelte:window onkeydown={key} />
 {#if m}
   <div class={cn(MODAL, 'trade-modal z-[80]')} data-trade-modal={m.state}>
     <div class="{MODAL_BOX} wide" role="dialog" aria-modal="true" aria-labelledby="tc-title">
@@ -43,7 +53,7 @@
       <div class="row end">
         {#if m.state === 'confirm'}
           <Button variant="outline" data-act="cancel" onclick={close}>ยกเลิก</Button><span class="flex-1"></span>
-          <Button variant={m.demo ? 'default' : 'destructive'} class="primary" data-act="confirm" disabled={!okToSend} onclick={() => t().confirm(phrase)}>ยืนยัน ส่ง {m.rows.length} ออเดอร์</Button>
+          <Button variant={m.demo ? 'default' : 'destructive'} class="primary" data-act="confirm" disabled={!okToSend} onclick={() => t().confirm(phrase)}>ยืนยัน ส่ง {m.rows.length} ออเดอร์ <kbd class="ml-1 text-[10px] opacity-70">Enter</kbd></Button>
         {:else if m.state === 'sending'}
           <span class="text-muted-foreground" role="status">กำลังส่ง… (ห้ามกดซ้ำ)</span><span class="flex-1"></span><Button disabled>ยืนยัน</Button>
         {:else}

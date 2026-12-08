@@ -77,8 +77,8 @@ module.exports = async function accountsScenario({ ROOT, A, ipcMain, check, slee
 
   // settings: accounts section lists both
   const st = JSON.parse(await js(`(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)); PT.openSettings('accounts'); await w(400);
-    const rows = document.querySelectorAll('#st-accounts tr[data-acc]').length, add = !!document.getElementById('st-acc-add');
-    const port = document.querySelector('#st-accounts tr[data-acc=a2] .acc-port input'); port.value = '7799'; port.dispatchEvent(new Event('change', { bubbles: true })); await w(150);
+    const rows = document.querySelectorAll('#st-accounts section[data-acc]').length, add = !!document.getElementById('st-acc-add');
+    const port = document.querySelector('#st-accounts [data-acc=a2] .acc-port input'); port.value = '7799'; port.dispatchEvent(new Event('change', { bubbles: true })); await w(150);
     document.getElementById('modal-settings').classList.add('hidden'); return JSON.stringify({ rows, add }); })()`));
   check('accounts: settings list both accounts, port change goes to the main process', st.rows === 2 && st.add && ops.some((o) => o.op === 'update' && o.id === 'a2' && o.patch.port === 7799), { st, ops });
 
