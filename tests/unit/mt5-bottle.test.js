@@ -81,3 +81,12 @@ test('python bridge: ._pth gets site-packages + import site; bridge command uses
     '--terminal', 'C:\\Program Files\\MetaTrader 5\\terminal64.exe', '--portable', '--hide', '--log', 'C:\\Program Files\\MetaTrader 5\\logs\\pt_bridge.log']);
   assert.ok(B.PY_WHEELS.every((w) => /^[0-9a-f]{64}$/.test(w.sha256)) && /^[0-9a-f]{32}$/.test(B.PY_EMBED.md5));
 });
+
+test('python bridge login: fields are escaped for the |-separated LOGIN line; the reply parses', () => {
+  const { encField } = require('../../gen/main/mt5.js');
+  const P = require('../../gen/mt5-protocol.js');
+  assert.equal(encField('pa|ss%1'), 'pa%7Css%251');
+  assert.equal(decodeURIComponent(encField('a|b%c')), 'a|b%c', 'the bridge url-decodes it back');
+  assert.deepEqual(P.parseEAMessage('{"t":"login","id":3,"ok":false,"code":-6,"msg":"Terminal: Authorization failed"}'), { t: 'login', id: 3, ok: false, code: -6, msg: 'Terminal: Authorization failed' });
+  assert.ok(P.isReadOnlyCommand('LOGIN|1|2|s|p') && P.isReadOnlyCommand('SHOW|1') && !P.isReadOnlyCommand('TRADE|1'));
+});

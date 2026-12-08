@@ -68,6 +68,10 @@ export interface InvokeMap {
   /** macOS: download Wine + MT5 into the app and switch the primary account to it (long: minutes) */
   'mt5-bottle-setup': [[], StepsResult];
   'mt5-bottle-status': [[], Mt5BottleStatus];
+  /** Python bridge: log an account's MT5 in (the password is passed on once, never stored) */
+  'mt5-login': [[o: { account?: string; login: string; server: string; password: string }], { ok: boolean; msg: string }];
+  'mt5-show': [[o: { account?: string; on: boolean }], boolean];
+  'mt5-servers': [[], string[]];
   'open-site': [[url: string], boolean | 'external'];
   'mt5-auto-now': [[], boolean];
   'mt5-update-ea': [[account?: string], StepsResult];

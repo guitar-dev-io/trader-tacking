@@ -37,6 +37,8 @@ export interface Mt5Settings {
   bottle?: string;
   /** macOS, app's own MT5: link through the Python bridge (mt5/pt_bridge.py) instead of the EA; default on once set up */
   pyBridge?: boolean;
+  /** broker servers that logged in fine (offered in the login form) */
+  servers?: string[];
 }
 /** Sending orders to MT5 (EA ≥ 1.10). Everything is off by default: `enabled` unlocks demo accounts (and needs the rules accepted: `terms` = the
  *  TERMS_VERSION the user accepted, 0 = never), `live` additionally unlocks real-money accounts, `maxExposure` = most lots open at once (0 = no limit). */
@@ -102,6 +104,8 @@ export interface AccountStatus extends Mt5Status {
   state: ConnState;
   /** this account feeds the watchlist and the charts that did not choose an account */
   primary: boolean;
+  /** macOS: runs the app's own MT5 through the Python bridge (login from the app, show/hide the MT5 window) */
+  py?: boolean;
 }
 export interface NetStatusLine { level: NetLevel; detail: string; pingMs: number | null }
 export type NetLevel = 'ok' | 'slow' | 'stale' | 'down' | 'offline';

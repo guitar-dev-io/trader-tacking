@@ -445,7 +445,7 @@ function accountStatuses(): AccountStatus[] {
     const b = bridges.get(a.id), s = (b || idle).status(), l = b ? b.link() : { backoffUntil: 0, lostAt: 0 };
     const state = ACC.connState({ enabled: a.enabled, connected: s.connected, eaBuild: s.eaBuild, bundled: EA_BUNDLED, backoffUntil: l.backoffUntil, lostAt: l.lostAt,
       running: RUN.at ? run[a.id] != null : null, now: Date.now() });
-    return { ...s, port: a.port, id: a.id, nickname: a.nickname, enabled: a.enabled, autoLaunch: a.autoLaunch, mt5Folder: a.mt5Folder, state, primary: a.id === p };
+    return { ...s, port: a.port, id: a.id, nickname: a.nickname, enabled: a.enabled, autoLaunch: a.autoLaunch, mt5Folder: a.mt5Folder, state, primary: a.id === p, py: pyMode(a) };
   });
 }
 let accountsT: ReturnType<typeof setTimeout> | undefined;
@@ -595,6 +595,32 @@ handle('mt5-bottle-setup', async () => {
   } catch (e) { return { ok: false, steps: [{ ok: false, t: 'ติดตั้งไม่สำเร็จ: ' + errMsg(e) }] }; }
   finally { bottleBusy = false; }
 });
+const rememberServer = (s?: string | null): void => {
+  const v = String(s || '').trim(); if (!v) return;
+  const list = settings.mt5.servers || [];
+  if (!list.includes(v)) { settings.mt5.servers = [v, ...list].slice(0, 30); saveSettings(); }
+};
+/** MT5's own error text → what to do, in Thai (the code/text stay in the log) */
+function loginMessage(r: { ok: boolean; code?: number; msg?: string }): string {
+  if (r.ok) return 'login สำเร็จ';
+  const m = String(r.msg || '');
+  if (r.code === -6 || /authori[sz]ation failed/i.test(m)) return 'login ไม่ผ่าน — เลขบัญชี รหัสผ่าน หรือชื่อ server ไม่ถูกต้อง (ชื่อ server ดูได้จากอีเมลเปิดบัญชี หรือแอป MT5 บนมือถือ)';
+  if (r.code === -10005 || /timeout/i.test(m)) return 'MT5 ไม่ตอบ — ลองใหม่อีกครั้ง หรือกดแสดงหน้าต่าง MT5 ดูว่าค้างอยู่ไหม';
+  return 'login ไม่ผ่าน: ' + (m || 'ไม่ทราบสาเหตุ') + (r.code != null ? ` (${r.code})` : '');
+}
+handle('mt5-login', async (_e, o) => {
+  const a = acct(o && o.account) || primary();
+  const b = a && bridges.get(a.id);
+  if (!a || !b) return { ok: false, msg: 'ยังไม่มีบัญชี MT5 ในแอป' };
+  try {
+    const r = await b.login({ login: String(o.login || ''), server: String(o.server || ''), password: String(o.password || '') });
+    log.info('mt5', `login "${a.nickname}" #${o.login} @ ${o.server}: ${r.ok ? 'สำเร็จ' : 'ไม่ผ่าน'}`, r.ok ? undefined : { code: r.code, msg: r.msg });
+    if (r.ok) rememberServer(r.server || o.server);
+    return { ok: r.ok, msg: loginMessage(r) };
+  } catch (e) { return { ok: false, msg: errMsg(e) }; }
+});
+handle('mt5-show', (_e, o) => { const a = acct(o && o.account) || primary(); const b = a && bridges.get(a.id); return !!(b && b.show(!!(o && o.on))); });
+handle('mt5-servers', () => [...new Set([...(settings.mt5.servers || []), ...settings.accounts.map((a) => bridges.get(a.id)?.info()?.server || '').filter(Boolean)])]);
 handle('mt5-bottle-status', () => {
   const p = bottle.bottlePaths(app.getPath('userData'));
   return { mac: IS_MAC, wine: bottle.isFile(settings.mt5.wine) ? settings.mt5.wine as string : null, prefix: bottle.prefixReady(p) ? p.prefix : null,

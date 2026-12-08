@@ -4,6 +4,7 @@
 # no EA has to be attached to a chart and no WebRequest / algo-trading setting is needed.
 # READ-ONLY: it never sends an order. TRADE commands are answered "not available"; chart drawing is not supported.
 import argparse, ctypes, json, os, socket, sys, time
+from urllib.parse import unquote
 from datetime import datetime, timezone
 
 import MetaTrader5 as mt5
@@ -34,19 +35,23 @@ def log(*a):
 # ------------------------------------------------------------------ hide the terminal (Win32, through Wine)
 user32 = ctypes.windll.user32 if os.name == "nt" else None
 WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p) if user32 else None
-def hide_terminal():
+hide = A.hide          # the app can switch it with SHOW|1 / SHOW|0 (e.g. to use MT5's own "Open an Account")
+def show_terminal(visible):
+    """Hide (SW_HIDE) or show (SW_SHOW + to front) the terminal's main windows."""
     if not user32: return
-    hidden = []
+    changed = []
     def cb(hwnd, _):
         buf = ctypes.create_unicode_buffer(256)
         user32.GetClassNameW(hwnd, buf, 256)
-        if buf.value.startswith("MetaQuotes::MetaTrader") and user32.IsWindowVisible(hwnd):
-            user32.ShowWindow(hwnd, 0)          # SW_HIDE
-            hidden.append(buf.value)
+        if buf.value.startswith("MetaQuotes::MetaTrader") and bool(user32.IsWindowVisible(hwnd)) != visible:
+            user32.ShowWindow(hwnd, 5 if visible else 0)
+            if visible: user32.SetForegroundWindow(hwnd)
+            changed.append(buf.value)
         return True
     user32.EnumWindows(WNDENUMPROC(cb), 0)
-    if hidden:
-        log("hid terminal window(s):", ", ".join(hidden))
+    if changed:
+        log("showed" if visible else "hid", "terminal window(s):", ", ".join(changed))
+def hide_terminal(): show_terminal(False)
 
 # ------------------------------------------------------------------ terminal
 def connect_terminal():
@@ -111,7 +116,7 @@ def market_watch():
 
 def hello():
     a = mt5.account_info()
-    send({"t": "hello", "v": 3, "build": BUILD, "bridge": "python", "caps": ["pos", "deals", "balance", "acct", "syms"],
+    send({"t": "hello", "v": 3, "build": BUILD, "bridge": "python", "caps": ["pos", "deals", "balance", "acct", "syms", "login"], "loggedIn": bool(a and a.login),
           "broker": a.company if a else "", "company": a.company if a else "", "server": a.server if a else "",
           "login": a.login if a else 0, "currency": a.currency if a else "", "port": A.port, "offset": offset,
           "symbols": market_watch()})
@@ -156,7 +161,7 @@ def read_commands():
 
 # ------------------------------------------------------------------ commands (same as the EA)
 def handle(line):
-    global pos_sub
+    global pos_sub, hide
     f = line.split("|"); c = f[0]
     if c == "PING": send({"t": "pong"})
     elif c == "WATCH" and len(f) >= 2:
@@ -175,9 +180,28 @@ def handle(line):
     elif c in ("OBJSYNC", "OBJCLR") and len(f) >= 3:
         send({"t": "objs", "id": int(f[1] or 0), "s": f[2], "charts": 0, "del": 0})    # no chart drawing from Python
     elif c == "OBJ": pass
+    elif c == "LOGIN" and len(f) >= 5: login(f[1], f[2], unquote(f[3]), unquote("|".join(f[4:])))
+    elif c == "SHOW" and len(f) >= 2:
+        hide = f[1] == "0"; show_terminal(not hide)
     elif c == "TRADE" and len(f) >= 2:
         send({"t": "trade", "id": int(f[1] or 0), "ok": False, "ticket": 0, "code": 0,
               "msg": "sending orders is not available with the Python bridge (read-only)"})
+
+def login(rid, login_no, server, password):
+    """Log the terminal in to a broker account. The password is used once and never logged or stored here (MT5 keeps
+    the account itself, like logging in from its own dialog)."""
+    try: n = int(login_no)
+    except ValueError:
+        send({"t": "login", "id": int(rid), "ok": False, "code": -2, "msg": "account number must be digits"}); return
+    log("login to", n, "on", server)
+    ok = mt5.login(n, password=password, server=server, timeout=60000)
+    err = mt5.last_error()
+    a = mt5.account_info() if ok else None
+    send({"t": "login", "id": int(rid), "ok": bool(ok), "code": err[0] if err else 0, "msg": err[1] if err else "",
+          "login": a.login if a else n, "server": a.server if a else server, "company": a.company if a else ""})
+    log("login", "ok" if ok else "failed", err)
+    if ok:
+        calc_offset(market_watch()); hello()
 
 def history(rid, sym, tfName, count, to_unix):
     if not mt5.symbol_select(sym, True):
@@ -271,7 +295,7 @@ def main():
     connect_terminal()
     hidden_at = 0.0; off_at = 0.0
     while True:
-        if A.hide and time.time() - hidden_at > 2:
+        if hide and time.time() - hidden_at > 2:
             hidden_at = time.time()
             try: hide_terminal()
             except Exception as e: log("hide failed:", repr(e))

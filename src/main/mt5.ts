@@ -68,12 +68,19 @@ export interface Bridge {
   status(): Mt5Status;
   /** port could not be opened → retrying until (ms), and when the EA last dropped (ms; 0 = never) */
   link(): { backoffUntil: number; lostAt: number; attempt: number };
+  /** Python bridge (cap 'login'): log the terminal in to an account. The password goes to the bridge on 127.0.0.1 only, once. */
+  login(o: { login: string; server: string; password: string }): Promise<LoginResult>;
+  /** Python bridge: show (true) or hide the terminal's window */
+  show(on: boolean): boolean;
 }
+export interface LoginResult { ok: boolean; code?: number; msg?: string; login?: number; server?: string; company?: string }
+/** LOGIN fields go in a |-separated line: escape what would split it (the bridge url-decodes them) */
+export const encField = (s: string): string => String(s).replace(/%/g, '%25').replace(/\|/g, '%7C');
 
 /** Create one bridge (one per enabled MT5 account). `id` only labels the log lines. */
 export function createBridge(id = 'a1'): Bridge {
   const st = {
-    dealWait: new Map<string, Waiter<Deal[]>>(), objWait: new Map<string, Waiter<{ charts: number; del: number }>>(), drawn: new Map<string, string>(), tradeWait: new Map<string, Waiter<{ ok: boolean; ticket?: number; msg?: string; code?: number; unknown?: boolean }>>(), tradeChain: Promise.resolve() as Promise<unknown>, wantPos: false, positions: null as PositionsSnapshot | null,
+    dealWait: new Map<string, Waiter<Deal[]>>(), loginWait: new Map<string, Waiter<LoginResult>>(), objWait: new Map<string, Waiter<{ charts: number; del: number }>>(), drawn: new Map<string, string>(), tradeWait: new Map<string, Waiter<{ ok: boolean; ticket?: number; msg?: string; code?: number; unknown?: boolean }>>(), tradeChain: Promise.resolve() as Promise<unknown>, wantPos: false, positions: null as PositionsSnapshot | null,
     server: null as net.Server | null, sock: null as net.Socket | null, buf: '', connected: false, info: null as Mt5Info | null,
     reqId: 0, pending: new Map<string, Pending>(), last: {} as Record<string, ChartRequest>, unknown: new Set<string>(), lastTick: 0,
     attempt: 0, backoffUntil: 0, lostAt: 0, retry: undefined as ReturnType<typeof setTimeout> | undefined, stopped: true,
@@ -230,8 +237,24 @@ export function createBridge(id = 'a1'): Bridge {
         break;
       }
       case 'pong': break;
+      case 'login': {
+        const w = st.loginWait.get(String(m.id)); if (w) { st.loginWait.delete(String(m.id)); w.resolve({ ok: !!m.ok, code: m.code, msg: m.msg, login: m.login, server: m.server, company: m.company }); }
+        break;
+      }
     }
   }
+  function login(o: { login: string; server: string; password: string }): Promise<LoginResult> {
+    if (!st.connected || !st.info) return Promise.reject(new Error('ตัวเชื่อม MT5 ยังไม่ได้เชื่อมต่อ'));
+    if (!st.info.caps.includes('login')) return Promise.reject(new Error('login จากแอปใช้ได้กับตัวเชื่อม Python เท่านั้น — login ในหน้าต่าง MT5'));
+    if (!/^\d{1,20}$/.test(String(o.login).trim())) return Promise.reject(new Error('เลขบัญชีต้องเป็นตัวเลข'));
+    const rid = String(++st.reqId);
+    return new Promise<LoginResult>((ok, bad) => {
+      const t = setTimeout(() => { if (st.loginWait.delete(rid)) bad(new Error('MT5 ไม่ตอบภายใน 75 วินาที')); }, 75000);
+      st.loginWait.set(rid, { resolve: (v) => { clearTimeout(t); ok(v); }, reject: (e) => { clearTimeout(t); bad(e); } });
+      if (!send(`LOGIN|${rid}|${String(o.login).trim()}|${encField(o.server.trim())}|${encField(o.password)}`)) { st.loginWait.delete(rid); clearTimeout(t); bad(new Error('ส่งข้อมูลให้ตัวเชื่อมไม่ได้ (รหัสผ่านมีอักขระพิเศษที่ใช้ไม่ได้?)')); }
+    });
+  }
+  const show = (on: boolean): boolean => !!(st.info && st.info.caps.includes('login')) && send('SHOW|' + (on ? '1' : '0'));
 
   function sendHist(hid: string, p: Pending): void {
     const o = p.o;
@@ -349,7 +372,7 @@ export function createBridge(id = 'a1'): Bridge {
   const symbols = (): SymbolCatalog => st.catalog.length ? { from: 'broker', list: st.catalog }
     : st.connected && st.info && st.info.symbols.length ? { from: 'marketwatch', list: st.info.symbols.map((s) => ({ s })) } : { from: 'none', list: [] };
   return { id, start, stop, request, positions, deals, drawSync, drawClear, trade, watch, getPositions: () => st.positions, info: () => st.info, symbols, status,
-    link: () => ({ backoffUntil: st.backoffUntil, lostAt: st.lostAt, attempt: st.attempt }) };
+    link: () => ({ backoffUntil: st.backoffUntil, lostAt: st.lostAt, attempt: st.attempt }), login, show };
 }
 
 /** Watchlist names are upper-case and generic (XAUUSD); MT5 names are case-sensitive and often carry a

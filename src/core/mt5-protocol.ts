@@ -59,6 +59,8 @@ export interface Hello {
   offset: number; symbols: string[];
   /** EA ≥ 1.05 (read-only account info): company, account currency, the EA's port input */
   company?: string; currency?: string; port?: number;
+  /** Python bridge: which link this is, and whether the terminal is logged in to an account */
+  bridge?: string; loggedIn?: boolean;
 }
 
 /** EA → app (exactly what mt5/PriceTrackerBridge.mq5 sends) */
@@ -78,14 +80,16 @@ export type EAMessage =
   | { t: 'syms'; id: number | string; n?: number; done?: number; list: unknown[] }
   /** EA ≥ 1.10: the answer to ONE TRADE line (see src/core/mt5-trade.ts): ok + the order / position ticket, or the broker's retcode and a message */
   | { t: 'trade'; id: number | string; ok: boolean; ticket?: number; code?: number; msg?: string }
-  | { t: 'pong' };
+  | { t: 'pong' }
+  /** Python bridge (mt5/pt_bridge.py, cap 'login'): the answer to LOGIN — ok, or MT5's error code + message */
+  | { t: 'login'; id: number | string; ok: boolean; code?: number; msg?: string; login?: number; server?: string; company?: string };
 
 export type EAMessageOf<T extends EAMessage['t']> = Extract<EAMessage, { t: T }>;
 
 /** app → EA: the only commands the EA understands. The first group reads data, OBJ* only draws / removes chart objects
  *  named PTD_* (EA ≥ 1.07). TRADE (EA ≥ 1.10) is the only one that can trade. */
-export type EACommand = 'WATCH' | 'HIST' | 'SUB' | 'POS' | 'DEALS' | 'PING' | 'SYMS' | 'OBJ' | 'OBJSYNC' | 'OBJCLR' | 'TRADE';
-export const EA_COMMANDS: readonly EACommand[] = ['WATCH', 'HIST', 'SUB', 'POS', 'DEALS', 'PING', 'SYMS', 'OBJ', 'OBJSYNC', 'OBJCLR', 'TRADE'];
+export type EACommand = 'WATCH' | 'HIST' | 'SUB' | 'POS' | 'DEALS' | 'PING' | 'SYMS' | 'OBJ' | 'OBJSYNC' | 'OBJCLR' | 'TRADE' | 'LOGIN' | 'SHOW';
+export const EA_COMMANDS: readonly EACommand[] = ['WATCH', 'HIST', 'SUB', 'POS', 'DEALS', 'PING', 'SYMS', 'OBJ', 'OBJSYNC', 'OBJCLR', 'TRADE', 'LOGIN', 'SHOW'];
 
 /** Parse one line from the EA; null when it is not a known message. */
 export function parseEAMessage(line: string): EAMessage | null {
@@ -93,7 +97,7 @@ export function parseEAMessage(line: string): EAMessage | null {
   try { m = JSON.parse(line); } catch { return null; }
   if (!m || typeof m !== 'object') return null;
   const t = (m as { t?: unknown }).t;
-  return typeof t === 'string' && ['hello', 'tick', 'bars', 'bar', 'pos', 'deals', 'err', 'unknown', 'objs', 'syms', 'trade', 'pong'].includes(t) ? (m as EAMessage) : null;
+  return typeof t === 'string' && ['hello', 'tick', 'bars', 'bar', 'pos', 'deals', 'err', 'unknown', 'objs', 'syms', 'trade', 'pong', 'login'].includes(t) ? (m as EAMessage) : null;
 }
 
 /** True when a command line sent to the EA is one of the known non-trading commands (data reads, chart objects): false for TRADE and for anything unknown. */
