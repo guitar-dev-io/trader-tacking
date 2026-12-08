@@ -128,11 +128,13 @@ setInterval(() => {
 }, 100);
 
 // Quotes come from the primary MT5 account's EA (see startMt5).
-function acceptQuote(q: Quote): void {
+function acceptQuote(q0: Quote): void {
   {
-    // MT5 also reports the broker's exact name (XAUUSDbrex.) next to the watchlist name (XAUUSDBREX.): keep both,
-    // so a chart opened with the exact name gets live prices too
-    if (!settings.symbols.includes(q.symbol) && !settings.symbols.some((x) => x.toUpperCase() === String(q.symbol).toUpperCase())) return;
+    // MT5 also reports the broker's exact name (XAUUSDbrex.) next to the watchlist name (XAUUSD or XAUUSDBREX.): keep both,
+    // so a chart opened with the exact name gets live prices too. `watched` marks that broker name (it may differ from
+    // the watchlist name by more than case); any other name must be on the watchlist (a late tick of a removed symbol is dropped).
+    const { watched, ...q } = q0;
+    if (!watched && !settings.symbols.includes(q.symbol) && !settings.symbols.some((x) => x.toUpperCase() === String(q.symbol).toUpperCase())) return;
     state.quotes[q.symbol] = q;
     if (state.invalid.has(q.symbol)) state.invalid.delete(q.symbol);
     if (!feedReadyAt) feedReadyAt = Date.now();

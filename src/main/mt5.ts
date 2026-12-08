@@ -181,8 +181,8 @@ export function createBridge(id = 'a1'): Bridge {
         const dg = m.dg, ch = m.open ? m.bid - m.open : null;
         const q = { time: new Date(m.ms).toISOString(), bid: m.bid, ask: m.ask, digits: dg, spread: +(m.ask - m.bid).toFixed(dg),
           change: ch == null ? null : +ch.toFixed(dg), changePct: ch == null || !m.open ? null : +((ch / m.open) * 100).toFixed(3) };
-        const names = new Set([m.s, ...(alias.get(m.s) || [])]);
-        for (const n of names) k.quote({ symbol: n, ...q });
+        const as = alias.get(m.s), names = new Set([m.s, ...(as || [])]);
+        for (const n of names) k.quote({ symbol: n, ...q, ...(as && as.size && n === m.s ? { watched: true } : {}) });
         break;
       }
       case 'bars': {
@@ -207,6 +207,8 @@ export function createBridge(id = 'a1'): Bridge {
         break;
       }
       case 'unknown':
+        // an answer to an older WATCH (sent before the hello that gave the broker's names) is stale: ignore it
+        if (!st.lastWatch.slice(6).split(',').includes(m.s)) break;
         if (!st.unknown.has(m.s)) {
           st.unknown.add(m.s);
           if (st.catalogNames.includes(m.s)) log.warn('mt5', `MT5 เพิ่ม ${m.s} เข้า Market Watch ไม่ได้ — Market Watch มีได้สูงสุด 5000 symbol: ลบ symbol ที่ไม่ใช้ออกจาก Market Watch ใน MT5${tag}`);

@@ -11,6 +11,8 @@ export interface Quote {
   spread: number;
   change: number | null;
   changePct: number | null;
+  /** set by the MT5 link on the broker's own name (XAUUSDbrex.) of a watchlist symbol (XAUUSD); not stored or sent on */
+  watched?: boolean;
 }
 
 /** 'vcg' exists only in the Android / web builds (src/platform/bridge.ts); the desktop main process uses MT5 only. */

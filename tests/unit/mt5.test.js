@@ -153,3 +153,29 @@ test('old EA (no syms cap): no SYMS, catalog falls back to Market Watch', async 
   assert.equal(b.status().catalog, 0);
   sock.destroy(); b.stop();
 });
+
+test('a watchlist name with a broker suffix (XAUUSD → XAUUSDbrex.): the broker name quote is marked watched', async () => {
+  const quotes = []; const port = 19100 + Math.floor(Math.random() * 500);
+  const b = mt5.createBridge('wq');
+  b.start(port, { symbols: () => ['XAUUSD'], quote: (q) => quotes.push(q), chart: () => {}, status: () => {} });
+  await new Promise((r) => setTimeout(r, 100));
+  const cmds = []; const sock = net.connect(port, '127.0.0.1');
+  await new Promise((r) => sock.on('connect', r));
+  sock.on('data', (d) => String(d).split('\n').filter(Boolean).forEach((l) => cmds.push(l)));
+  sock.write(JSON.stringify({ t: 'hello', v: 3, broker: 'Brex', server: 'B-1', offset: 0, symbols: ['XAUUSDbrex.'] }) + '\n');
+  await new Promise((r) => setTimeout(r, 100));
+  sock.write(JSON.stringify({ t: 'tick', s: 'XAUUSDbrex.', bid: 3788.01, ask: 3788.37, ms: Date.now(), dg: 2 }) + '\n');
+  await new Promise((r) => setTimeout(r, 150));
+  assert.ok(cmds.includes('WATCH|XAUUSDbrex.'), 'WATCH uses the broker name');
+  const broker = quotes.find((q) => q.symbol === 'XAUUSDbrex.'), wl = quotes.find((q) => q.symbol === 'XAUUSD');
+  assert.ok(broker && broker.watched === true, 'broker name marked watched');
+  assert.ok(wl && !wl.watched, 'watchlist name not marked');
+  // a late "unknown" for the raw name from a WATCH sent before this hello is stale; one for a current name counts
+  sock.write(JSON.stringify({ t: 'unknown', s: 'XAUUSD' }) + '\n');
+  await new Promise((r) => setTimeout(r, 80));
+  assert.deepEqual(b.status().unknown, [], 'stale unknown ignored');
+  sock.write(JSON.stringify({ t: 'unknown', s: 'XAUUSDbrex.' }) + '\n');
+  await new Promise((r) => setTimeout(r, 80));
+  assert.deepEqual(b.status().unknown, ['XAUUSDbrex.'], 'current unknown kept');
+  sock.end(); b.stop();
+});

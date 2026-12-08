@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 import MetaTrader5 as mt5
 
 BUILD = 110          # same protocol level as EA 1.10 (the app compares it with its bundled EA build)
-PY_VERSION = 5       # this script's own version: the app restarts an older bridge (keep in sync with PY_BRIDGE_VERSION in mt5-bottle.ts)
+PY_VERSION = 6       # this script's own version: the app restarts an older bridge (keep in sync with PY_BRIDGE_VERSION in mt5-bottle.ts)
 TF = {"M1": mt5.TIMEFRAME_M1, "M5": mt5.TIMEFRAME_M5, "M15": mt5.TIMEFRAME_M15, "M30": mt5.TIMEFRAME_M30,
       "H1": mt5.TIMEFRAME_H1, "H4": mt5.TIMEFRAME_H4, "D1": mt5.TIMEFRAME_D1, "W1": mt5.TIMEFRAME_W1}
 ORDER_TYPES = {2: "buy_limit", 3: "sell_limit", 4: "buy_stop", 5: "sell_stop", 6: "buy_stop_limit", 7: "sell_stop_limit"}
@@ -181,7 +181,9 @@ def handle(line):
         watch.clear()
         for s in f[1].split(","):
             if not s: continue
-            if not mt5.symbol_select(s, True): send({"t": "unknown", "s": s}); continue
+            # before the terminal is up (or logged in) every name would fail: keep them quietly, the app sends WATCH
+            # again with the broker's names after the next hello
+            if term_ok and logged_in() and not mt5.symbol_select(s, True): send({"t": "unknown", "s": s}); continue
             watch[s] = 0
     elif c == "HIST" and len(f) >= 6: history(f[1], f[2], f[3], int(f[4] or 0), int(f[5] or 0))
     elif c == "POS": pos_sub = not (len(f) >= 2 and f[1] == "0"); positions(True)
