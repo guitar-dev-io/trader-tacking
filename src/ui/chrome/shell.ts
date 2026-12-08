@@ -1,5 +1,5 @@
 import { MODAL, MODAL_BOX, MODAL_H, ROW, ROW_END } from './dialog';
-import { PANEL, PANEL_MKT, PANEL_FOOT, PANEL_H_MKT, FOLD_SUM, FOLD_N } from './panel';
+import { PANEL, PANEL_MKT, PANEL_FOOT, PANEL_H_MKT, FOLD_SUM, FOLD_N, ADD_FORM, ALERT_FORM, WL, WL_TIP, RO_NOTE } from './panel';
 // Tailwind classes for the static app shell in index.html (title bar, …). Applied once at start (applyShell), before
 // the app modules run; code that rewrites one of these elements' className (state classes) uses the same constant.
 // Tailwind scans this file (src/styles/app.css @source), so every class here is generated.
@@ -146,7 +146,10 @@ export const RISK_BANNER = 'fixed top-[42px] right-[calc(var(--side-w,330px)+10p
 Object.assign(SHELL, { 'positions-panel': 'border-b p-3 text-[12px]' });
 
 // side-panel sections in index.html (ราคา / วิเคราะห์ / ฝึก tabs); the tab components use the same constants
-Object.assign(SHELL, { '#tab-market .wl-h': PANEL_H_MKT, '[data-fold="alerts"] > summary': FOLD_SUM, '[data-fold="tools"] > summary': FOLD_SUM, 'alerts-n': FOLD_N });
+Object.assign(SHELL, { '#tab-market .wl-h': PANEL_H_MKT, '[data-fold="alerts"] > summary': FOLD_SUM, '[data-fold="tools"] > summary': FOLD_SUM, 'alerts-n': FOLD_N,
+  'tab-market': '[--row-line:color-mix(in_srgb,var(--line)_75%,transparent)]', 'add-form': ADD_FORM, 'alert-form': ALERT_FORM, alerts: 'mt-2 mb-0 list-none p-0', wl: WL, '#tab-market .wl-tip': WL_TIP, '#tab-market .ro-note': RO_NOTE,
+  planner: 'block overflow-x-hidden px-3 py-2.5', 'theme-btn': 'text-[15px] leading-none', 'sc-delete': 'text-bad-fg',
+  'sc-code': 'h-[52vh] w-full resize-y rounded-md border bg-background p-2.5 font-mono text-[12px] leading-normal text-foreground [tab-size:2]' });
 const addPanel = (sel: string, cls: string): void => { for (const el of document.querySelectorAll(sel)) el.className += ' ' + cls; };
 addPanel('#tab-market > .panel:not(.panel-foot)', PANEL_MKT);
 addPanel('#tab-market > .panel-foot', PANEL_FOOT);

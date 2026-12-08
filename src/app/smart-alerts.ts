@@ -2,6 +2,7 @@
 // the open chart, on live quotes and on a 20 s clock (sessions, pre-news), and delivers fired alerts:
 // toast + optional sound, OS notification, Telegram/webhook (the existing notify settings), with quiet hours.
 // Read-only: nothing here trades. UI: src/ui/alerts (manager modal + the compact list in the ราคา tab).
+import { NEWS_SOON } from '../ui/chrome/pages-ui';
 import { mount, flushSync } from 'svelte';
 import { writable } from 'svelte/store';
 import { def } from '../pt';
@@ -103,7 +104,7 @@ function onClock(now = Date.now()): void {
 function updateBadge(now = Date.now()): void {
   let b = document.getElementById('news-soon') as HTMLButtonElement | null;
   if (!b) {
-    b = document.createElement('button'); b.id = 'news-soon'; b.className = 'news-soon hidden'; b.type = 'button';
+    b = document.createElement('button'); b.id = 'news-soon'; b.className = NEWS_SOON + ' hidden'; b.type = 'button';
     b.title = 'ข่าวเศรษฐกิจผลกระทบสูงที่เกี่ยวกับ symbol นี้ — กดเพื่อดูปฏิทิน';
     b.onclick = () => pages.news?.open?.();
     const net = $('net'); net.parentElement.insertBefore(b, net);

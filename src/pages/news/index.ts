@@ -1,6 +1,7 @@
 import { onBack } from '../../ui/back';
 // "ข่าวและปฏิทิน" page (Svelte). Desktop: a page tab with a titlebar button + unread badge.
 // Phone: a full-screen page from the More page. The ราคา tab keeps a small "ข่าวล่าสุด" teaser.
+import { NP_ROOT, NEWS_BTN, NEWS_BADGE } from '../../ui/chrome/pages-ui';
 import { PANEL_MKT } from '../../ui/chrome/panel';
 import { mount } from 'svelte';
 import { def } from '../../pt';
@@ -16,7 +17,7 @@ export const NEWSPAGE: PageApi = (() => {
   const mobile = document.body.classList.contains('mobile');
   // the old side tab's feed element moves into the page
   const oldTab = $('tab-news'), feed: HTMLElement = $('newsfeed') || Object.assign(document.createElement('div'), { id: 'newsfeed' });
-  const root = document.createElement('div'); root.id = 'news-page'; root.className = 'np' + (mobile ? ' m-full hidden' : '');
+  const root = document.createElement('div'); root.id = 'news-page'; root.className = NP_ROOT + (mobile ? ' m-full hidden' : '');
   let view: { refresh(): void } | null = null;
   const ensure = lazyMount(() => { view = mount(NewsPage, { target: root, props: { mobile, feed, onclose: () => close() } }) as unknown as { refresh(): void }; });
   const refresh = () => { ensure(); view!.refresh(); };
@@ -50,8 +51,8 @@ export const NEWSPAGE: PageApi = (() => {
   } else {
     const inner = (n: string) => (ICON.svg(n, 14) || '').replace(/^<svg[^>]*>|<\/svg>$/g, '');
     const btn = document.createElement('button');
-    btn.id = 'news-btn'; btn.className = 'ib tb-news'; btn.title = 'ข่าวและปฏิทินเศรษฐกิจ';
-    btn.innerHTML = `${ICON.html('newspaper', 16)}<span id="news-badge"></span>`;
+    btn.id = 'news-btn'; btn.className = 'ib tb-news ' + NEWS_BTN; btn.title = 'ข่าวและปฏิทินเศรษฐกิจ';
+    btn.innerHTML = `${ICON.html('newspaper', 16)}<span id="news-badge" class="${NEWS_BADGE}"></span>`;
     btn.onclick = () => (visible() ? close() : open());
     const anchor = $('learn-btn') || $('dash-btn') || $('theme-btn'); if (anchor) anchor.before(btn);
     window.addEventListener('pagechange', (e) => { const k = (e as CustomEvent).detail; if (k === 'news') { HEADLINES.show(); refresh(); } btn.classList.toggle('on', k === 'news'); });

@@ -1,6 +1,8 @@
 import { onBack } from '../../ui/back';
 // "ผลการเทรด" page (Svelte). Desktop: a page tab (titlebar button, Ctrl/⌘+J). Phone: a full-screen page from the
 // More page. "ดูตัวอย่าง" shows sample data.
+import { JR_ROOT, JR_QT, JOURNAL_BTN } from '../../ui/chrome/pages-ui';
+import { TOAST } from '../../ui/chrome/shell';
 import { mount, flushSync } from 'svelte';
 import { def } from '../../pt';
 import { ui } from '../../ui/registry';
@@ -25,7 +27,7 @@ export const JOURNALPAGE: PageApi = (() => {
   const mobile = document.body.classList.contains('mobile');
   const vcg = (window as any).vcg;
   const inner = (n: string) => (ICON.svg(n, 14) || '').replace(/^<svg[^>]*>|<\/svg>$/g, '');
-  const root = document.createElement('div'); root.id = 'journal-page'; root.className = 'jr' + (mobile ? ' m-full hidden' : '');
+  const root = document.createElement('div'); root.id = 'journal-page'; root.className = JR_ROOT + (mobile ? ' m-full hidden' : '');
   let shown = false;
   const render = () => { ensure(); flushSync(); };
   const reload = () => load().then(render);
@@ -112,7 +114,7 @@ export const JOURNALPAGE: PageApi = (() => {
     onBack(() => { if (visible()) { close(); return true; } return false; });
   } else {
     const btn = document.createElement('button');
-    btn.id = 'journal-btn'; btn.className = 'ib'; btn.title = 'ผลการเทรด — สรุปกำไร/ขาดทุน รายวัน รายเดือน จาก MT5 (Ctrl/⌘ + J)';
+    btn.id = 'journal-btn'; btn.className = 'ib ' + JOURNAL_BTN; btn.title = 'ผลการเทรด — สรุปกำไร/ขาดทุน รายวัน รายเดือน จาก MT5 (Ctrl/⌘ + J)';
     btn.innerHTML = `${ICON.html('wallet', 16)}<span class="tb-lbl">ผลการเทรด</span>`;
     btn.onclick = () => (visible() ? close() : open());
     const anchor = $('dash-btn') || $('theme-btn'); if (anchor) anchor.before(btn);
@@ -140,7 +142,7 @@ export const JOURNALPAGE: PageApi = (() => {
   }
   function quickTag(t: { pos: number; s: string }) {
     const box = document.getElementById('toasts'); if (!box) return;
-    const el = document.createElement('div'); el.className = 'toast info jr-qt'; el.dataset.pos = String(t.pos);
+    const el = document.createElement('div'); el.className = TOAST + ' info ' + JR_QT; el.dataset.pos = String(t.pos);
     el.innerHTML = ICON.html('pencil', 16, 'toast-ic') + '<span></span><button type="button" class="jr-qt-b"></button><button type="button" class="jr-qt-x" aria-label="ปิด">' + ICON.svg('x', 14) + '</button>';
     (el.querySelector('span') as HTMLElement).textContent = `ปิดไม้ ${t.s} แล้ว — จดไว้ก่อนลืม`;
     const b = el.querySelector('.jr-qt-b') as HTMLButtonElement; b.textContent = 'บันทึกไม้นี้';

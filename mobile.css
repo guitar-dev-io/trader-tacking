@@ -20,7 +20,6 @@ body.m2 #side .tab { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touc
 body.m2 #side .tab.hidden { display: none; }
 body.m2 #side input, body.m2 #side select { min-height: 40px; font-size: 15px; }
 body.m2 #side button { min-height: 38px; }
-body.m2 #wl th { padding: 10px 6px; font-size: 14px; }
 
 /* misc phone fixes */
 body.m2 #connect { padding: 18px 12px; }

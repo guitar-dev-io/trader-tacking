@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { PANEL_H } from '../../ui/chrome/panel';
+  import { PANEL_H, STAT } from '../../ui/chrome/panel';
   // จุดเด้ง (bounce finder) panel of the วิเคราะห์ tab: buy/sell zone cards, the per-type stats table and the
   // liquidity map. Data: S.B (BOUNCE.find in app-bounce.ts); `bounceTick` re-renders.
   import Icon from '../Icon.svelte';
@@ -83,7 +83,7 @@
   {/each}
   {#if v.stRows.length}
     <div class={cn(PANEL_H, BNH, 'mt-3')}><span><Icon name="chart-column" />โซนแบบไหนเด้งดีในกราฟนี้</span></div>
-    <table class="stat bn-st [&_td]:px-1 [&_td]:py-[3px] [&_td]:text-[11.5px] [&_th]:px-1 [&_th]:py-[3px] [&_th]:text-[11.5px] [&_td:nth-child(n+3)]:text-right [&_th:nth-child(n+3)]:text-right"><thead><tr><th>ฝั่ง</th><th>แบบ</th><th>n</th><th>ถึง 1R</th><th>ถึง 2R</th></tr></thead><tbody>
+    <table class={cn(STAT, 'bn-st [&_td]:px-1 [&_td]:py-[3px] [&_td]:text-[11.5px] [&_th]:px-1 [&_th]:py-[3px] [&_th]:text-[11.5px] [&_td:nth-child(n+3)]:text-right [&_th:nth-child(n+3)]:text-right')}><thead><tr><th>ฝั่ง</th><th>แบบ</th><th>n</th><th>ถึง 1R</th><th>ถึง 2R</th></tr></thead><tbody>
       {#each v.stRows as [sd, t, x]}{@const c1 = BT.wrCell(x.w1, x.n)}{@const c2 = BT.wrCell(x.w2, x.n)}<tr class={c1.small ? 'small' : ''}><td class={sd === 'buy' ? 'up' : 'down'}>{sd === 'buy' ? '▲' : '▼'}</td><td>{TYPE[t][sd === 'buy' ? 'name' : 'sname']}{#if c1.small}<small class={SMALL} title={BT.SMALL_TEXT}>n&lt;{BT.SMALL_N}</small>{/if}</td><td>{x.n}</td><td class={cellCls(x.wr1)}>{pct(x.wr1)}<br><span class={WRCI}>{c1.ci}</span></td><td class={cellCls(x.wr2)}>{pct(x.wr2)}<br><span class={WRCI}>{c2.ci}</span></td></tr>{/each}
     </tbody></table>
     <p class="muted bn-note mt-2 text-xs">วัดแบบเดินหน้า (ใช้ข้อมูล ณ ตอนนั้นเท่านั้น): ตั้ง Limit ที่ขอบโซนตอนราคาแตะครั้งแรก SL ใต้โซน · แท่งที่แตะโซนไม่นับเป็นชนะ (ไม่รู้ว่าราคาขึ้นก่อนหรือหลังได้ราคา) · ใต้ตัวเลข = ช่วงความเชื่อมั่น 95% · ใช้เทียบว่าแบบไหนเข้ากับ symbol/TF นี้ ไม่ได้รับประกันอนาคต</p>
@@ -93,7 +93,7 @@
     {@const L = v.B.liq}
     <div class={cn(PANEL_H, BNH, 'mt-3')}><span><Icon name="coins" />จุดที่มีเงิน (SL เม่ากองอยู่)</span>
       <label class="chk"><input type="checkbox" id="lq-show" checked={v.liq} onchange={(e) => { S.an.liquidity = (e.currentTarget as HTMLInputElement).checked; saveAn(); }}> บนกราฟ</label></div>
-    <table class="stat lq [&_td]:px-1 [&_td]:py-[3px] [&_td:last-child]:text-right [&_td:last-child]:tracking-[1px] [&_td:last-child]:text-warn-fg"><tbody>
+    <table class={cn(STAT, 'lq [&_td]:px-1 [&_td]:py-[3px] [&_td:last-child]:text-right [&_td:last-child]:tracking-[1px] [&_td:last-child]:text-warn-fg')}><tbody>
       {#each L.highs.slice(0, 3).reverse() as p}<tr><td><span class="down">▲</span> <b>{fmt(p.price)}</b></td><td>{BOUNCE.poolName(p, false)}</td><td>{'$'.repeat(Math.min(3, p.strength))}</td></tr>{/each}
       <tr class="lq-now [&_td]:border-y [&_td]:border-dashed [&_td]:text-center! [&_td]:text-xs [&_td]:tracking-normal! [&_td]:text-muted-foreground!"><td colspan="3">— ราคาปัจจุบัน —</td></tr>
       {#each L.lows.slice(0, 3) as p}<tr><td><span class="up">▼</span> <b>{fmt(p.price)}</b></td><td>{BOUNCE.poolName(p, false)}</td><td>{'$'.repeat(Math.min(3, p.strength))}</td></tr>{/each}

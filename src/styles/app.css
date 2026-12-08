@@ -23,15 +23,9 @@
 @import '../../lessons-guide.css' layer(legacy);
 @import '../../mm.css' layer(legacy);
 @import '../../mobile.css' layer(legacy);
-@import '../../setup.css' layer(legacy);
 @import '../../pages.css' layer(legacy);
 @import '../../layout.css' layer(legacy);
-@import '../pages/journal/journal.css' layer(legacy);
-@import '../ui/alerts/alerts.css' layer(legacy);
 @import '../pages/learn/learn.css' layer(legacy);
-@import '../pages/news/news.css' layer(legacy);
-@import '../pages/dashboard/dashboard.css' layer(legacy);
-@import '../ui/tabs/side-panel.css' layer(legacy);
 @import './legacy-bridge.css' layer(legacy);   /* shadcn look for the legacy controls — last, so it wins inside the layer */
 
 @import 'tw-animate-css';
@@ -158,3 +152,6 @@
     cursor: default;
   }
 }
+
+/* the journal's trade drawer slides in (TradeDrawer.svelte: animate-[jr-dr-in_…]) */
+@keyframes jr-dr-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }

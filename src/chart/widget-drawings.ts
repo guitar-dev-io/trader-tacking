@@ -4,6 +4,7 @@
 // Changes are saved with saveDrawingsFor(symbol, list, widgetId) when they are committed (drop, add, hide, delete);
 // the main chart and the other widgets of that symbol reload through onDrawingsChange(). The drawing lock (S.locked)
 // and both hidden states (hide-all S.hidden, per-drawing d.hidden) apply here too.
+import { WDD_BAR, WDD_UNHIDE } from '../ui/chrome/pages-ui';
 import type { IChartApi, ISeriesApi } from 'lightweight-charts';
 import { S } from '../state';
 import { def } from '../pt';
@@ -76,13 +77,13 @@ export function attachDrawings(o: { id: string; host: HTMLElement; chart: IChart
   }
 
   // ------------------------------------------------------------ selection bar: ซ่อน (also while locked) · ลบ
-  const bar = document.createElement('div'); bar.className = 'wdd-bar hidden';
+  const bar = document.createElement('div'); bar.className = WDD_BAR + ' hidden';
   bar.innerHTML = `<button type="button" data-b="hide" title="ซ่อนรูปวาดนี้ (แสดงอีกครั้งได้ด้วยปุ่ม แสดงที่ซ่อนไว้)">${ICON.svg('eyeOff', 14)}<span>ซ่อน</span></button>`
     + `<button type="button" data-b="del">${ICON.svg('trash', 14)}<span>ลบ</span></button>`;
   host.appendChild(bar);
   // "แสดงที่ซ่อนไว้ (N)": a drawing hidden here can be shown again without leaving the dashboard (all of this symbol's
   // hidden drawings, in every chart and in the store); only there while the symbol has hidden drawings
-  const unhide = document.createElement('button'); unhide.type = 'button'; unhide.className = 'wdd-unhide hidden';
+  const unhide = document.createElement('button'); unhide.type = 'button'; unhide.className = WDD_UNHIDE + ' hidden';
   unhide.title = 'แสดงรูปวาดที่ซ่อนไว้ของ ' + o.symbol + ' อีกครั้ง (ทุกกราฟ)';
   host.appendChild(unhide);
   const delBtn = bar.querySelector('[data-b=del]') as HTMLButtonElement;

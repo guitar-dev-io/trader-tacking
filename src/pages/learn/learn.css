@@ -1,21 +1,4 @@
-/* Learning center (src/pages/learn) — also the shared titlebar buttons / page layout of the news page */
-
-/* ---- titlebar buttons */
-#titlebar #learn-btn, #titlebar #news-btn { -webkit-app-region: no-drag; position: relative; }
-#titlebar #learn-btn { width: auto; padding: 0 10px; gap: 6px; display: inline-flex; align-items: center; border-radius: 8px; font-size: 13px; color: var(--text-2); }
-/* ผลการเทรด: the same icon + text label (its colour stays as before) */
-#titlebar #journal-btn { width: auto; padding: 0 10px; gap: 6px; display: inline-flex; align-items: center; border-radius: 8px; font-size: 13px; white-space: nowrap; }
-#titlebar #learn-btn:hover, #titlebar #news-btn:hover { color: var(--text); background: var(--hover); }
-#titlebar #learn-btn.on, #titlebar #news-btn.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
-#news-badge:not(:empty) { position: absolute; top: 2px; right: 0; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 9.5px; line-height: 15px; font-weight: 700; text-align: center; }
-@media (max-width: 1180px) { #titlebar #learn-btn span { display: none; } #titlebar #learn-btn { padding: 0 6px; } }
-@media (max-width: 1180px) { #titlebar #journal-btn .tb-lbl { display: none; } #titlebar #journal-btn { padding: 0 6px; } }
-
-/* ---- page layout */
-.lc { display: flex; height: 100%; min-height: 0; background: var(--bg); color: var(--text); }
-
-
-/* lesson body: wider, comfortable reading (the old side-panel rules are scoped to #lessons too) */
+/* Learning center (src/pages/learn): lesson body typography for the lesson HTML ({@html} in LearnCenter.svelte) */
 #learn-center .lc-body { font-size: 15px; line-height: 1.8; color: var(--text); }
 #learn-center .lc-body p, #learn-center .lc-body ol, #learn-center .lc-body ul { color: var(--text); margin: 10px 0; font-size: 15px; line-height: 1.8; }
 #learn-center .lc-body li { margin: 4px 0; }
@@ -26,11 +9,3 @@
 #learn-center .lc-body table.lt .lg-fig { max-width: 190px; }
 #learn-center .lc-body .lg-cap { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
 #learn-center .lc-body h4, #learn-center .lc-body h3 { margin: 22px 0 6px; font-size: 16px; }
-
-
-/* home */
-
-/* ---- phone: list → reader */
-.lc.m-full { position: fixed; left: 0; right: 0; top: 0; bottom: calc(56px + env(safe-area-inset-bottom)); z-index: 40; padding-top: env(safe-area-inset-top); }
-.lc.m-full.hidden { display: none; }
-

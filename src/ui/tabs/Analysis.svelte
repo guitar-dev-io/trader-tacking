@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { PANEL_H } from '../../ui/chrome/panel';
+  import { PANEL_H, STAT } from '../../ui/chrome/panel';
   // One panel of the วิเคราะห์ tab, chosen by `part`: market structure, the active/last signal card, or the
   // back-test table. Data: S.A (from runAnalysis in app-analysis.ts); `analysisTick` re-renders.
   import Icon from '../Icon.svelte';
@@ -68,7 +68,7 @@
 {:else if v}
   {@const st = v.A.stats}
   <div class={PANEL_H}>ทดสอบย้อนหลัง ({v.A.n} แท่ง · {v.sym} {v.tfl})</div>
-  <table class="stat"><thead><tr><th>กลุ่ม</th><th>ไม้</th><th>TP1</th><th>TP2</th><th>เฉลี่ย</th></tr></thead><tbody>
+  <table class={STAT}><thead><tr><th>กลุ่ม</th><th>ไม้</th><th>TP1</th><th>TP2</th><th>เฉลี่ย</th></tr></thead><tbody>
     {@render row('ทั้งหมด', st.all, true)}{@render row('เฉพาะที่ผ่านโหมดเรียนรู้', st.learned, true)}
     {#each Object.entries(st.bySetup) as [k, s]}{@render row(api.SETUP_TH[k], s)}{/each}
     {#each Object.entries(st.byPattern) as [k, s]}{@render row('· ' + PAT[k].name, s)}{/each}

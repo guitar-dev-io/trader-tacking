@@ -1,6 +1,7 @@
 import { onBack } from '../../ui/back';
 // Learning center page (Svelte). Desktop: a page tab (pages.ts) with a titlebar button and Ctrl/⌘+L.
 // Phone: a full-screen page with list → reader → back.
+import { LC_ROOT, LEARN_BTN } from '../../ui/chrome/pages-ui';
 import { mount, flushSync } from 'svelte';
 import { def } from '../../pt';
 import { ui } from '../../ui/registry';
@@ -17,7 +18,7 @@ import { lc, all, byId, cats, read, openCats, progress, mark, setView, saveCats 
 
 export const LEARN: PageApi = (() => {
   const mobile = document.body.classList.contains('mobile');
-  const root = document.createElement('div'); root.id = 'learn-center'; root.className = 'lc' + (mobile ? ' m-full hidden' : '');
+  const root = document.createElement('div'); root.id = 'learn-center'; root.className = LC_ROOT + (mobile ? ' m-full hidden' : '');
   const refs: { main?: HTMLElement; doc?: HTMLElement; q?: HTMLInputElement; nav?: HTMLElement } = {};
   const scrolls: Record<string, number> = store.get('lc.scroll', {});
   let shownView: string | null = null;            // the view whose scroll position main.scrollTop belongs to
@@ -100,7 +101,7 @@ export const LEARN: PageApi = (() => {
   } else {
     const inner = (n: string) => (ICON.svg(n, 14) || '').replace(/^<svg[^>]*>|<\/svg>$/g, '');
     const btn = document.createElement('button');
-    btn.id = 'learn-btn'; btn.className = 'ib tb-learn'; btn.title = 'ศูนย์การเรียนรู้ — บทเรียนและแบบฝึก (Ctrl/⌘ + L)';
+    btn.id = 'learn-btn'; btn.className = 'ib tb-learn ' + LEARN_BTN; btn.title = 'ศูนย์การเรียนรู้ — บทเรียนและแบบฝึก (Ctrl/⌘ + L)';
     btn.innerHTML = `${ICON.html('graduation-cap', 16)}<span>เรียนรู้</span>`;
     btn.onclick = () => (PAGES.active() === 'learn' ? close() : open());
     const anchor = $('dash-btn') || $('theme-btn'); if (anchor) anchor.before(btn);

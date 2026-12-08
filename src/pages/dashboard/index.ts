@@ -1,6 +1,7 @@
 // Dashboard page (Svelte): several live charts (any symbol / timeframe), quotes, my MT5 orders, news, calendar,
 // session clock, bounce zones, alerts and notes. Widgets are added from a catalog, dragged to reorder, resized,
 // and saved as named layouts. Desktop: a page tab (titlebar button, Ctrl/⌘+D). Phone: a full-screen page.
+import { DASH_ROOT, DASH_BTN } from '../../ui/chrome/pages-ui';
 import { mount, flushSync } from 'svelte';
 import { def } from '../../pt';
 import { ui } from '../../ui/registry';
@@ -19,7 +20,7 @@ import { hub } from '../../chart/link';
 import { normGroup } from '../../core/mtf-link';
 
 export const DASH: PageApi = (() => {
-  const root = document.createElement('div'); root.id = 'dashboard'; root.className = 'dash' + (mobile ? ' m-full hidden' : '');
+  const root = document.createElement('div'); root.id = 'dashboard'; root.className = DASH_ROOT + (mobile ? ' m-full hidden' : '');
 
   function add(type: string, opts?: Record<string, any>) {
     ensure(); const w = mk(type, undefined, undefined, opts); layout().push(w); save(); flushSync();
@@ -112,7 +113,7 @@ export const DASH: PageApi = (() => {
     setActive(PAGES.active() === 'dashboard');
     // titlebar button
     const tb = $('theme-btn'), btn = document.createElement('button');
-    btn.id = 'dash-btn'; btn.className = 'ib'; btn.title = 'แดชบอร์ด — หลายกราฟ + widget (Ctrl/⌘ + D)'; btn.innerHTML = `${svg(IC.grid, 16)}<span class="tb-lbl">แดชบอร์ด</span>`;
+    btn.id = 'dash-btn'; btn.className = 'ib ' + DASH_BTN; btn.title = 'แดชบอร์ด — หลายกราฟ + widget (Ctrl/⌘ + D)'; btn.innerHTML = `${svg(IC.grid, 16)}<span class="tb-lbl">แดชบอร์ด</span>`;
     btn.onclick = () => (PAGES.active() === 'dashboard' ? close() : open());
     if (tb) tb.before(btn);
     document.addEventListener('keydown', (e) => {

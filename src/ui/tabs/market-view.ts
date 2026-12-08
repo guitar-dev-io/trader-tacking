@@ -1,4 +1,5 @@
 // ราคา tab: app-data.ts owns symbols/quotes/alerts; it pushes snapshots here and Watchlist/Alerts.svelte render them.
+import { AL_CHIP, AL_ERR } from '../chrome/panel';
 import { mount, flushSync } from 'svelte';
 import { writable, get } from 'svelte/store';
 import Watchlist from './Watchlist.svelte';
@@ -66,9 +67,9 @@ export function showAlerts(symbol: string, all: AlertRow[], api: { rm: (id: numb
 function alertForm(): void {
   const form = document.getElementById('alert-form') as HTMLFormElement | null, inp = document.getElementById('alert-input') as HTMLInputElement | null;
   if (!form || !inp) return;
-  if (!document.getElementById('alert-sym')) { const c = document.createElement('span'); c.id = 'alert-sym'; c.className = 'al-chip'; c.title = 'การแจ้งเตือนนี้ใช้กับ symbol ที่เปิดอยู่'; inp.before(c); }
+  if (!document.getElementById('alert-sym')) { const c = document.createElement('span'); c.id = 'alert-sym'; c.className = AL_CHIP; c.title = 'การแจ้งเตือนนี้ใช้กับ symbol ที่เปิดอยู่'; inp.before(c); }
   let err = document.getElementById('alert-err');
-  if (!err) { err = document.createElement('small'); err.id = 'alert-err'; err.className = 'al-err'; err.setAttribute('role', 'alert'); form.after(err); }
+  if (!err) { err = document.createElement('small'); err.id = 'alert-err'; err.className = AL_ERR; err.setAttribute('role', 'alert'); form.after(err); }
   inp.setAttribute('aria-describedby', 'alert-err');
   const chip = document.getElementById('alert-sym')!;
   wlMeta.subscribe((m) => { const a = get(alertView); if (a.symbol) chip.textContent = symLabel(a.symbol, get(wlView).symbols, m.brokers).name; });

@@ -93,11 +93,11 @@
         {#if v.history.length}
           <ul class="sa-hist m-0 list-none p-0">
             {#each v.history as h, i (h.time + h.ruleId + i)}
-              <li><button class="sa-jump" title={h.barTime ? 'กดเพื่อเลื่อนกราฟไปที่แท่งนี้' : ''} onclick={() => hist(h)}>
-                <span class="sa-t">{when(h.time)}</span>
-                <span class="sa-k">{api.kindName[h.kind]}</span>
-                <span class="sa-s">{h.symbol}{h.tf ? ' ' + h.tf : ''}</span>
-                <span class="sa-r">{h.title} — {h.reason}{h.quiet ? ' · (ช่วงเงียบ)' : ''}</span>
+              <li><button class="sa-jump flex w-full items-baseline gap-2 rounded-none border-0 border-b bg-transparent px-1 py-1.5 text-left text-[12px] text-foreground hover:bg-background mobile:flex-wrap" title={h.barTime ? 'กดเพื่อเลื่อนกราฟไปที่แท่งนี้' : ''} onclick={() => hist(h)}>
+                <span class="sa-t whitespace-nowrap text-muted-foreground tabular-nums">{when(h.time)}</span>
+                <span class="sa-k whitespace-nowrap text-primary">{api.kindName[h.kind]}</span>
+                <span class="sa-s font-semibold whitespace-nowrap">{h.symbol}{h.tf ? ' ' + h.tf : ''}</span>
+                <span class="sa-r min-w-0 flex-1">{h.title} — {h.reason}{h.quiet ? ' · (ช่วงเงียบ)' : ''}</span>
               </button></li>
             {/each}
           </ul>

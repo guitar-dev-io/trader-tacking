@@ -1,5 +1,6 @@
 // Setup guide (Svelte) + the source pill in the watchlist header (was setup.js). Opened from the connect screen,
 // the pill menu, settings and the mobile More page; first run opens it once when nothing is connected.
+import { SETUP_ROOT } from '../chrome/pages-ui';
 import { mount } from 'svelte';
 import { def } from '../../pt';
 import { S, store } from '../../state';
@@ -46,7 +47,7 @@ async function act(a: string) {
 }
 function open(p = 'start', s = 0) {
   if (!box) {
-    box = document.createElement('div'); box.id = 'setup';
+    box = document.createElement('div'); box.id = 'setup'; box.className = SETUP_ROOT;
     document.body.appendChild(box);
     view = mount(Setup, { target: box, props: { onact: act, onclose: (d: boolean) => close(d) } }) as unknown as View;
     box.addEventListener('click', (e) => { if (e.target === box) close(true); });
