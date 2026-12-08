@@ -2,7 +2,7 @@
 # It stands in for the PriceTrackerBridge EA: same TCP link (127.0.0.1:<port>) and the same JSON lines, so the app
 # does not care which one it talks to. Uses MetaQuotes' MetaTrader5 package, which starts the terminal itself, so
 # no EA has to be attached to a chart and no WebRequest / algo-trading setting is needed.
-# READ-ONLY: it never sends an order. TRADE commands are answered "not available"; chart drawing is not supported.
+# TRADE (close / cancel / change SL-TP / open) follows the EA 1.10 rules; the app gates it first. Chart drawing is not supported.
 import argparse, ctypes, json, os, socket, sys, time
 from urllib.parse import unquote
 from datetime import datetime, timezone
@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 import MetaTrader5 as mt5
 
 BUILD = 110          # same protocol level as EA 1.10 (the app compares it with its bundled EA build)
-PY_VERSION = 4       # this script's own version: the app restarts an older bridge (keep in sync with PY_BRIDGE_VERSION in mt5-bottle.ts)
+PY_VERSION = 5       # this script's own version: the app restarts an older bridge (keep in sync with PY_BRIDGE_VERSION in mt5-bottle.ts)
 TF = {"M1": mt5.TIMEFRAME_M1, "M5": mt5.TIMEFRAME_M5, "M15": mt5.TIMEFRAME_M15, "M30": mt5.TIMEFRAME_M30,
       "H1": mt5.TIMEFRAME_H1, "H4": mt5.TIMEFRAME_H4, "D1": mt5.TIMEFRAME_D1, "W1": mt5.TIMEFRAME_W1}
 ORDER_TYPES = {2: "buy_limit", 3: "sell_limit", 4: "buy_stop", 5: "sell_stop", 6: "buy_stop_limit", 7: "sell_stop_limit"}
@@ -128,7 +128,7 @@ def market_watch():
 
 def hello():
     a = mt5.account_info() if term_ok else None
-    send({"t": "hello", "v": 3, "build": BUILD, "bridge": "python", "pyv": PY_VERSION, "caps": ["pos", "deals", "balance", "acct", "syms", "login"], "loggedIn": bool(a and a.login), "terminal": term_ok,
+    send({"t": "hello", "v": 3, "build": BUILD, "bridge": "python", "pyv": PY_VERSION, "caps": ["pos", "deals", "balance", "acct", "syms", "login", "trade"], "loggedIn": bool(a and a.login), "terminal": term_ok,
           "broker": a.company if a else "", "company": a.company if a else "", "server": a.server if a else "",
           "login": a.login if a else 0, "currency": a.currency if a else "", "port": A.port, "offset": offset,
           "symbols": market_watch()})
@@ -198,9 +198,167 @@ def handle(line):
         log("asked to quit by the app"); quitting = True
     elif c == "SHOW" and len(f) >= 2:
         hide = f[1] == "0"; show_terminal(not hide)
-    elif c == "TRADE" and len(f) >= 2:
-        send({"t": "trade", "id": int(f[1] or 0), "ok": False, "ticket": 0, "code": 0,
-              "msg": "sending orders is not available with the Python bridge (read-only)"})
+    elif c == "TRADE" and len(f) >= 3:
+        try: trade(f)
+        except Exception as e:
+            log("trade failed:", repr(e)); treply(f[1], False, msg="bridge error: " + repr(e)[:120])
+
+# ------------------------------------------------------------------ trading (same rules as EA 1.10: TradeGate / TradeOpen / …)
+# The app already checked the order (src/core/mt5-trade.ts) and its own switches (trading on, terms, live). This is the last
+# check, against the broker's own limits right now. An order over a limit is REJECTED with the reason, never changed.
+MAX_LOTS = 10.0; MAX_RATE = 20; RATE_SECS = 10; PT_TAG = "PriceTracker"
+DONE, PLACED, DONE_PARTIAL, NO_CHANGES = 10009, 10008, 10010, 10025
+trade_at = []
+def treply(rid, ok, ticket=0, code=0, msg=""):
+    send({"t": "trade", "id": int(rid or 0), "ok": bool(ok), "ticket": int(ticket or 0), "code": int(code or 0), "msg": msg})
+def fnum(s):
+    try:
+        v = float(s); return v if v == v and v not in (float("inf"), float("-inf")) else float("nan")
+    except (TypeError, ValueError): return float("nan")
+def trade_gate(rid):
+    if not logged_in(): treply(rid, False, msg="MT5 is not logged in to an account"); return False
+    ti = mt5.terminal_info()
+    if not ti or not ti.trade_allowed:
+        treply(rid, False, msg="Algo Trading is off in MT5 (the app turns it on when it starts MT5: restart the MT5 link)"); return False
+    a = mt5.account_info()
+    if not a.trade_allowed or not a.trade_expert: treply(rid, False, msg="the account does not allow trading by programs"); return False
+    now = time.time(); trade_at[:] = [t for t in trade_at if now - t < RATE_SECS]
+    if len(trade_at) >= MAX_RATE: treply(rid, False, msg="too many orders: at most 20 per 10 seconds, wait and send the rest again"); return False
+    trade_at.append(now); return True
+def t_volume(si, v):
+    if not (v > 0): return "volume must be above 0"
+    if v > MAX_LOTS + 1e-9: return "volume is above the 10 lot limit per order"
+    mn, mx, st = si.volume_min, si.volume_max, (si.volume_step or 0.01)
+    if v < mn - 1e-9: return "volume is below the symbol minimum (%.2f)" % mn
+    if mx > 0 and v > mx + 1e-9: return "volume is above the symbol maximum (%.2f); orders are not split" % mx
+    nv = round(mn + round((v - mn) / st) * st, 8)
+    if abs(nv - v) > st * 1e-4: return "volume is not a multiple of the symbol lot step (%.2f)" % st
+    return None
+def t_sltp(si, buy, ref, sl, tp):
+    lvl = si.trade_stops_level * si.point
+    if not (sl >= 0) or not (tp >= 0): return "SL / TP must be prices (0 = not set)"
+    if buy:
+        if sl > 0 and sl > ref - lvl: return "BUY: SL must be below the price (and outside the broker's stops level)"
+        if tp > 0 and tp < ref + lvl: return "BUY: TP must be above the price (and outside the broker's stops level)"
+    else:
+        if sl > 0 and sl < ref + lvl: return "SELL: SL must be above the price (and outside the broker's stops level)"
+        if tp > 0 and tp > ref - lvl: return "SELL: TP must be below the price (and outside the broker's stops level)"
+    return None
+def t_frozen(si, price, a, b):
+    fz = si.trade_freeze_level * si.point
+    return fz > 0 and ((a > 0 and abs(a - price) <= fz) or (b > 0 and abs(b - price) <= fz))
+def t_filling(si):
+    m = si.filling_mode
+    if m & 1: return mt5.ORDER_FILLING_FOK          # all or nothing: never a surprise partial fill
+    if m & 2: return mt5.ORDER_FILLING_IOC
+    return mt5.ORDER_FILLING_RETURN
+def t_exec(rid, rq, ticket=0):
+    ck = mt5.order_check(rq)
+    if ck is not None and ck.retcode == NO_CHANGES: treply(rid, True, ticket, ck.retcode, "no change (already set)"); return
+    if ck is None or ck.retcode not in (0, DONE):
+        e = mt5.last_error(); treply(rid, False, 0, ck.retcode if ck else e[0], "rejected by the check: " + (ck.comment if ck else str(e[1]))); return
+    rs = mt5.order_send(rq)
+    if rs is None:
+        e = mt5.last_error(); treply(rid, False, 0, e[0], "order_send failed: " + str(e[1])); return
+    good = rs.retcode in (DONE, PLACED, DONE_PARTIAL)
+    tk = ticket or rs.order or rs.deal
+    msg = ("partly filled: %.2f lot" % rs.volume) if good and rs.retcode == DONE_PARTIAL else rs.comment
+    log("trade", rq.get("action"), rq.get("symbol", ""), "ticket", tk, "vol", rq.get("volume", 0), "->", "ok" if good else "failed", rs.retcode)
+    treply(rid, good, tk if good else 0, rs.retcode, msg)
+def t_open(rid, f):
+    # TRADE|id|OPEN|sym|side|type|vol|price|sl|tp|comment
+    if len(f) < 10: treply(rid, False, msg="OPEN needs symbol, side, type, volume, price, sl, tp"); return
+    sym, side, typ = unquote(f[3]), f[4], f[5]
+    vol, price, sl, tp = fnum(f[6]), fnum(f[7]), fnum(f[8]), fnum(f[9])
+    cmt = unquote(f[10])[:31] if len(f) >= 11 else ""
+    if side not in ("buy", "sell") or typ not in ("market", "limit", "stop"): treply(rid, False, msg="unknown side or order type"); return
+    if not mt5.symbol_select(sym, True): treply(rid, False, msg="unknown symbol " + sym); return
+    si = mt5.symbol_info(sym); tk = mt5.symbol_info_tick(sym)
+    if not si: treply(rid, False, msg="unknown symbol " + sym); return
+    err = t_volume(si, vol)
+    if err: treply(rid, False, msg=err); return
+    buy = side == "buy"; dg = si.digits
+    bid, ask = (tk.bid, tk.ask) if tk else (0, 0)
+    if bid <= 0 or ask <= 0: treply(rid, False, msg="no price for " + sym); return
+    rq = {"symbol": sym, "volume": vol, "deviation": 20, "comment": cmt, "type_filling": t_filling(si)}
+    if typ == "market":
+        rq["action"] = mt5.TRADE_ACTION_DEAL; rq["type"] = mt5.ORDER_TYPE_BUY if buy else mt5.ORDER_TYPE_SELL
+        entry = ask if buy else bid; ref = bid if buy else ask
+    else:
+        lvl = si.trade_stops_level * si.point
+        if not (price > 0): treply(rid, False, msg="a pending order needs a price"); return
+        price = round(price, dg); below = (buy == (typ == "limit")); mk = ask if buy else bid
+        if (below and price > mk - lvl) or (not below and price < mk + lvl):
+            treply(rid, False, msg="pending price must be below the market (and outside the broker's stops level)" if below else "pending price must be above the market (and outside the broker's stops level)"); return
+        rq["action"] = mt5.TRADE_ACTION_PENDING
+        rq["type"] = (mt5.ORDER_TYPE_BUY_LIMIT if typ == "limit" else mt5.ORDER_TYPE_BUY_STOP) if buy else (mt5.ORDER_TYPE_SELL_LIMIT if typ == "limit" else mt5.ORDER_TYPE_SELL_STOP)
+        rq["type_time"] = mt5.ORDER_TIME_GTC; rq["type_filling"] = mt5.ORDER_FILLING_RETURN
+        entry = ref = price
+    err = t_sltp(si, buy, ref, sl, tp)
+    if err: treply(rid, False, msg=err); return
+    rq["price"] = entry; rq["sl"] = round(sl, dg) if sl > 0 else 0.0; rq["tp"] = round(tp, dg) if tp > 0 else 0.0
+    a = mt5.account_info(); need = mt5.order_calc_margin(rq["type"], sym, vol, entry)
+    if need is not None and a and need > a.margin_free:
+        treply(rid, False, msg="not enough free margin: needs %.2f, free %.2f" % (need, a.margin_free)); return
+    t_exec(rid, rq)
+def t_close(rid, f):
+    # TRADE|id|CLOSE|ticket|vol   (vol 0 = the whole position)
+    if len(f) < 5: treply(rid, False, msg="CLOSE needs ticket and volume"); return
+    tk = int(fnum(f[3]) or 0) if fnum(f[3]) == fnum(f[3]) else 0; v = fnum(f[4])
+    ps = mt5.positions_get(ticket=tk) if tk > 0 else None
+    if not ps: treply(rid, False, msg="position not found (already closed?)"); return
+    p = ps[0]; si = mt5.symbol_info(p.symbol); t = mt5.symbol_info_tick(p.symbol)
+    buy = p.type == mt5.POSITION_TYPE_BUY; vol = p.volume if not (v > 0) else v
+    if vol > p.volume + 1e-9: treply(rid, False, msg="volume is larger than the position"); return
+    if not (v > 0) and p.volume > MAX_LOTS + 1e-9: treply(rid, False, msg="position is above 10 lot: close it in parts of at most 10 lot"); return
+    err = t_volume(si, vol)
+    if err: treply(rid, False, msg=err); return
+    if not t: treply(rid, False, msg="no price for " + p.symbol); return
+    if t_frozen(si, t.bid if buy else t.ask, p.sl, p.tp):
+        treply(rid, False, msg="the position's SL / TP is inside the broker's freeze level: it cannot be closed right now"); return
+    t_exec(rid, {"action": mt5.TRADE_ACTION_DEAL, "position": p.ticket, "symbol": p.symbol, "volume": vol,
+                 "type": mt5.ORDER_TYPE_SELL if buy else mt5.ORDER_TYPE_BUY, "price": t.bid if buy else t.ask,
+                 "deviation": 20, "comment": PT_TAG, "type_filling": t_filling(si)}, p.ticket)
+BUY_TYPES = (0, 2, 4, 6)
+def t_cancel(rid, f):
+    if len(f) < 4: treply(rid, False, msg="CANCEL needs a ticket"); return
+    tk = int(fnum(f[3])) if fnum(f[3]) == fnum(f[3]) else 0
+    os_ = mt5.orders_get(ticket=tk) if tk > 0 else None
+    if not os_: treply(rid, False, msg="pending order not found (already filled or deleted?)"); return
+    o = os_[0]; si = mt5.symbol_info(o.symbol); t = mt5.symbol_info_tick(o.symbol); buy = o.type in BUY_TYPES
+    if t and t_frozen(si, t.ask if buy else t.bid, o.price_open, 0):
+        treply(rid, False, msg="the order is inside the broker's freeze level: it cannot be deleted right now"); return
+    t_exec(rid, {"action": mt5.TRADE_ACTION_REMOVE, "order": o.ticket}, o.ticket)
+def t_modify(rid, f):
+    if len(f) < 6: treply(rid, False, msg="MODIFY needs ticket, sl and tp"); return
+    tk = int(fnum(f[3])) if fnum(f[3]) == fnum(f[3]) else 0; sl, tp = fnum(f[4]), fnum(f[5])
+    ps = mt5.positions_get(ticket=tk) if tk > 0 else None
+    if ps:
+        p = ps[0]; si = mt5.symbol_info(p.symbol); t = mt5.symbol_info_tick(p.symbol); buy = p.type == mt5.POSITION_TYPE_BUY
+        if not t: treply(rid, False, msg="no price for " + p.symbol); return
+        px = t.bid if buy else t.ask
+        err = t_sltp(si, buy, px, sl, tp)
+        if err: treply(rid, False, msg=err); return
+        if t_frozen(si, px, p.sl, p.tp): treply(rid, False, msg="the position's SL / TP is inside the broker's freeze level: it cannot be changed right now"); return
+        t_exec(rid, {"action": mt5.TRADE_ACTION_SLTP, "position": p.ticket, "symbol": p.symbol,
+                     "sl": round(sl, si.digits) if sl > 0 else 0.0, "tp": round(tp, si.digits) if tp > 0 else 0.0}, p.ticket); return
+    os_ = mt5.orders_get(ticket=tk) if tk > 0 else None
+    if os_:
+        o = os_[0]; si = mt5.symbol_info(o.symbol); t = mt5.symbol_info_tick(o.symbol); buy = o.type in BUY_TYPES
+        err = t_sltp(si, buy, o.price_open, sl, tp)
+        if err: treply(rid, False, msg=err); return
+        if t and t_frozen(si, t.ask if buy else t.bid, o.price_open, 0): treply(rid, False, msg="the order is inside the broker's freeze level: it cannot be changed right now"); return
+        t_exec(rid, {"action": mt5.TRADE_ACTION_MODIFY, "order": o.ticket, "symbol": o.symbol, "price": o.price_open,
+                     "stoplimit": o.price_stoplimit, "type_time": o.type_time, "expiration": o.time_expiration,
+                     "sl": round(sl, si.digits) if sl > 0 else 0.0, "tp": round(tp, si.digits) if tp > 0 else 0.0}, o.ticket); return
+    treply(rid, False, msg="ticket not found (closed, filled or deleted?)")
+def trade(f):
+    rid = f[1]
+    if not trade_gate(rid): return
+    op = f[2] if len(f) > 2 else ""
+    fn = {"OPEN": t_open, "CLOSE": t_close, "CANCEL": t_cancel, "MODIFY": t_modify}.get(op)
+    if fn: fn(rid, f)
+    else: treply(rid, False, msg="unknown trade operation")
 
 def login(rid, login_no, server, password):
     """Log the terminal in to a broker account. The password is used once and never logged or stored here (MT5 keeps

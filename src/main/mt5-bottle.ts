@@ -30,7 +30,7 @@ export const PY_WHEELS: PyFile[] = [
     sha256: '1e254a00cdf42b1e4d5b3d68d33af63268d41340d8885df2ab6470f2e1500147' },
 ];
 /** mt5/pt_bridge.py PY_VERSION: a running bridge that reports less (or nothing) is restarted with the bundled one. */
-export const PY_BRIDGE_VERSION = 4;
+export const PY_BRIDGE_VERSION = 5;
 /** MetaQuotes' own installer (the one metatrader5.com links to). */
 export const MT5_SETUP_URL = 'https://download.terminal.free/cdn/web/metaquotes.ltd/mt5/mt5setup.exe';
 
@@ -92,9 +92,35 @@ export function pthWithSite(txt: string): string {
   return out.join('\r\n') + '\r\n';
 }
 /** The Python bridge command (Windows paths inside the bottle). */
-export function bridgeArgs(p: BottlePaths, o: { port: number; hide: boolean }): string[] {
-  return [winPath(p, p.python) as string, winPath(p, p.bridge) as string, '--port', String(o.port), '--terminal', winPath(p, p.terminal) as string, '--portable',
-    ...(o.hide ? ['--hide'] : []), '--log', winPath(p, path.join(p.installDir, 'logs', 'pt_bridge.log')) as string];
+/** MT5's Config/common.ini with the "Algo Trading" button on ([Experts] Enabled=1): orders from Python need it, like an EA.
+ *  Only that one key changes; a missing file or section is created. */
+export function withAlgoTrading(ini: string): string {
+  const nl = '\r\n';
+  const lines = ini ? ini.replace(/\r\n/g, '\n').split('\n') : [];
+  let sec = -1;
+  for (let i = 0; i < lines.length; i++) if (/^\s*\[experts\]\s*$/i.test(lines[i] as string)) { sec = i; break; }
+  if (sec < 0) { while (lines.length && !(lines[lines.length - 1] as string).trim()) lines.pop(); return [...lines, ...(lines.length ? [''] : []), '[Experts]', 'Enabled=1', ''].join(nl); }
+  let end = lines.length;
+  for (let i = sec + 1; i < lines.length; i++) if (/^\s*\[/.test(lines[i] as string)) { end = i; break; }
+  for (let i = sec + 1; i < end; i++) if (/^\s*enabled\s*=/i.test(lines[i] as string)) { lines[i] = 'Enabled=1'; return lines.join(nl); }
+  lines.splice(sec + 1, 0, 'Enabled=1');
+  return lines.join(nl);
+}
+/** read / write common.ini in MT5's own encoding (UTF-16LE with BOM; plain UTF-8 is read too) */
+export function setAlgoTrading(installDir: string): boolean {
+  const f = path.join(installDir, 'Config', 'common.ini');
+  let txt = '';
+  try { const b = fs.readFileSync(f); txt = b[0] === 0xff && b[1] === 0xfe ? b.subarray(2).toString('utf16le') : b.toString('utf8'); } catch (_) { /* first start */ }
+  const out = withAlgoTrading(txt);
+  if (out === txt) return false;
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(out, 'utf16le')]));
+  return true;
+}
+export function bridgeArgs(p: BottlePaths, o: { port: number; hide: boolean; dir?: string }): string[] {
+  const dir = o.dir || p.installDir;
+  return [winPath(p, p.python) as string, winPath(p, p.bridge) as string, '--port', String(o.port), '--terminal', winPath(p, path.join(dir, 'terminal64.exe')) as string, '--portable',
+    ...(o.hide ? ['--hide'] : []), '--log', winPath(p, path.join(dir, 'logs', 'pt_bridge.log')) as string];
 }
 
 // ------------------------------------------------------------------------------------------------ the work (impure)

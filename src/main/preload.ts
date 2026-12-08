@@ -65,6 +65,8 @@ const api = {
   onAccounts: (cb: (d: PushMap['accounts']) => void) => on('accounts', cb),
   ackNotice: (id: string) => invoke('notice-ack', id),
   onEAUpdate: (cb: (d: PushMap['ea-update']) => void) => on('ea-update', cb),
+  appUpdate: () => invoke('app-update'),
+  onAppUpdate: (cb: (d: PushMap['app-update']) => void) => on('app-update', cb),
   journalGet: () => invoke('journal-get'),
   journalSync: () => invoke('journal-sync'),
   journalImportAll: () => invoke('journal-import-all'),

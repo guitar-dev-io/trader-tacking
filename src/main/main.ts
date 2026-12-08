@@ -27,6 +27,7 @@ import { TERMS_VERSION } from '../core/mt5-trade';
 import type { Mt5Account } from './mt5-accounts';
 import * as mt5Auto from './mt5-auto';
 import * as bottle from './mt5-bottle';
+import * as appUpd from './app-update';
 import { Readable } from 'node:stream';
 import * as eaUpd from './ea-update';
 import { createJournal } from './journal-store';
@@ -529,16 +530,27 @@ let bottleBusy = false;
 const bp = (): bottle.BottlePaths => bottle.bottlePaths(app.getPath('userData'));
 /** This account runs the app's own MT5 through the Python bridge (mt5/pt_bridge.py) instead of the EA. */
 function pyMode(a: Mt5Account): boolean {
-  if (!IS_MAC || settings.mt5.pyBridge === false || !bottle.isFile(settings.mt5.wine)) return false;
-  const p = bp(); return a.mt5Folder === p.installDir && bottle.pyReady(p);
+  if (!IS_MAC || settings.mt5.pyBridge === false || !bottle.isFile(settings.mt5.wine) || !a.mt5Folder) return false;
+  // the app's MT5 (account #1) or a copy of it for another account (drive_c/MT5-Accounts/<id>): any terminal inside our bottle
+  const p = bp(); return !!bottle.winPath(p, a.mt5Folder) && bottle.isFile(path.join(a.mt5Folder, 'terminal64.exe')) && bottle.pyReady(p);
 }
+/** this account's processes in the bottle (macOS pids): its Python bridge (by port) and its terminal (by folder) */
+function pyProcs(a: Mt5Account, procs: ACC.Proc[] = listProcsSync()): { bridge: number[]; terminal: number[] } {
+  const port = new RegExp('--port\\s+' + a.port + '(\\s|$)'), key = ACC.terminalKey(a.mt5Folder, process.platform);
+  const norm = (c: string): string => c.toLowerCase().replace(/\//g, '\\').replace(/\\+/g, '\\');
+  return { bridge: procs.filter((x) => /pt_bridge\.py/i.test(x.cmd) && port.test(x.cmd)).map((x) => x.pid),
+    terminal: procs.filter((x) => !/pt_bridge\.py/i.test(x.cmd) && !!key && norm(x.cmd).includes(key)).map((x) => x.pid) };
+}
+const killPids = (pids: number[], sig: NodeJS.Signals = 'SIGKILL'): void => { for (const pid of pids) { try { process.kill(pid, sig); } catch (_) { /* gone */ } } };
+/** stop only THIS account's bridge (other accounts keep theirs) */
+const stopBridge = (a: Mt5Account): void => killPids(pyProcs(a).bridge);
 /** A bridge started by an older app version keeps running after an update: stop it (only python in OUR bottle), and
  *  auto-launch starts the bundled script again. */
 function restartOldBridge(info: Mt5Info, accId: string): void {
   if ((info.pyv || 0) >= bottle.PY_BRIDGE_VERSION || !bottle.isFile(settings.mt5.wine)) return;
   log.info('mt5', `ตัวเชื่อม Python รุ่นเก่า (v${info.pyv || 1}) — เปิดตัวใหม่ (v${bottle.PY_BRIDGE_VERSION})`);
   const s = autoOf(accId); s.tries = []; s.gaveUp = false;
-  try { spawn(settings.mt5.wine as string, ['taskkill', '/F', '/IM', 'python.exe'], { env: { ...process.env, ...bottle.wineEnv(bp()) }, detached: true, stdio: 'ignore' }).unref(); } catch (_) { /* gone */ }
+  const a = acct(accId); if (a) stopBridge(a);
 }
 /** A bridge process that runs but never links to the app (an older script waiting on a terminal with no account,
  *  or a hung one) is stopped after 2 minutes; auto-launch then starts the bundled script again. */
@@ -549,13 +561,14 @@ function watchBridge(a: Mt5Account, running: boolean): void {
   if (now - s.stuckSince < 120000 || (s.killedAt && now - s.killedAt < 300000) || !bottle.isFile(settings.mt5.wine)) return;
   s.killedAt = now; s.stuckSince = undefined; s.tries = []; s.gaveUp = false;
   log.warn('mt5', `ตัวเชื่อม MT5 (Python) ของ "${a.nickname}" ไม่ตอบ 2 นาที — เปิดใหม่`);
-  try { spawn(settings.mt5.wine as string, ['taskkill', '/F', '/IM', 'python.exe'], { env: { ...process.env, ...bottle.wineEnv(bp()) }, detached: true, stdio: 'ignore' }).unref(); } catch (_) { /* gone */ }
+  stopBridge(a);
 }
 /** Start the Python bridge for one account: it starts (and hides) the terminal itself and links to the app's port. */
 function startBridge(a: Mt5Account): boolean {
   const p = bp(), s = autoOf(a.id), wine = settings.mt5.wine as string;
   try { fs.copyFileSync(path.join(ROOT, 'mt5', 'pt_bridge.py'), p.bridge); } catch (e) { log.warn('mt5', 'คัดลอกตัวเชื่อม Python ไม่ได้: ' + errMsg(e)); return false; }
-  const args = bottle.bridgeArgs(p, { port: a.port, hide: settings.mt5.macDesktop !== false });
+  const args = bottle.bridgeArgs(p, { port: a.port, hide: settings.mt5.macDesktop !== false, dir: a.mt5Folder });
+  try { if (bottle.setAlgoTrading(a.mt5Folder)) log.info('mt5', `เปิด Algo Trading ใน MT5 ของ "${a.nickname}" (ให้ส่งออเดอร์จากแอปได้เมื่อเปิดใช้ในตั้งค่า)`); } catch (e) { log.warn('mt5', 'ตั้ง Algo Trading ไม่ได้: ' + errMsg(e)); }
   s.tries.push(Date.now()); s.launching = true; s.launchedByApp = true;
   log.info('mt5', `เปิดตัวเชื่อม MT5 (Python) "${a.nickname}" (พอร์ต ${a.port})`, { cmd: wine, args });
   try { const c = spawn(wine, args, { env: { ...process.env, ...bottle.wineEnv(p) }, detached: true, stdio: 'ignore' }); c.on('error', (e) => log.warn('mt5', 'เปิดตัวเชื่อม Python ไม่ได้: ' + e.message)); c.unref(); }
@@ -674,22 +687,40 @@ handle('mt5-switch', async (_e, o) => {
 handle('mt5-logout', async (_e, o) => {
   const a = acct(o && o.account) || primary();
   if (!a || !pyMode(a)) return { ok: false, msg: 'ออกจากระบบได้เฉพาะ MT5 ในแอป' };
-  const p = bp(), wine = settings.mt5.wine as string, env = { ...process.env, ...bottle.wineEnv(p) };
-  const run = (args: string[]): Promise<void> => new Promise((res) => { const c = spawn(wine, args, { env, stdio: 'ignore' }); const t = setTimeout(() => { try { c.kill(); } catch (_) { /* gone */ } res(); }, 20000); c.on('exit', () => { clearTimeout(t); res(); }); c.on('error', () => { clearTimeout(t); res(); }); });
   const s = autoOf(a.id); s.launching = true;                    // keep auto-launch away until MT5 has forgotten the accounts
   try {
+    // only THIS account's bridge + terminal: other accounts keep running
     bridges.get(a.id)?.quit();
     await new Promise((r) => setTimeout(r, 1500));
-    await run(['taskkill', '/IM', 'terminal64.exe']);             // graceful: MT5 saves its state
-    for (let i = 0; i < 15 && listProcsSync().some((x) => /terminal64\.exe/i.test(x.cmd) && !/pt_bridge/i.test(x.cmd)); i++) await new Promise((r) => setTimeout(r, 1000));
-    await run(['taskkill', '/F', '/IM', 'terminal64.exe']); await run(['taskkill', '/F', '/IM', 'python.exe']);
+    stopBridge(a); killPids(pyProcs(a).terminal, 'SIGTERM');
+    for (let i = 0; i < 15 && pyProcs(a).terminal.length; i++) await new Promise((r) => setTimeout(r, 1000));
+    const left = pyProcs(a); killPids([...left.terminal, ...left.bridge]);
     // MT5 keeps every saved account + password in Config/accounts.dat: removing it is the only way to make it forget
-    for (const f of [path.join(p.installDir, 'Config', 'accounts.dat'), path.join(p.installDir, 'config', 'accounts.dat')]) { try { fs.rmSync(f, { force: true }); } catch (_) { /* not there */ } }
+    for (const f of [path.join(a.mt5Folder, 'Config', 'accounts.dat'), path.join(a.mt5Folder, 'config', 'accounts.dat')]) { try { fs.rmSync(f, { force: true }); } catch (_) { /* not there */ } }
     settings.mt5.known = (settings.mt5.known || []).map((k) => ({ ...k, saved: false })); saveSettings();
     log.info('mt5', `ออกจากระบบ "${a.nickname}" แล้ว — MT5 ในแอปลืมบัญชีและรหัสผ่านที่จำไว้`);
     return { ok: true, msg: 'ออกจากระบบแล้ว — MT5 ลืมรหัสผ่านที่จำไว้ทั้งหมด' };
   } catch (e) { return { ok: false, msg: 'ออกจากระบบไม่สำเร็จ: ' + errMsg(e) }; }
   finally { s.launching = false; s.tries = []; s.gaveUp = false; AUTO.started = Date.now() - 5000; sendAccounts(); }
+});
+let updating = false;
+handle('app-update', async () => {
+  if (updating) return { ok: false, msg: 'กำลังอัปเดตอยู่' };
+  updating = true;
+  try {
+    const ctx: appUpd.UpdateCtx = { version: app.getVersion(), platform: process.platform, arch: process.arch, exe: app.getPath('exe'), pid: process.pid,
+      dir: path.join(app.getPath('userData'), 'updates'), portable: !!process.env.PORTABLE_EXECUTABLE_DIR };
+    const r = await appUpd.install(ctx, {
+      fetchJson: async (url) => { const x = await enet.fetch(url, { headers: { 'User-Agent': 'PriceTracker/' + app.getVersion(), Accept: 'application/vnd.github+json' } }); if (!x.ok) throw new Error('GitHub HTTP ' + x.status); return x.json(); },
+      download: downloadTo,
+      run: (cmd, args) => new Promise((res) => { const c = spawn(cmd, args, { stdio: 'ignore' }); c.on('exit', (code) => res(code)); c.on('error', () => res(null)); }),
+      spawnDetached: (cmd, args) => { spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref(); },
+      log: (lv, m) => (lv === 'warn' ? log.warn('update', m) : log.info('update', m)),
+    }, (pct, msg) => send('app-update', { pct, msg }));
+    if (r.ok) { setTimeout(() => { quitting = true; app.quit(); }, 800); return { ok: true, msg: r.msg }; }
+    return r;
+  } catch (e) { log.warn('update', 'อัปเดตแอปไม่สำเร็จ: ' + errMsg(e)); return { ok: false, msg: 'อัปเดตไม่สำเร็จ: ' + errMsg(e) }; }
+  finally { updating = false; }
 });
 handle('mt5-show', (_e, o) => { const a = acct(o && o.account) || primary(); const b = a && bridges.get(a.id); return !!(b && b.show(!!(o && o.on))); });
 handle('mt5-servers', () => [...new Set([...(settings.mt5.servers || []), ...settings.accounts.map((a) => bridges.get(a.id)?.info()?.server || '').filter(Boolean)])]);
@@ -872,7 +903,7 @@ async function mt5AutoCheck(): Promise<void> {
     const run = ACC.runningFor(settings.accounts, RUN.procs, process.platform);
     for (const a of en) {
       const s = autoOf(a.id), connected = isConn(a.id);
-      const running = pyMode(a) ? RUN.procs.some((x) => /pt_bridge\.py/i.test(x.cmd)) : run[a.id] != null;
+      const running = pyMode(a) ? pyProcs(a, RUN.procs).bridge.length > 0 : run[a.id] != null;
       if (pyMode(a)) watchBridge(a, running);
       const d = mt5Auto.decide({ source: settings.source, enabled: settings.mt5.autoLaunch !== false && a.autoLaunch, connected, running: connected || running,
         launching: s.launching, tries: s.tries, now: Date.now(), sinceStart: Date.now() - AUTO.started, eaSeen: !!a.eaSeen });
@@ -894,7 +925,12 @@ function mt5AutoStart(): void {
 function mt5AutoQuit(): void {
   if (AUTO.timer) clearInterval(AUTO.timer);
   if (settings.mt5.closeOnQuit === false) return;
-  const ours = settings.accounts.filter((a) => AUTO.acc.get(a.id)?.launchedByApp);
+  // Python-bridge accounts: stop the bridge first (it would start the terminal again), then close that account's terminal
+  for (const a of settings.accounts.filter((x) => pyMode(x) && AUTO.acc.get(x.id)?.launchedByApp)) {
+    bridges.get(a.id)?.quit(); const pp = pyProcs(a); killPids(pp.bridge); killPids(pp.terminal, 'SIGTERM');
+    log.info('mt5', `ปิด MT5 "${a.nickname}" ที่แอปเปิดไว้`);
+  }
+  const ours = settings.accounts.filter((a) => AUTO.acc.get(a.id)?.launchedByApp && !pyMode(a));
   if (!ours.length) return;
   const procs = listProcsSync(), run = ACC.runningFor(settings.accounts, procs, process.platform);
   const ourPids = new Set(ours.map((a) => run[a.id]).filter((p): p is number => p != null));
@@ -983,6 +1019,25 @@ function mt5InstallDir(): string | null {
 handle('mt5-account-add', async (_e, o = {}) => {
   const steps: Step[] = [], ok = (t: string): void => { steps.push({ ok: true, t }); log.info('mt5', 'เพิ่มบัญชี: ' + t); }, bad = (t: string): void => { steps.push({ ok: false, t }); log.warn('mt5', 'เพิ่มบัญชี: ' + t); };
   if (settings.accounts.length >= ACC.MAX_ACCOUNTS) { bad(`เพิ่มได้สูงสุด ${ACC.MAX_ACCOUNTS} บัญชี`); return { ok: false, steps }; }
+  // macOS with the app's own MT5: copy it for the new account and run it through its own Python bridge (no EA, no MT5 window)
+  const pb = bp();
+  if (IS_MAC && settings.mt5.pyBridge !== false && bottle.isFile(settings.mt5.wine) && bottle.isFile(pb.terminal) && bottle.pyReady(pb)) {
+    const taken = [settings.api.port], next = ACC.addAccount(settings.accounts, { nickname: o.nickname }, { taken }), a = next[next.length - 1] as Mt5Account;
+    const dest = ACC.newAccountFolder({ platform: process.platform, home: app.getPath('home'), sourceDir: pb.installDir, id: a.id }) as string;
+    try {
+      if (!fs.existsSync(path.join(dest, 'terminal64.exe'))) {
+        send('ea-update', { state: 'start', msg: 'กำลังเตรียม MT5 สำหรับบัญชีใหม่… (อาจใช้เวลา 1–2 นาที)' });
+        await fs.promises.cp(pb.installDir, dest, { recursive: true, filter: (f) => !ACC.skipOnCopy(path.relative(pb.installDir, f)) });
+      }
+      ok('เตรียม MT5 ของบัญชีใหม่แล้ว');
+    } catch (e) { bad('คัดลอก MT5 ไม่ได้: ' + errMsg(e)); send('ea-update', { state: 'fail', msg: 'เพิ่มบัญชีไม่สำเร็จ' }); return { ok: false, steps }; }
+    a.mt5Folder = dest; a.autoLaunch = true; a.eaSeen = true;
+    settings.accounts = [...settings.accounts, a]; saveSettings(); syncBridges();
+    if (startBridge(a)) ok(`เปิด MT5 ของ "${a.nickname}" แบบซ่อนแล้ว — login บัญชีโบรกเกอร์ในการ์ดของบัญชีนี้`);
+    send('ea-update', { state: 'ok', msg: `เพิ่มบัญชี "${a.nickname}" แล้ว — login ได้เลย` });
+    sendAccounts();
+    return { ok: true, steps, account: a };
+  }
   // 1. the MT5 folder to copy: Windows → the user picks it (we suggest the one we found); macOS → the MT5 inside the Wine bottle
   let src = mt5InstallDir();
   if (IS_WIN || !src) {

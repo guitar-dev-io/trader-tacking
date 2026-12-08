@@ -78,6 +78,8 @@ export interface InvokeMap {
   'mt5-switch': [[o: { account?: string; login: number | string; server: string }], { ok: boolean; msg: string; needPassword?: boolean }];
   /** sign out: stop the bridge + MT5 and make MT5 forget the saved accounts/passwords (the app's own MT5 only) */
   'mt5-logout': [[o: { account?: string }], { ok: boolean; msg: string }];
+  /** download + install the newest GitHub release for this computer; ok → the app quits and the new one starts */
+  'app-update': [[], { ok: boolean; msg: string; url?: string }];
   'open-site': [[url: string], boolean | 'external'];
   'mt5-auto-now': [[], boolean];
   'mt5-update-ea': [[account?: string], StepsResult];
@@ -153,6 +155,7 @@ export interface PushMap {
   'api-cmd': ApiCmd;
   'mt5-auto': { state: 'launching' } | { state: 'setup'; text: string };
   'ea-update': EaUpdateEvent;
+  'app-update': { pct: number; msg: string };
   'journal-changed': null;
   /** a position just closed (seen through the positions push) → offer to tag it */
   'journal-trade-closed': { pos: number; s: string };

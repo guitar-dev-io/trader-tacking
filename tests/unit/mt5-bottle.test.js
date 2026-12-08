@@ -90,3 +90,25 @@ test('python bridge login: fields are escaped for the |-separated LOGIN line; th
   assert.deepEqual(P.parseEAMessage('{"t":"login","id":3,"ok":false,"code":-6,"msg":"Terminal: Authorization failed"}'), { t: 'login', id: 3, ok: false, code: -6, msg: 'Terminal: Authorization failed' });
   assert.ok(P.isReadOnlyCommand('LOGIN|1|2|s|p') && P.isReadOnlyCommand('SHOW|1') && !P.isReadOnlyCommand('TRADE|1'));
 });
+
+test('a second account runs its own terminal copy: bridge args point at that folder', () => {
+  const p = B.bottlePaths('/U');
+  const dir = path.join(p.driveC, 'MT5-Accounts', 'a2');
+  const a = B.bridgeArgs(p, { port: 7790, hide: false, dir });
+  assert.equal(a[a.indexOf('--terminal') + 1], 'C:\\MT5-Accounts\\a2\\terminal64.exe');
+  assert.equal(a[a.indexOf('--log') + 1], 'C:\\MT5-Accounts\\a2\\logs\\pt_bridge.log');
+  assert.ok(!a.includes('--hide'));
+});
+test('Algo Trading on in common.ini: only [Experts] Enabled changes', () => {
+  assert.equal(B.withAlgoTrading(''), '[Experts]\r\nEnabled=1\r\n');
+  assert.equal(B.withAlgoTrading('[Common]\r\nLogin=1\r\n'), '[Common]\r\nLogin=1\r\n\r\n[Experts]\r\nEnabled=1\r\n');
+  assert.equal(B.withAlgoTrading('[Experts]\r\nAllowDllImport=0\r\nEnabled=0\r\n[Charts]\r\nX=1'), '[Experts]\r\nAllowDllImport=0\r\nEnabled=1\r\n[Charts]\r\nX=1');
+  assert.equal(B.withAlgoTrading('[experts]\r\nAccount=0\r\n[Charts]\r\nEnabled=0'), '[experts]\r\nEnabled=1\r\nAccount=0\r\n[Charts]\r\nEnabled=0');
+  const done = '[Experts]\r\nEnabled=1\r\n'; assert.equal(B.withAlgoTrading(done), done);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'algo-'));
+  assert.equal(B.setAlgoTrading(dir), true);
+  const b = fs.readFileSync(path.join(dir, 'Config', 'common.ini'));
+  assert.deepEqual([b[0], b[1]], [0xff, 0xfe]);
+  assert.match(b.subarray(2).toString('utf16le'), /Enabled=1/);
+  assert.equal(B.setAlgoTrading(dir), false);
+});

@@ -69,12 +69,25 @@
     if (await vcg.mt5Show({ account: a.id, on })) shown = { ...shown, [a.id]: on };
     else toast('ตัวเชื่อม MT5 ยังไม่ได้เชื่อมต่อ', 'warn');
   }
+  // a second (third…) account to watch at the same time: the app's own MT5 makes a copy for it and runs it hidden
+  const appMt5 = $derived(v.list.some((x) => x.py));
+  let adding = $state(false);
+  async function addAccount() {
+    if (!appMt5) { onguide(); ui.setup?.open('accounts', 0); return; }
+    adding = true;
+    try {
+      const r = await vcg.mt5AccountAdd({});
+      if (r.ok && r.account) { toast(`เพิ่ม "${r.account.nickname}" แล้ว — login บัญชีโบรกเกอร์ได้เลย`, 'ok', 6000); openLogin({ id: r.account.id } as AccountStatus); }
+      else toast(r.steps?.filter((x) => !x.ok).map((x) => x.t).join(' · ') || 'เพิ่มบัญชีไม่สำเร็จ', 'warn', 8000);
+    } catch (e: any) { toast(String(e.message || e), 'warn', 8000); }
+    finally { adding = false; }
+  }
   const PILL: Record<string, string> = { connected: 'เชื่อมต่อแล้ว', 'ea-old': 'อัปเดต EA', 'mt5-closed': 'MT5 ปิดอยู่', reconnecting: 'กำลังเชื่อมต่อ', waiting: 'กำลังเชื่อมต่อ', off: 'ปิดใช้' };
   const CARD = 'rounded-xl border border-border bg-[rgba(2,6,23,.25)] p-3';
 </script>
 
 <div class="acc-panel grid gap-2.5" id="st-accounts">
-  <p class="muted m-0">บัญชีโบรกเกอร์ที่แอปดึงราคา · แอปอ่านอย่างเดียวและไม่เก็บรหัสผ่าน</p>
+  <p class="muted m-0">บัญชีโบรกเกอร์ที่แอปดึงราคา · ดูได้หลายบัญชีพร้อมกัน · แอปไม่เก็บรหัสผ่าน</p>
   {#if !v.list.length}<p class="muted">กำลังอ่านรายการบัญชี…</p>{/if}
   {#each v.list as a (a.id)}
     <section class={cn(CARD, !a.enabled && 'opacity-60')} data-acc={a.id}>
@@ -92,7 +105,7 @@
           {:else}<Button size="sm" disabled={!a.enabled} onclick={() => openLogin(a, { login: a.login ? String(a.login) : '', server: a.server || '' })}><Icon name="log-in" size={14} />Login</Button>{/if}
         {/if}
       </div>
-      {#if armed === 'out:' + a.id}<p class="m-0 mt-2 text-xs text-muted-foreground">ออกจากระบบจะปิด MT5 ในแอป และให้ MT5 ลืมรหัสผ่านของทุกบัญชีที่จำไว้ — ครั้งหน้าต้อง login ใหม่ · กดปุ่มอีกครั้งเพื่อยืนยัน</p>{/if}
+      {#if armed === 'out:' + a.id}<p class="m-0 mt-2 text-xs text-muted-foreground">ออกจากระบบจะปิด MT5 ของการ์ดนี้ และให้ MT5 ตัวนี้ลืมรหัสผ่านที่จำไว้ — ครั้งหน้าต้อง login ใหม่ (บัญชีอื่นยังทำงานต่อ) · กดปุ่มอีกครั้งเพื่อยืนยัน</p>{/if}
 
       {#if panel?.id === a.id && panel.mode === 'switch'}
         <div class="mt-2.5 grid gap-1 border-t border-border pt-2.5">
@@ -133,5 +146,6 @@
     </section>
   {/each}
   {#if err}<p class="down">{err}</p>{/if}
-  <div class="btns flex flex-row flex-wrap gap-1.5"><Button variant="outline" size="sm" id="st-acc-add" onclick={() => { onguide(); ui.setup?.open('accounts', 0); }}><Icon name="plus" size={14} />เพิ่มบัญชีที่ดูพร้อมกัน (MT5 อีกตัว)</Button></div>
+  <div class="btns flex flex-row flex-wrap gap-1.5"><Button variant="outline" size="sm" id="st-acc-add" disabled={adding} onclick={addAccount}><Icon name={adding ? 'loader-circle' : 'plus'} size={14} cls={adding ? 'spin' : ''} />{adding ? 'กำลังเตรียม MT5 ของบัญชีใหม่…' : 'เพิ่มบัญชีที่ดูพร้อมกัน'}</Button>
+    {#if appMt5}<small class="self-center text-muted-foreground">แต่ละบัญชีใช้ MT5 แยกกัน (ซ่อนไว้) · ใช้หน่วยความจำประมาณ 300–500 MB ต่อบัญชี</small>{/if}</div>
 </div>

@@ -288,8 +288,19 @@ const UPDATE = (() => {
       const r = await fetchJSON(`https://api.github.com/repos/${REPO}/releases/latest`);
       if (cur && r.tag_name && cmp(r.tag_name, cur) > 0) {
         const t = mk('div'); t.className = 'toast ok'; t.style.pointerEvents = 'auto';
-        t.innerHTML = `${ICON.html('sparkles', 16, 'toast-ic')}มีเวอร์ชันใหม่ ${esc(r.tag_name)} (ตอนนี้ ${esc(cur)}) <a href="${esc(r.html_url)}" target="_blank" style="color:var(--link, #82aaff)">ดาวน์โหลด</a> <button style="margin-left:6px" aria-label="ปิด">${ICON.svg('x', 14)}</button>`;
-        t.querySelector('button').onclick = () => t.remove();
+        const can = typeof vcg.appUpdate === 'function';
+        t.innerHTML = `${ICON.html('sparkles', 16, 'toast-ic')}<span class="upd-msg">มีเวอร์ชันใหม่ ${esc(r.tag_name)} (ตอนนี้ ${esc(cur)})</span> ${can ? '<button class="upd-go" style="margin-left:6px;color:var(--link, #82aaff)">อัปเดตเลย</button>' : ''} <a href="${esc(r.html_url)}" target="_blank" style="color:var(--link, #82aaff)">ดูรายละเอียด</a> <button class="upd-x" style="margin-left:6px" aria-label="ปิด">${ICON.svg('x', 14)}</button>`;
+        t.querySelector('.upd-x').onclick = () => t.remove();
+        const go = t.querySelector('.upd-go') as unknown as HTMLButtonElement | null, msg = t.querySelector('.upd-msg') as unknown as HTMLElement;
+        if (go) go.onclick = async () => {
+          go.disabled = true; msg.textContent = 'กำลังเตรียมอัปเดต…';
+          vcg.onAppUpdate?.((d: { pct: number; msg: string }) => { msg.textContent = `${d.msg} ${d.pct ? d.pct + '%' : ''}`; });
+          try {
+            const res = await vcg.appUpdate();
+            msg.textContent = res.msg;
+            if (!res.ok) { go.disabled = false; if (res.url) window.open(res.url, '_blank'); }
+          } catch (e: any) { msg.textContent = 'อัปเดตไม่สำเร็จ: ' + (e.message || e); go.disabled = false; }
+        };
         $('toasts').appendChild(t);
         vcg.log('info', `มีเวอร์ชันใหม่ ${r.tag_name}`, null, 'update');
       } else if (manual) toast(`ใช้เวอร์ชันล่าสุดแล้ว (${cur})`, 'ok');
