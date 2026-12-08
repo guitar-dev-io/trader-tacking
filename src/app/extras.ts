@@ -14,7 +14,7 @@ import { pages } from '../pages/registry';
 import { calendarFeatures, calendarSource } from './calendar-source';
 import type { CalEvent } from './calendar-source';
 import type { ChartMsg } from '../main/types';
-import { HAS_VCG } from '../platform/flags';
+import { HAS_VCG, HAS_REMOTE } from '../platform/flags';
 import { pruneKeys } from '../core/offline-sync';
 
 def({ UPDATE: [() => UPDATE], NEWS: [() => NEWS] });   // tests/devtools
@@ -24,7 +24,7 @@ def({ UPDATE: [() => UPDATE], NEWS: [() => NEWS] });   // tests/devtools
 const fetchJSON = (url: string): Promise<any> => (vcg.fetchJSON ? vcg.fetchJSON(url) : fetch(url).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }));
 // a saved source this build can't use: VCG on the desktop app (no WebTrader source there any more → MT5, with a
 // one-time notice from src/app/accounts.ts), MT5 or VCG in a plain browser (→ Demo)
-if (S.source !== 'demo' && !(S.source === 'vcg' && HAS_VCG && vcg.capabilities?.vcg) && !(S.source === 'mt5' && vcg.capabilities?.mt5)) {
+if (S.source !== 'demo' && !(S.source === 'vcg' && HAS_VCG && vcg.capabilities?.vcg) && !(S.source === 'mt5' && vcg.capabilities?.mt5) && !(S.source === 'host' && HAS_REMOTE && vcg.capabilities?.remote)) {
   S.source = S.source === 'vcg' && vcg.capabilities?.mt5 ? 'mt5' : 'demo'; store.set('source', S.source);
 }
 
@@ -91,9 +91,9 @@ const DEMO = (() => {
 })();
 
 function setSource(src: string) {
-  if (src === S.source || (src === 'vcg' && !HAS_VCG)) return;
+  if (src === S.source || (src === 'vcg' && !HAS_VCG) || (src === 'host' && !HAS_REMOTE)) return;
   S.source = src; store.set('source', src); S.quotes = {};
-  if (src !== 'demo' && vcg.setSource) vcg.setSource(src);
+  if ((src !== 'demo' || HAS_REMOTE) && vcg.setSource) vcg.setSource(src);   // web / Android: leaving 'host' for Demo stops the phone link
   if (src === 'mt5') toast('ใช้ราคาจาก MT5 — ต้องเปิด MT5 และลาก EA PriceTrackerBridge ลงกราฟ (ดูวิธีที่ การตั้งค่า → แหล่งราคา)', 'info', 10000);
   if (src === 'demo') { DEMO.connect(); toast('ใช้ข้อมูล Demo จาก Binance สำหรับฝึก — XAUUSD ใช้ PAXG แทนทองคำ ราคาใกล้เคียงแต่ไม่เท่ากับโบรกเกอร์', 'info', 9000); }
   else DEMO.stop();
@@ -104,7 +104,7 @@ function renderSourceSel() {
   // the plain <select> is kept for the phone "more" page; on desktop the source pill menu (SRC_UI) switches sources
   if (!$('src-sel')) {
     ($('src-sel-home') || $('add-form')).insertAdjacentHTML('beforeend', `<div class="${SRC_ROW}"><span class="muted">แหล่งข้อมูล</span>
-      <select id="src-sel" style="flex:1">${HAS_VCG ? '<option value="vcg">VCG (ราคาจริง)</option>' : ''}<option value="mt5">MT5 — โบรกเกอร์ใดก็ได้ (EA)</option><option value="demo">Demo — Binance (ฝึก)</option></select></div>`);
+      <select id="src-sel" style="flex:1">${HAS_VCG ? '<option value="vcg">VCG (ราคาจริง)</option>' : ''}${HAS_REMOTE ? '<option value="host">เครื่องหลัก — MT5 บนคอม (จับคู่)</option>' : ''}<option value="mt5">MT5 — โบรกเกอร์ใดก็ได้ (EA)</option><option value="demo">Demo — Binance (ฝึก)</option></select></div>`);
     $('src-sel').onchange = () => setSource($('src-sel').value);
   }
   $('src-sel').value = S.source;
@@ -118,6 +118,20 @@ if (S.source === 'mt5' && !vcg.capabilities?.mt5) { S.source = HAS_VCG && vcg.ca
 if (vcg.capabilities?.mt5 && S.source !== 'demo') vcg.getSettings().then((c) => {
   if (c.source && c.source !== S.source && (HAS_VCG || c.source !== 'vcg')) { S.source = c.source; store.set('source', c.source); renderSourceSel(); loadChart(); }
 });
+if (HAS_REMOTE && S.source === 'host' && vcg.setSource) vcg.setSource('host');   // resume the link to the paired desktop
+if (!HAS_REMOTE && S.source === 'host') { S.source = 'demo'; store.set('source', 'demo'); }
+// opened from the desktop's QR (http://<computer>:8788/app/#pair=…): pair once, switch to the desktop source, and drop the
+// one-time code from the address bar / history right away
+if (HAS_REMOTE && /[#&]pair=/.test(location.hash) && vcg.remotePair) {
+  const link = location.hash;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (_: any) { location.hash = ''; }
+  setSource('host');
+  vcg.remotePair(link).then((r: { ok: boolean; error?: string }) => {
+    if (r.ok) toast('จับคู่กับคอมแล้ว — ใช้บัญชี MT5 เดียวกัน', 'ok', 6000);
+    else toast('จับคู่ไม่สำเร็จ: ' + (r.error || ''), 'error', 9000);
+    if (typeof renderConnect === 'function') renderConnect();
+  });
+}
 if (S.source === 'demo') setTimeout(() => DEMO.connect(), 500);
 vcg.onStatus(() => { if (S.source === 'demo') DEMO.connect(); });
 

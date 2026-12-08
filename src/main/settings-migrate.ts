@@ -11,6 +11,10 @@ export function applySavedSettings(defaults: Settings, s: Partial<Settings> | nu
   // until the user accepted the current rules (a newer rules version switches it off again)
   const t = s?.trading, accepted = !!t && t.terms === TERMS_VERSION, on = accepted && t?.enabled === true;
   settings.trading = { enabled: on, live: on && t?.live === true, terms: accepted ? TERMS_VERSION : 0, maxExposure: t && typeof t.maxExposure === 'number' && t.maxExposure > 0 && t.maxExposure < 1e6 ? t.maxExposure : 0 };
+  // phone link (remote channel): off unless the file says exactly `true`; phone orders likewise; a bad port → the default.
+  // (The host keys and paired devices are not in settings: userData/remote.json, secret key encrypted by the OS.)
+  const rs = s?.remote, rp = rs && typeof rs.port === 'number' && Number.isInteger(rs.port) && rs.port >= 1024 && rs.port <= 65535 ? rs.port : 8788;
+  settings.remote = { enabled: rs?.enabled === true, port: rp, allowTrade: rs?.enabled === true && rs?.allowTrade === true };
   // the desktop app no longer has the VCG WebTrader source (legal review): a saved VCG choice (or the old default) → MT5,
   // with a one-time notice in the window explaining why
   if (s && (s.source as string | undefined) !== 'mt5') {

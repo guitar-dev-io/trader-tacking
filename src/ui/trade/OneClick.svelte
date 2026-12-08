@@ -6,7 +6,7 @@
   import { posView } from '../tabs/positions-view';
   import { tradeCfg } from './trade-store';
   import { ui } from '../registry';
-  import { S } from '../../state';
+  import { S, mt5Like } from '../../state';
   import { store } from '../../app/app-core';
   import { MAX_LOTS } from '../../core/mt5-trade';
   import type { TradeItem } from '../../core/mt5-trade';
@@ -16,7 +16,7 @@
   import { Checkbox } from '../../lib/components/ui/checkbox';
 
   const v = $derived($posView), cfg = $derived($tradeCfg);
-  const show = $derived(!!cfg && cfg.enabled && !!v.trade && S.source === 'mt5');
+  const show = $derived(!!cfg && cfg.enabled && !!v.trade && mt5Like());
   let lot = $state(String(store.get('oneClickLot', '0.01'))), instant = $state(!!store.get('oneClickInstant', false));
   // live bid/ask of the chart's symbol (S is not reactive: read it a few times a second while shown)
   let q = $state<{ sym: string; bid: number; ask: number; dg: number } | null>(null);

@@ -4,7 +4,7 @@
 // re-sent. The math lives in src/core/bar-close.ts. Switched on/off in the chart settings (S.chartCfg.countdown).
 import type { ISeriesApi, ISeriesPrimitive, ISeriesPrimitiveAxisView, SeriesAttachedParameter, SeriesType, Time } from 'lightweight-charts';
 import { barCountdown, type Countdown } from '../core/bar-close';
-import { S, TC } from '../state';
+import { S, TC, mt5Like } from '../state';
 import { def } from '../pt';
 
 /** what a chart tells its label: the last bar's open time (UTC seconds), the timeframe, the symbol */
@@ -30,7 +30,7 @@ function onStatus(st: StatusLike | null | undefined): void {
 try { if (typeof vcg !== 'undefined' && vcg.onStatus) vcg.onStatus((st: unknown) => onStatus(st as StatusLike)); } catch (_) { /* no bridge (tests) */ }
 /** server time − UTC of the account (seconds), as the EA reports it; null = unknown (then derived from the bars) */
 export function serverOffset(acc?: string): number | null {
-  if (S.source !== 'mt5') return null;
+  if (!mt5Like()) return null;
   if (acc && offsets.byAcc.has(acc)) return offsets.byAcc.get(acc) as number;
   return offsets.primary;
 }

@@ -3,7 +3,7 @@
 // and subscribes through on(). A channel name or payload that doesn't match is a compile error on both sides.
 import type {
   AccountStatus, AppStatus, ApiCmd, ApiCmdResult, ChartMsg, ChartRequest, ClaudeSetupResult, ClaudeStatus, EaUpdateEvent, LogEntry,
-  KnownAccount, LogLevel, NetReport, Quote, SettingsPatch, SettingsView, StepsResult, TradingPatch, TradingSettings,
+  KnownAccount, LogLevel, NetReport, Quote, RemotePairResult, RemoteSettings, RemoteStatus, SettingsPatch, SettingsView, StepsResult, TradingPatch, TradingSettings,
 } from './types';
 import type { Mt5Account } from './mt5-accounts';
 import type { Account, Deal, PendingOrder, Position } from '../core/mt5-protocol';
@@ -118,6 +118,14 @@ export interface InvokeMap {
   'mt5-trade': [[req: TradeRequest], TradeReply];
   /** trading switches: no argument = read, a patch = change (enabled needs the accepted rules, live needs enabled) */
   'trade-settings': [[patch?: TradingPatch], TradingSettings];
+  /** phone link (remote channel): state; switches; one-time pairing code + QR link (shown in the window only, never logged or stored);
+   *  revoke one device / every device ("ยกเลิกการเชื่อมต่อมือถือ") */
+  'remote-status': [[], RemoteStatus];
+  'remote-set': [[patch: Partial<RemoteSettings>], RemoteStatus];
+  'remote-pair-start': [[], RemotePairResult];
+  'remote-pair-cancel': [[], RemoteStatus];
+  'remote-revoke': [[id: string], RemoteStatus];
+  'remote-revoke-all': [[], RemoteStatus];
   'mt5-deals': [[from: number, to?: number, account?: string], Deal[]];
   /** every symbol the MT5 account offers (EA ≥ 1.09), else its Market Watch names */
   'mt5-symbols': [[account?: string], SymbolCatalog];

@@ -17,7 +17,7 @@ import { emitChart, chartHooks } from '../chart/hooks';
 import type { Quote } from '../main/types';
 import type { ChartMsg } from '../main/types';
 import type { Candle } from '../core/types';
-import { HAS_VCG } from '../platform/flags';
+import { HAS_VCG, HAS_REMOTE } from '../platform/flags';
 import { chartAccount, chartOnOtherAccount, onChartAccount } from './accounts';
 import { isValidBar, validPrice } from '../core/candles';
 import { CHG, withState } from '../ui/chrome/shell';
@@ -217,6 +217,7 @@ let lastConnected: boolean|null = null;
 function connectAction(k: string|any[]) {
   if (k === 'login') { if (!HAS_VCG) return; const ok: unknown = vcg.showTrader(); vcg.log('info', 'ผู้ใช้กดเข้าสู่ระบบ VCG จากหน้าเชื่อมต่อ', null, 'auth'); if (ok === false) toast('เปิดหน้า login ไม่ได้ — ดูแท็บ Log', 'error'); }
   else if (k === 'demo') ui.setSource?.('demo');
+  else if (HAS_REMOTE && k === 'src:host') { if (S.source !== 'host') ui.setSource?.('host'); }
   else if (k === 'retry') { vcg.reloadTrader(); toast('กำลังเชื่อมต่อใหม่…', 'info'); setTimeout(loadChart, 8000); }
   else if (k === 'guide') ui.setup?.open();
   else if (k === 'mt5guide') ui.setup?.open('mt5', 0);
@@ -224,7 +225,7 @@ function connectAction(k: string|any[]) {
   else if ((HAS_VCG && k === 'src:vcg') || k === 'src:mt5') { const src = k.slice(4); if (S.source !== src) ui.setSource?.(src); if (src === 'mt5') ui.setup?.open('mt5', 0); }
 }
 function renderConnect(st = connStatus) {
-  connectView(st, { source: S.source, replay: !!S.replay, mobile: document.body.classList.contains('mobile'), desktopMt5: !!(vcg.capabilities && vcg.capabilities.mt5), onAction: connectAction });
+  connectView(st, { source: S.source, replay: !!S.replay, mobile: document.body.classList.contains('mobile'), desktopMt5: !!(vcg.capabilities && vcg.capabilities.mt5), remote: !!(HAS_REMOTE && vcg.capabilities && vcg.capabilities.remote), onAction: connectAction });
 }
 setTimeout(() => renderConnect(), 2600);
 setInterval(() => { if (isConnecting()) renderConnect(); }, 5000);   // flips to the "taking long" hint
@@ -253,6 +254,11 @@ vcg.onStatus((st) => {
       if (alt && alt !== S.symbol) { toast(`MT5 ใช้ชื่อ ${alt} แทน ${S.symbol}`, 'info', 8000); if (!sameAs(alt, S.symbols, m.symbols)) vcg.addSymbol(alt); switchSymbol(alt); }
     }
     S.mt5WasDown = !m.connected;
+  }
+  if (HAS_REMOTE && S.source === 'host') {
+    const h = st.host || {}, m = st.mt5 || {};
+    $('conn').classList.toggle('ok', !!st.connected);
+    $('conn-text').textContent = st.connected ? `คอม: ${m.broker || 'เชื่อมต่อแล้ว'}${m.connected ? '' : ' (MT5 บนคอมยังไม่ต่อ)'}` : h.paired ? (h.state === 'revoked' ? 'คอม: ถูกยกเลิกการเชื่อมต่อ' : 'คอม: กำลังเชื่อมต่อ…') : 'คอม: ยังไม่ได้จับคู่';
   }
   if (HAS_VCG && S.source === 'vcg') $('conn').classList.toggle('ok', st.connected);
   if (HAS_VCG && S.source === 'vcg') $('conn-text').textContent = st.connected ? 'เชื่อมต่อแล้ว' : st.loggedIn ? 'กำลังเชื่อมต่อ…' : 'ยังไม่ได้ login';

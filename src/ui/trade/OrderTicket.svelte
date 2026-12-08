@@ -6,7 +6,7 @@
   import { posView, eaSpecs } from '../tabs/positions-view';
   import { tradeCfg } from './trade-store';
   import { ui } from '../registry';
-  import { S } from '../../state';
+  import { S, mt5Like } from '../../state';
   import { MAX_BATCH, MAX_LOTS, TRADE_NOTICE, validateBatch } from '../../core/mt5-trade';
   import type { OpenType, TradeItem } from '../../core/mt5-trade';
   import { Badge } from '../../lib/components/ui/badge';
@@ -15,7 +15,7 @@
   import { NativeSelect } from '../../lib/components/ui/native-select';
   let f = $state({ symbol: '', side: 'buy' as 'buy' | 'sell', type: 'market' as OpenType, vol: '0.01', price: '', sl: '', tp: '', n: '1', step: '' });
   const v = $derived($posView), cfg = $derived($tradeCfg);
-  const show = $derived(!!cfg && cfg.enabled && !!v.trade && S.source === 'mt5');
+  const show = $derived(!!cfg && cfg.enabled && !!v.trade && mt5Like());
   const sym = $derived((f.symbol || S.symbol || '').trim());
   // text inputs keep what was typed ("1000.00" tells how many decimals the price has); blank = 0
   const nz = (s: string): number => { const t = String(s ?? '').trim(); return t === '' ? 0 : Number(t); };

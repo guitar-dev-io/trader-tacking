@@ -2,7 +2,8 @@
   // Connect screen card (connect.ts decides when it shows and fills cnModel).
   import Icon from '../Icon.svelte';
   import { cnModel, type CnAction } from './connect';
-  import { HAS_VCG } from '../../platform/flags';
+  import { HAS_VCG, HAS_REMOTE } from '../../platform/flags';
+  import HostPair from './HostPair.svelte';
   import MacConnect from '../mt5login/MacConnect.svelte';
   // Mac app: MT5 runs inside the app (Wine bottle + Python bridge) — install + broker login on this card
   const MAC_APP = typeof vcg !== 'undefined' && !!vcg.mt5BottleStatus && document.documentElement.classList.contains('os-darwin');
@@ -21,7 +22,7 @@
 
 {#snippet choices()}
   <div class="cn-q mt-3.5 mb-2 text-sm text-muted-foreground">ดึงราคาจากไหน?</div><div class="cn-srcs flex gap-2">
-    <button data-slot="button" class={src('demo')} data-src="demo" data-cn="demo" onclick={() => act('demo')}><i><Icon name="graduation-cap" size={22} bare /></i><b>Demo</b><small>ฝึก ไม่ต้อง login</small></button>{#if HAS_VCG}<button data-slot="button" class={src('vcg')} data-src="vcg" onclick={() => act('src:vcg')}><i><Icon name="globe" size={22} bare /></i><b>VCG</b><small>บัญชี VCG Markets</small></button>{/if}{#if m?.desktopMt5}<button data-slot="button" class={src('mt5')} data-src="mt5" onclick={() => act('src:mt5')}><i><Icon name="monitor" size={22} bare /></i><b>MT5</b><small>อ่านอย่างเดียว</small></button>{/if}</div>
+    <button data-slot="button" class={src('demo')} data-src="demo" data-cn="demo" onclick={() => act('demo')}><i><Icon name="graduation-cap" size={22} bare /></i><b>Demo</b><small>ฝึก ไม่ต้อง login</small></button>{#if HAS_REMOTE && m?.remote}<button data-slot="button" class={src('host')} data-src="host" onclick={() => act('src:host')}><i><Icon name="monitor" size={22} bare /></i><b>คอม</b><small>MT5 บนคอม</small></button>{/if}{#if HAS_VCG}<button data-slot="button" class={src('vcg')} data-src="vcg" onclick={() => act('src:vcg')}><i><Icon name="globe" size={22} bare /></i><b>VCG</b><small>บัญชี VCG Markets</small></button>{/if}{#if m?.desktopMt5}<button data-slot="button" class={src('mt5')} data-src="mt5" onclick={() => act('src:mt5')}><i><Icon name="monitor" size={22} bare /></i><b>MT5</b><small>อ่านอย่างเดียว</small></button>{/if}</div>
 {/snippet}
 {#snippet status()}
   <div class={cn('cn-status mb-1.5 flex items-center gap-2 rounded-[10px] bg-surface-2 px-3 py-[9px] text-base text-foreground', m?.status.cls, m?.status.cls === 'wait' && 'bg-warn-bg text-warn-fg', m?.status.cls === 'bad' && 'bg-[var(--bad-bg)] text-bad-fg')}><span class={cn('cn-dot h-2 flex-[0_0_8px] rounded-full bg-muted-foreground', m?.status.cls === 'wait' && 'animate-[cnpulse_1.2s_infinite] bg-[#f5a623]', m?.status.cls === 'bad' && 'bg-down')}></span>{m?.status.text}</div>
@@ -35,7 +36,16 @@
 {/snippet}
 
 {#if m}
-  {#if m.kind === 'web'}
+  {#if m.kind === 'host'}
+    <div class={CARD}><div class={LOGO}><Icon name="chart-line" size={18} />Price Tracker</div>{@render choices()}
+      <h3>ใช้บัญชี MT5 เดียวกับคอม</h3>{@render status()}
+      {#if m.httpsBlocked && !m.host.paired}
+        <p class="cn-p mt-0 mb-3 leading-[1.6] text-text-2" data-cn="https-note">หน้านี้เปิดผ่าน https จึงต่อคอมที่เป็น http ไม่ได้ (เบราว์เซอร์บล็อก) — สแกน QR จากแอปบนคอมแทน หรือใช้แอป Android</p>
+      {:else}
+        <HostPair info={m.host} />
+      {/if}
+      <p class="cn-safe mt-2.5 mb-3 rounded-lg bg-[var(--info-bg)] px-2.5 py-2 text-sm leading-[1.55] text-text-2"><Icon name="lock" size={14} />ข้อมูลเข้ารหัสตั้งแต่คอมถึงเครื่องนี้ · ไม่ต้องกรอกรหัสผ่านโบรกเกอร์ที่นี่ · ส่งออเดอร์จากมือถือได้เฉพาะเมื่อเปิดอนุญาตบนคอม และทุกออเดอร์ต้องกดยืนยัน</p>{@render foot()}</div>
+  {:else if m.kind === 'web'}
     <div class={CARD}><div class={LOGO}><Icon name="chart-line" size={18} />Price Tracker</div><h3>เวอร์ชันเว็บใช้ข้อมูล Demo</h3>
       <p class="cn-p mt-0 mb-3.5 leading-[1.6] text-text-2">ราคาจริงจาก MT5 ใช้ได้ในแอปบนคอม (Mac / Windows) · VCG ใช้ได้ในแอป Android · บนเว็บฝึกได้ทุกอย่างด้วยข้อมูล Demo</p>
       <button data-slot="button" class={PRIMARY} data-cn="demo" onclick={() => act('demo')}>เริ่มใช้ Demo</button><button data-slot="button" class="{LINK} mx-auto mt-3 flex" data-cn="guide" onclick={() => act('guide')}><Icon name="book-open" size={14} />วิธีติดตั้งแอป Mac / Android</button></div>

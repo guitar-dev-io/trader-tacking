@@ -18,7 +18,7 @@ export interface WlMeta { brokers: string[]; missing: string[] }
 export const wlMeta = writable<WlMeta>({ brokers: [], missing: [] });
 interface StatusLike { symbols?: string[]; source?: string; invalid?: string[]; mt5?: { connected?: boolean; symbols?: string[]; unknown?: string[] } | null }
 export function wlStatus(st: StatusLike): void {
-  const m = st.source === 'mt5' && st.mt5 && st.mt5.connected ? st.mt5 : null;
+  const m = (st.source === 'mt5' || st.source === 'host') && st.mt5 && st.mt5.connected ? st.mt5 : null;
   const brokers = m ? m.symbols || [] : [], unknown = (m && m.unknown) || [], invalid = st.invalid || [];
   const missing = (st.symbols || []).filter((s) => invalid.includes(s) || (!!brokers.length && (!brokers.includes(brokerOf(s, brokers)) || unknown.includes(brokerOf(s, brokers)))));
   const cur = get(wlMeta);

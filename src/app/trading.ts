@@ -7,6 +7,7 @@
 import { mount } from 'svelte';
 import { get } from 'svelte/store';
 import { def } from '../pt';
+import { S } from '../state';
 import { toast } from '../ui/toast';
 import { ui } from '../ui/registry';
 import { tradeCfg, tradeSel, tradeModal, tradeRules } from '../ui/trade/trade-store';
@@ -45,6 +46,8 @@ function selected(): { pos: Position[]; ord: PendingOrder[] } {
 }
 /** Validate, then open the confirmation window. Returns false when nothing was opened (trading off, no account). */
 function request(title: string, items: TradeItem[], texts: string[], pre?: (string | null)[], instant = false): boolean {
+  // a phone paired with the desktop ('host' source) always gets the confirmation window: ⚡ one-click never applies there
+  if (S.source === 'host') instant = false;
   if (!can() || !cfg() || !cfg()!.enabled) { toast('การส่งออเดอร์ปิดอยู่ — เปิดที่ ตั้งค่า → การเชื่อมต่อ', 'warn', 5000); return false; }
   if (!ctx) { toast('ยังไม่มีบัญชี MT5 ที่ต้องส่งออเดอร์ไป', 'warn', 4000); return false; }
   const c = cfg()!, snap = { positions: ctx.positions, orders: ctx.orders };

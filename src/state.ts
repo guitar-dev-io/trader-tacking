@@ -85,8 +85,11 @@ export const S: Record<string, any> = {
   tool: 'cursor', pending: null, mouse: null, selected: null, measure: null,
   pendingHistory: false, loadingMore: false, noMore: false,
   A: null, notified: store.get('notified', {}),
-  source: store.get('source', HAS_VCG ? 'vcg' : 'mt5'),   // 'vcg' (Android / web only) | 'mt5' | 'demo'
+  source: store.get('source', HAS_VCG ? 'vcg' : 'mt5'),   // 'vcg' | 'host' (Android / web only) | 'mt5' | 'demo'
 };
+/** MT5 account data is available: this computer's MT5 ('mt5') or the paired desktop's MT5 over the phone link ('host', web / Android).
+ *  Positions, the order ticket, the planner's live balance and the bar countdown work the same for both. */
+export const mt5Like = (src: string = S.source): boolean => src === 'mt5' || src === 'host';
 S.prefs = { ...PREF_DEFAULT, ...store.get('prefs', {}) };
 
 // ------------------------------------------------------------ connection status + settings cache

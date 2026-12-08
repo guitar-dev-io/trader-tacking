@@ -63,3 +63,12 @@ export async function runTrade(req: TradeRequest | undefined, deps: TradeDeps): 
   }));
   return { accounts };
 }
+
+/** Orders from a paired phone (src/main/remote.ts → hooks.trade): refused outright unless the user allowed phone orders on this
+ *  computer (Settings → มือถือ, off by default); otherwise exactly the same gate as the window (runTrade above) with this
+ *  computer's own switches. Throws (→ the phone shows the reason) when phone orders are off: nothing reaches a bridge. */
+export async function runPhoneTrade(req: unknown, deps: TradeDeps & { allowPhone: boolean; device?: string }): Promise<TradeReply> {
+  if (!deps.allowPhone) { log.warn('remote', `ปฏิเสธออเดอร์จากมือถือ${deps.device ? ' (' + deps.device + ')' : ''}: ยังไม่ได้อนุญาตให้มือถือส่งออเดอร์`); throw new Error('คอมยังไม่อนุญาตให้มือถือส่งออเดอร์ (ตั้งค่า → มือถือ บนคอม)'); }
+  log.info('remote', `ออเดอร์จากมือถือ${deps.device ? ' (' + deps.device + ')' : ''}`);
+  return runTrade(req as TradeRequest | undefined, deps);
+}

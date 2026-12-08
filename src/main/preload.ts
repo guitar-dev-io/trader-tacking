@@ -25,7 +25,7 @@ const api = {
   platform: 'desktop' as const,
   os: process.platform,
   // no VCG WebTrader source in the desktop app (Android / web only); several MT5 accounts at once
-  capabilities: { vcg: false, api: true, csv: true, files: true, mt5: true, accounts: true },
+  capabilities: { vcg: false, api: true, csv: true, files: true, mt5: true, accounts: true, remote: false },   // remote: the phone-side 'host' source (web / Android); this app is the host instead
   setSource: (src: string) => send('set-source', src),
   saveEA: () => invoke('save-ea'),
   fetchJSON: (url: string) => invoke('fetch-json', url),
@@ -88,6 +88,13 @@ const api = {
   mt5Draw: (op: InvokeArgs<'mt5-draw'>[0]) => invoke('mt5-draw', op),
   mt5Trade: (req: InvokeArgs<'mt5-trade'>[0]) => invoke('mt5-trade', req),
   tradeSettings: (patch?: InvokeArgs<'trade-settings'>[0]) => invoke('trade-settings', patch),
+  // phone link (desktop = host): Settings → มือถือ
+  remoteHostStatus: () => invoke('remote-status'),
+  remoteHostSet: (patch: InvokeArgs<'remote-set'>[0]) => invoke('remote-set', patch),
+  remotePairStart: () => invoke('remote-pair-start'),
+  remotePairCancel: () => invoke('remote-pair-cancel'),
+  remoteRevoke: (id: string) => invoke('remote-revoke', id),
+  remoteRevokeAll: () => invoke('remote-revoke-all'),
   mt5Deals: (from: number, to?: number, account?: string) => invoke('mt5-deals', from, to, account),
   mt5Symbols: (account?: string) => invoke('mt5-symbols', account),
   onPositions: (cb: (d: PushMap['positions']) => void) => on('positions', cb),

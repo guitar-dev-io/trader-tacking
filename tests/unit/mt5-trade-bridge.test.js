@@ -132,6 +132,24 @@ test('gate: max total exposure counts open lots + new orders; over the line is r
   assert.equal(r.accounts[0].ok, false); assert.deepEqual(r.accounts[0].results.map((x) => /เกินวงเงินรวม/.test(x.error || '')), [false, false, true]); assert.equal(b.calls.length, 0);
   const ok = await run({ items: [open({ vol: 2 }), open({ vol: 2 })], accounts: ['a1'] }, { ...ON, maxExposure: 9 }, b); assert.equal(ok.accounts[0].ok, true);
 });
+test('phone gate: orders from a paired phone are refused unless phone orders are allowed; then the same gate as the window', async () => {
+  const req = { items: [{ op: 'close', ticket: 1 }], accounts: ['a1'] };
+  const phone = (allowPhone, trading, b) => R.runPhoneTrade(req, { allowPhone, device: 'dev1', trading, accounts: [{ id: 'a1', nickname: 'Demo' }], bridgeOf: (x) => (x === 'a1' ? b : undefined) });
+  // allowPhone off: thrown before anything, even with trading on and a demo account
+  let b = fakeBridge({ positions: [pos()] });
+  await assert.rejects(phone(false, ON, b), /ไม่อนุญาตให้มือถือ/); assert.equal(b.calls.length, 0);
+  // allowPhone on, but this computer's trading switch is off / rules not accepted / real account without live: refused like the window
+  b = fakeBridge({ positions: [pos()] });
+  let r = await phone(true, { ...ON, enabled: false }, b); assert.match(r.accounts[0].error, /ยังไม่ได้เปิดใช้/);
+  r = await phone(true, { ...ON, terms: 0 }, b); assert.match(r.accounts[0].error, /ข้อกำหนด/);
+  const real = fakeBridge({ demo: false, positions: [pos()] });
+  r = await phone(true, ON, real); assert.match(r.accounts[0].error, /บัญชีจริง/); assert.equal(real.calls.length, 0);
+  // the phone is not trusted either: an unknown ticket / over-limit lot are refused per order
+  r = await R.runPhoneTrade({ items: [{ op: 'close', ticket: 999 }], accounts: ['a1'] }, { allowPhone: true, trading: ON, accounts: [{ id: 'a1', nickname: 'Demo' }], bridgeOf: () => b });
+  assert.equal(r.accounts[0].ok, false); assert.equal(b.calls.length, 0);
+  // allowed + trading on + demo: sent once
+  r = await phone(true, ON, b); assert.equal(r.accounts[0].ok, true); assert.equal(b.calls.length, 1);
+});
 test('gate: a bridge failure is reported per account, not thrown', async () => {
   const b = fakeBridge({ positions: [pos()], trade: async () => { throw new Error('EA รุ่นเก่า'); } });
   const r = await run({ items: [{ op: 'close', ticket: 1 }], accounts: ['a1'] }, ON, b);

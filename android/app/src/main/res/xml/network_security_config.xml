@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cleartext HTTP is allowed only so the app can reach the paired desktop on the LAN (http://192.168.x.x:8788, a changing IP
+     address that cannot be listed here). That payload is end-to-end encrypted (NaCl box, see src/core/remote-proto.ts).
+     Everything else in the app (VCG WebTrader, GitHub, …) is https. Tighten to a <domain-config> if the host address ever
+     becomes a fixed hostname. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

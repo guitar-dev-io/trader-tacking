@@ -50,6 +50,14 @@ export function setChartAccount(id: string): void {
   if (reload) reload();
 }
 
+// phone linked to a desktop ('host' source, web / Android): the desktop's accounts come with its status (a public subset: id,
+// nickname, login, currency, primary…). The primary one receives orders sent from the phone (still checked again on the desktop).
+if (!hasAccounts() && typeof vcg !== 'undefined' && vcg.onStatus) {
+  vcg.onStatus((st: { accounts?: AccountStatus[]; source?: string }) => {
+    if (S.source === 'host' && st && Array.isArray(st.accounts)) set({ list: st.accounts.map((a) => ({ ...a, enabled: true })), positions: {} });
+    else if (S.source !== 'host' && cur.list.length) set(EMPTY);
+  });
+}
 if (hasAccounts()) {
   vcg.onAccounts((v: AccountsView) => set(v));
   vcg.mt5Accounts().then(set, () => { /* older main process */ });

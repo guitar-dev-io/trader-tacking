@@ -6,7 +6,7 @@
 // (the user logs in inside MT5). The desktop build has no web-page price source: the VCG WebTrader source lives only in the Android / web
 // builds (src/platform/bridge.ts) and none of its code is bundled here.
 
-import { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, shell, Notification, net as enet, dialog } from 'electron';
+import { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, shell, Notification, net as enet, dialog, safeStorage } from 'electron';
 import type { IpcMainEvent, IpcMainInvokeEvent, MenuItem } from 'electron';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
@@ -22,7 +22,10 @@ import * as ACC from './mt5-accounts';
 import { applySavedSettings } from './settings-migrate';
 import { backupBeforeMigrate } from './settings-backup';
 import { sanitizeObjs } from '../core/mt5-drawings';
-import { runTrade } from './trade-run';
+import { runTrade, runPhoneTrade } from './trade-run';
+import { createRemote } from './remote';
+import { createRemoteStore } from './remote-store';
+import type { HistoryArgs } from '../core/remote-proto';
 import { TERMS_VERSION } from '../core/mt5-trade';
 import type { Mt5Account } from './mt5-accounts';
 import * as mt5Auto from './mt5-auto';
@@ -101,7 +104,8 @@ let settings: Settings = {
   openAtLogin: false,
   source: 'mt5',            // desktop: always MT5 (Demo is handled in the window)
   mt5: { port: 7788, autoUpdateEA: true, eaAttempted: {}, autoLaunch: true, closeOnQuit: mt5Auto.DEFAULT_CLOSE_ON_QUIT, eaSeen: false },
-  trading: { enabled: false, live: false, terms: 0, maxExposure: 0 },   // sending orders is opt-in (Settings); live (real money) needs its own switch
+  trading: { enabled: false, live: false, terms: 0, maxExposure: 0 },
+  remote: { enabled: false, port: 8788, allowTrade: false },   // phone link: off; phone orders: off (Settings → มือถือ)   // sending orders is opt-in (Settings); live (real money) needs its own switch
   accounts: [],
 };
 function loadSettings() {
@@ -142,6 +146,7 @@ function acceptQuote(q0: Quote): void {
     const dl = Date.now() - Date.parse(q.time); if (isFinite(dl)) { netState.delays.push(dl); if (netState.delays.length > 40) netState.delays.shift(); netState.base.push(dl); if (netState.base.length > 600) netState.base.shift(); }
     pendingQuotes[q.symbol] = q;
     api.broadcast('quote', q);
+    remote.push(q);
     writeCsv(q);
     if (q.symbol === settings.traySymbol) updateTray();
   }
@@ -348,6 +353,83 @@ function restartApi(): void {
   api.start({ ...a, enabled: !!(a.enabled || c.enabled), lan: !!(a.enabled && a.lan),
     tokens: [a.enabled ? a.token : null, c.enabled ? c.token : null].filter((t): t is string => t !== null), openNoToken: a.enabled && !a.token }, apiHooks);
 }
+
+// ---------------- phone link (remote channel): encrypted, same Wi-Fi, off by default ----------------
+// "เชื่อมมือถือ": a paired phone uses the same MT5 account as this computer. Same sources as the local API (apiHooks): nothing is
+// copied. The host secret key is stored only through the OS key store. Orders from the phone: hooks.trade below.
+const remoteCrypto = {
+  // on Linux without a keyring Electron falls back to a fixed password ('basic_text'): that is not protection, so treat it as unavailable
+  available: () => { try { return safeStorage.isEncryptionAvailable() && !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text'); } catch (_) { return false; } },
+  encrypt: (s: string) => safeStorage.encryptString(s),
+  decrypt: (b: Buffer) => safeStorage.decryptString(b),
+};
+// candles for the phone: a HIST request on a slot of its own ('remote-<n>', not inclusive → no live SUB that would move the
+// desktop chart), answered through the account hooks' chart callback (remoteHistDone) instead of going to the window
+const remoteHist = new Map<string, { symbol: string; resolve(v: unknown): void; reject(e: Error): void; t: ReturnType<typeof setTimeout> }>();
+const REMOTE_SLOTS = ['remote-1', 'remote-2', 'remote-3', 'remote-4'];   // a fixed pool: the bridge keeps a little state per slot name
+function remoteHistDone(m: ChartMsg): void {
+  const w = remoteHist.get(m.slot || ''); if (!w) return;
+  const sym = (m.data as { symbol?: string } | undefined)?.symbol;
+  if (m.type === 'chart' && sym && sym !== w.symbol) return;   // a late answer for an earlier request on this pooled slot
+  remoteHist.delete(m.slot || ''); clearTimeout(w.t);
+  if (m.type === 'chart') w.resolve(m.data); else w.reject(new Error(String((m.data as { message?: string } | undefined)?.message || 'MT5 ส่งแท่งเทียนไม่ได้')));
+}
+function remoteHistory(o: HistoryArgs): Promise<unknown> {
+  const slot = REMOTE_SLOTS.find((x) => !remoteHist.has(x));
+  if (!slot) return Promise.reject(new Error('busy'));
+  if (!mt5.status().connected) return Promise.reject(new Error('MT5 บนคอมยังไม่ได้เชื่อมต่อ'));
+  return new Promise((resolve, reject) => {
+    remoteHist.set(slot, { symbol: o.symbol, resolve, reject, t: setTimeout(() => { remoteHist.delete(slot); reject(new Error('EA ไม่ตอบ (timeout)')); }, 15000) });
+    requestChart({ symbol: o.symbol, candleType: o.candleType, limit: o.limit, to: o.to, slot });
+  });
+}
+/** the trading switches as a phone sees them: "enabled" only while trading is on here AND phone orders are allowed */
+const remoteTradeView = () => ({ ...settings.trading, enabled: settings.trading.enabled && settings.remote.allowTrade });
+const remote = createRemote({
+  store: createRemoteStore({ file: path.join(app.getPath('userData'), 'remote.json'), crypto: remoteCrypto }),
+  wwwRoot: path.join(ROOT, 'www'),
+  hooks: {
+    quotes: () => apiHooks.quotes(),
+    symbols: () => apiHooks.symbols(),
+    status: () => apiHooks.status(),
+    positions: () => (apiHooks.positions ? apiHooks.positions() : Promise.reject(new Error('no positions'))),
+    deals: (from, to) => (apiHooks.deals ? apiHooks.deals(from, to) : Promise.reject(new Error('no deals'))),
+    history: remoteHistory,
+    tradeSettings: remoteTradeView,
+    // Orders from a paired phone: refused unless "phone may send orders" is on; then exactly the desktop's gate (runTrade):
+    // trading enabled + accepted rules, demo / live switch, re-validation against the account's own positions, exposure cap.
+    // The phone shows the same confirmation window first (src/app/trading.ts, one-click is never used for the phone).
+    trade: (req, deviceId) => runPhoneTrade(req, { allowPhone: settings.remote.enabled && settings.remote.allowTrade, device: deviceId, trading: settings.trading,
+      accounts: enabledAccounts().map((a) => ({ id: a.id, nickname: a.nickname })), bridgeOf: (id) => bridges.get(id) }),
+  },
+});
+function remoteStatus() { return { ...remote.status(settings.remote), allowTrade: settings.remote.allowTrade, webApp: fs.existsSync(path.join(ROOT, 'www', 'index.html')) }; }
+function restartRemote(): Promise<boolean> { return remote.start(settings.remote); }
+handle('remote-status', () => remoteStatus());
+handle('remote-set', async (_e, patch) => {
+  const r = settings.remote, was = { ...r };
+  if (patch.port !== undefined) {
+    const port = Math.floor(+patch.port), taken = [settings.api.port, ...settings.accounts.map((a) => a.port)];
+    if (!(port >= 1024 && port <= 65535)) log.warn('remote', 'พอร์ตต้องอยู่ระหว่าง 1024-65535');
+    else if (taken.includes(port)) log.warn('remote', `พอร์ต ${port} ถูกใช้โดย API หรือบัญชี MT5`);
+    else r.port = port;
+  }
+  if (typeof patch.enabled === 'boolean') r.enabled = patch.enabled;
+  if (typeof patch.allowTrade === 'boolean') r.allowTrade = patch.allowTrade;
+  if (!r.enabled) r.allowTrade = false;   // switching the link off also switches phone orders off
+  saveSettings();
+  if (r.allowTrade !== was.allowTrade) log.warn('remote', `ออเดอร์จากมือถือ: ${r.allowTrade ? 'อนุญาต' : 'ไม่อนุญาต'}`);
+  if (r.enabled !== was.enabled || r.port !== was.port) await restartRemote();
+  return remoteStatus();
+});
+handle('remote-pair-start', async () => {
+  // one button: turns the link on when it is off, then makes a fresh one-time code
+  if (!settings.remote.enabled || !remote.listening()) { settings.remote.enabled = true; saveSettings(); await restartRemote(); }
+  return remote.pairStart();
+});
+handle('remote-pair-cancel', () => { remote.cancelPair(); return remoteStatus(); });
+handle('remote-revoke', (_e, id) => { remote.revoke(String(id)); return remoteStatus(); });
+handle('remote-revoke-all', () => { remote.revokeAll(); return remoteStatus(); });
 
 // ---------------- IPC ----------------
 listen('add-symbol', (_e, s) => addSymbol(s));
@@ -815,7 +897,7 @@ function hooksFor(id: string): Mt5Hooks {
   return {
     symbols: () => settings.symbols,
     quote: (q) => { if (isPrim() && primaryHooks) primaryHooks.quote(q); },
-    chart: (m) => { if ((slotOwner[m.slot || 'main'] || lastPrimary) === id) send('chart', { ...m, acc: id }); },
+    chart: (m) => { if (m.slot && remoteHist.has(m.slot)) { remoteHistDone(m); return; } if ((slotOwner[m.slot || 'main'] || lastPrimary) === id) send('chart', { ...m, acc: id }); },
     status: () => { primaryChanged(); state.connected = mt5.status().connected; state.loggedIn = state.connected; sendStatus(); sendAccounts(); },
     positions: (p) => { accPositions[id] = p; if (isPrim()) primaryHooks?.positions?.(p); else if (p) journalOf(id).onPositions(p); sendAccounts(); },
     hello: (info) => {
@@ -1262,11 +1344,12 @@ app.whenReady().then(() => {
   createMain();
   adoptClaudeConfig();
   restartApi();
+  if (settings.remote.enabled) void restartRemote();
   startMt5();
   mt5AutoStart();
 });
 process.on('uncaughtException', (e) => log.error('app', 'uncaughtException: ' + e.stack));
 process.on('unhandledRejection', (e) => log.error('app', 'unhandledRejection: ' + ((e instanceof Error && e.stack) || String(e))));
 app.on('activate', showMain);
-app.on('before-quit', () => { quitting = true; mt5AutoQuit(); if (_journal) _journal.flush(); if (_notes) _notes.flush(); api.stop(); mt5.stop(); log.info('app', 'ปิดโปรแกรม'); });
+app.on('before-quit', () => { quitting = true; mt5AutoQuit(); if (_journal) _journal.flush(); if (_notes) _notes.flush(); api.stop(); remote.stop(); mt5.stop(); log.info('app', 'ปิดโปรแกรม'); });
 app.on('window-all-closed', () => {});

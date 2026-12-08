@@ -50,6 +50,13 @@ export interface Mt5Settings {
 export interface TradingSettings { enabled: boolean; live: boolean; terms: number; maxExposure: number }
 /** what the settings dialog changes (`trade-settings`): `acceptTerms` records the current rules version */
 export interface TradingPatch { enabled?: boolean; live?: boolean; acceptTerms?: boolean; maxExposure?: number }
+/** Phone link (remote channel, src/main/remote.ts): off by default. Only these non-secret switches live in settings.json;
+ *  the host key pair and the paired devices are in userData/remote.json (secret key encrypted by the OS).
+ *  allowTrade: a paired phone may send orders (still through runTrade with the trading switches above); off by default. */
+export interface RemoteSettings { enabled: boolean; port: number; allowTrade: boolean }
+export interface RemoteDeviceView { id: string; name: string; createdAt: number; lastSeen: number }
+export interface RemoteStatus { enabled: boolean; listening: boolean; port: number; addresses: string[]; devices: RemoteDeviceView[]; error: string | null; pairing: boolean; pairLocked: boolean; allowTrade: boolean; webApp: boolean }
+export type RemotePairResult = { ok: true; code: string; link: string; links: string[]; expiresAt: number } | { ok: false; error: string };
 export interface WindowBounds { x?: number; y?: number; width: number; height: number }
 
 /** settings.json */
@@ -66,6 +73,7 @@ export interface Settings {
   source: Source;
   mt5: Mt5Settings;
   trading: TradingSettings;
+  remote: RemoteSettings;
   /** MT5 accounts (one terminal + EA port each); account #1 is migrated from `mt5.port` */
   accounts: Mt5Account[];
   /** one-time notices for the window (e.g. 'vcg-removed': the saved VCG source was switched to MT5) */
@@ -125,6 +133,8 @@ export interface AppStatus {
   net: NetStatusLine; arch: string; rosetta: boolean; bootSec: number | null; source: Source; mt5: Mt5Status;
   /** every MT5 account (desktop); `mt5` above is the primary one */
   accounts?: AccountStatus[];
+  /** web / Android 'host' source: state of the paired desktop (src/platform/remote-client.ts) */
+  host?: Record<string, any>;
 }
 
 /** `net` push (every 2 s) */

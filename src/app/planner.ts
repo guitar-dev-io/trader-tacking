@@ -1,5 +1,5 @@
 import { def } from '../pt';
-import { view } from '../state';
+import { view, mt5Like } from '../state';
 import { MM } from '../legacy/core';
 import { $, DOWN, S, TC, UP, digits, fmt, store, qs } from './app-core';
 import { activeSignal } from './app-analysis';
@@ -54,7 +54,7 @@ function autoVpp(sym: any) { const c = quoteToUSD(sym); return c == null ? null 
  * account currency is neither USD nor a cent account.
  */
 function eaVpp(sym: string): number | null {
-  if (S.source !== 'mt5') return null;
+  if (!mt5Like()) return null;
   const sp = eaSpecs.find(sym); if (!sp) return null;
   const v = sp.tv / sp.tsz, c = String(sp.cur || '').toUpperCase(), eaCent = isCentCurrency(c);
   if (!eaCent && c !== 'USD') return null;
@@ -71,7 +71,7 @@ function vpp() { return vppInfo().v; }
 // Account type: standard (USD) or cent (USC). Cent: balance and risk in USC, lots in cent lots (1.00 cent lot = 0.01 lot).
 // The formulas stay the same when money is counted in USC: gold 1.00 cent lot = 1 USC per point, like 1.00 lot = $1.
 // 'auto' guesses from the symbol suffix (XAUUSDc, EURUSD.c, …cent) or, with MT5, from the account currency (USC).
-const mt5Cent = () => S.source === 'mt5' && isCentCurrency(eaSpecs.currency());
+const mt5Cent = () => mt5Like() && isCentCurrency(eaSpecs.currency());
 const isCentAcct = () => S.plan.account === 'cent' || (S.plan.account !== 'std' && ((typeof MM !== 'undefined' && MM.isCentSymbol(S.symbol)) || mt5Cent()));
 const CUR = () => (isCentAcct() ? 'USC' : 'USD');
 const floorStep = (x: number, step: number) => Math.floor(x / step + 1e-9) * step;
@@ -143,7 +143,7 @@ function computePlan(): PlanResult {
 function planRule(r: PlanResult, step: number, minLot: number): PlanResult['rule'] {
   if (r.maxLoss == null || !r.totalLot) return null;
   const live = liveAccount.get(), liveCur = live.currency ? (isCentCurrency(live.currency) ? 'USC' : String(live.currency).toUpperCase()) : null;
-  const useLive = S.source === 'mt5' && live.balance != null && live.balance > 0 && liveCur === CUR();
+  const useLive = mt5Like() && live.balance != null && live.balance > 0 && liveCur === CUR();
   const bal = useLive ? (live.balance as number) : +S.plan.balance;
   const c = checkPlan(getRiskRules(), { balance: bal, loss: Math.abs(r.maxLoss), lot: r.totalLot, step, minLot, currency: CUR() });
   return c ? { ...c, bal, src: useLive ? 'mt5' : 'plan' } : null;

@@ -5,7 +5,7 @@ import { get } from 'svelte/store';
 import { tradeCfg } from './trade-store';
 import { posView } from '../tabs/positions-view';
 import { ui } from '../registry';
-import { S } from '../../state';
+import { S, mt5Like } from '../../state';
 import { store } from '../../app/app-core';
 import { MAX_LOTS } from '../../core/mt5-trade';
 import type { TradeItem } from '../../core/mt5-trade';
@@ -13,7 +13,7 @@ import type { TradeItem } from '../../core/mt5-trade';
 export interface PendingChoice { side: 'buy' | 'sell'; type: 'limit' | 'stop'; label: string }
 
 /** trading is on for the shown MT5 account (same rule as the Buy | Sell panel) */
-export function tradeReady(): boolean { const c = get(tradeCfg), v = get(posView); return !!c && c.enabled && !!v.trade && S.source === 'mt5'; }
+export function tradeReady(): boolean { const c = get(tradeCfg), v = get(posView); return !!c && c.enabled && !!v.trade && mt5Like(); }
 /** the panel's lot, or null when it is not a valid lot */
 export function chartLot(): number | null {
   const n = Number(String(store.get('oneClickLot', '0.01')).trim());

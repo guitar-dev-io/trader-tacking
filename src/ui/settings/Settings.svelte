@@ -11,7 +11,9 @@
   import RiskRules from '../risk/RiskRules.svelte';
   import RefPriceToggle from './RefPriceToggle.svelte';
   import AccountsPanel from '../accounts/AccountsPanel.svelte';
-  import { HAS_VCG } from '../../platform/flags';
+  import PhoneLink from './PhoneLink.svelte';
+  import HostPair from '../connect/HostPair.svelte';
+  import { HAS_VCG, HAS_REMOTE } from '../../platform/flags';
   import { PILL } from '../chrome/shell';
   import { S, store, THEME, setMainCfg } from '../../state';
   import { toast } from '../toast';
@@ -59,12 +61,12 @@
   });
   const ver = $state({ app: '', data: '', apiPort: 8787 });
   const caps = { vcg: HAS_VCG && !!vcg.capabilities?.vcg, mt5: !!vcg.capabilities?.mt5, accounts: !!vcg.capabilities?.accounts };
-  const hasEA = !!vcg.mt5UpdateEA, hasInstall = !!vcg.mt5InstallEA, hasClaude = !!vcg.claudeStatus;
+  const hasEA = !!vcg.mt5UpdateEA, hasInstall = !!vcg.mt5InstallEA, hasClaude = !!vcg.claudeStatus, hasPhone = !!vcg.remotePairStart;   // desktop = host of the phone link
 
   THEME.onChange(() => { themePref = THEME.pref(); });
   vcg.onStatus((st: any) => { status = st; });
 
-  const NAV: [string, string][] = [['general', 'ทั่วไป'], ['source', 'แหล่งราคา / บัญชี'], ...(caps.accounts ? [['accounts', 'บัญชี MT5 หลายบัญชี'] as [string, string]] : []), ['conn', 'เน็ต / ความเสถียร'], ['notif', 'แจ้งเตือน'], ['risk', 'กฎความเสี่ยง'], ['sess', 'ช่วงเวลาตลาด'], ['an', 'การวิเคราะห์'], ['claude', 'Claude'], ['api', 'API / Webhook'], ['data', 'ข้อมูล'], ['about', 'เกี่ยวกับ']];
+  const NAV: [string, string][] = [['general', 'ทั่วไป'], ['source', 'แหล่งราคา / บัญชี'], ...(caps.accounts ? [['accounts', 'บัญชี MT5 หลายบัญชี'] as [string, string]] : []), ['conn', 'เน็ต / ความเสถียร'], ['notif', 'แจ้งเตือน'], ['risk', 'กฎความเสี่ยง'], ['sess', 'ช่วงเวลาตลาด'], ['an', 'การวิเคราะห์'], ['claude', 'Claude'], ...(hasPhone ? [['phone', 'มือถือ'] as [string, string]] : []), ['api', 'API / Webhook'], ['data', 'ข้อมูล'], ['about', 'เกี่ยวกับ']];
   const UI_TOGGLES: [string, string][] = [['side', 'แถบด้านขวา (ราคา/วิเคราะห์/ฝึก…)'], ['tools', 'แถบเครื่องมือวาด'], ['toolbar', 'แถบเครื่องมือด้านบนกราฟ'], ['bottom', 'แถบล่าง (ช่วงเวลา/session/นาฬิกา)'], ['zoom', 'ปุ่มซูมใต้กราฟ'], ['legend', 'ข้อความ OHLC และอินดิเคเตอร์มุมซ้ายบน'], ['netbanner', 'แถบเตือนเน็ตช้าด้านบน']];
 
   // ------------------------------------------------------------ open / save
@@ -92,7 +94,8 @@
     show(sec || 'general');
     byId('modal-settings')!.classList.remove('hidden');
   }
-  export function show(k: string) { section = k; flushSync(); if (k === 'claude') renderClaude(); }
+  let phone = $state<{ refresh(): Promise<void> } | null>(null);
+  export function show(k: string) { section = k; flushSync(); if (k === 'claude') renderClaude(); if (k === 'phone') void phone?.refresh(); }
   export function close() { byId('modal-settings')!.classList.add('hidden'); }
 
   const clampNum = (x: unknown, lo: number, hi: number, d: number) => { const v = parseFloat(String(x)); return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
@@ -129,6 +132,9 @@
   // ------------------------------------------------------------ source cards
   const m = $derived(status.mt5 || {});
   const vcgPill = $derived(!caps.vcg ? ['', 'ใช้ไม่ได้ในเบราว์เซอร์'] : status.connected && S.source === 'vcg' ? ['ok', 'เชื่อมต่อแล้ว'] : status.loggedIn ? ['wait', 'login แล้ว'] : ['bad', 'ยังไม่ได้ login']);
+  // 'host' source (web / Android): the paired computer
+  const hostInfo = $derived.by(() => { void status; return HAS_REMOTE && vcg.capabilities?.remote ? vcg.remoteStatus() : null; });
+  const hostPill = $derived(!hostInfo?.paired ? ['', 'ยังไม่ได้จับคู่'] : hostInfo.state === 'connected' ? ['ok', 'เชื่อมต่อแล้ว'] : hostInfo.state === 'revoked' ? ['bad', 'ถูกยกเลิกการเชื่อมต่อ'] : ['wait', 'กำลังเชื่อมต่อ…']);
   const mt5Pill = $derived(!caps.mt5 ? ['', 'เฉพาะบนคอม'] : m.connected ? ['ok', 'EA เชื่อมต่อแล้ว'] : S.source === 'mt5' ? ['wait', 'รอ EA'] : ['', 'ไม่ได้ใช้']);
   let src = $state(S.source);
   $effect(() => { void status; src = S.source; });
@@ -136,7 +142,7 @@
     ui.setSource?.(k); src = S.source;
     if (k === 'mt5' && !(status.mt5 && status.mt5.connected)) { close(); ui.setup?.open('mt5', 0); }
   }
-  const SRC_NAME: Record<string, string> = { vcg: 'VCG', mt5: 'MT5', demo: 'Demo' };
+  const SRC_NAME: Record<string, string> = { vcg: 'VCG', mt5: 'MT5', demo: 'Demo', host: 'คอม' };
 
   // ------------------------------------------------------------ claude
   async function renderClaude() {
@@ -337,6 +343,12 @@
               </ol>
             </details>
           </div>
+          {#if HAS_REMOTE && vcg.capabilities?.remote}<div id="st-src-host" class={cn(CARD, src === 'host' && 'on border-primary/60')}>
+            <div class={CARD_H}><b class="text-[14px]"><Icon name="monitor" />คอม — MT5 บนคอม</b><span class="{PILL} {hostPill[0]}">{hostPill[1]}</span></div>
+            <p class={CARD_P}>ใช้บัญชี MT5 เดียวกับแอปบนคอม (ราคา กราฟ ออเดอร์ ประวัติ) ผ่าน Wi-Fi เดียวกัน · ข้อมูลเข้ารหัส · ไม่ต้องกรอกรหัสผ่านโบรกเกอร์</p>
+            <div class={BTNS}><Button variant='outline' size="sm" class={USE} id="st-use-host" disabled={src === 'host'} onclick={() => useSrc('host')}>{src === 'host' ? '✓ ใช้อยู่' : 'ใช้คอม'}</Button></div>
+            <HostPair info={hostInfo} compact />
+          </div>{/if}
           <div id="st-src-demo" class={cn(CARD, src === 'demo' && 'on border-primary/60')}>
             <div class={CARD_H}><b class="text-[14px]"><Icon name="graduation-cap" />Demo</b><span class="{PILL} ok">ไม่ต้อง login</span></div>
             <p class={CARD_P}>ราคาจาก Binance สำหรับฝึก · XAUUSD ใช้ PAXG แทนทองคำ ราคาใกล้เคียงแต่ไม่เท่ากับโบรกเกอร์</p>
@@ -379,7 +391,9 @@
             <Button variant='outline' size="sm" id="st-drawclear" onclick={async () => { const r = await ui.mt5draw?.clear(); drawInfo = r ? r.text : ''; }}>ลบทุกอย่างที่แอปสร้างใน MT5</Button>
           </div>
         {/if}
-        {#if tc}
+        {#if HAS_REMOTE}
+          <p class="muted" id="st-trade-phone">ส่งออเดอร์จากมือถือ: ใช้ได้เมื่อเชื่อมกับคอม (แหล่งข้อมูล "เครื่องหลัก") และเปิด "ให้มือถือส่งออเดอร์ได้" ในแอปบนคอม (ตั้งค่า → มือถือ) · สวิตช์และกฎทั้งหมดตั้งที่คอม</p>
+        {:else if tc}
           <h4>ส่งออเดอร์จากแอป (ปิดไว้เป็นค่าเริ่มต้น)</h4>
           <p class="muted" data-trade-notice>{TRADE_NOTICE}</p>
           <label class="chk"><input type="checkbox" id="st-tradeon" checked={tc.enabled} onchange={async (e) => { const el = e.currentTarget as HTMLInputElement; trMsg = await ui.trading!.setEnabled(el.checked); el.checked = !!$tradeCfg?.enabled; }}> เปิดใช้การส่งออเดอร์ (ปิด/แก้/ตั้ง TP-SL/เปิดออเดอร์ · ทำได้เฉพาะบัญชีทดลอง DEMO)</label>
@@ -444,6 +458,8 @@
         <pre id="st-claude-out" class:hidden={!claudeOut} style="white-space:pre-wrap;word-break:break-all;font-size:11.5px;margin-top:8px">{claudeOut}</pre>
         <p class="muted" style="margin-top:8px">ขั้นตอน: ① กด "เพิ่มใน Claude Desktop" ② ปิดแล้วเปิด Claude Desktop ใหม่ ③ ลองพิมพ์ใน Claude: <i>"ดูกราฟ XAUUSD H1 ใน Price Tracker แล้ววิเคราะห์จุดเด้ง วาดโซนให้ด้วย"</i> · ใช้ได้ขณะแอปนี้เปิดอยู่ · แอปจะเปิด Local API เฉพาะเครื่องนี้ (127.0.0.1) พร้อม token ให้อัตโนมัติ · ถ้าย้ายแอปไปโฟลเดอร์อื่น ให้กดเพิ่มใหม่</p>
       </section>
+
+      {#if hasPhone}<section data-sec="phone" class:hidden={section !== 'phone'}><PhoneLink bind:this={phone} /></section>{/if}
 
       <section data-sec="api" class:hidden={section !== 'api'}>
         <h4>Local API (ให้โปรแกรมอื่น / เว็บ / มือถือ ดึงข้อมูล)</h4>

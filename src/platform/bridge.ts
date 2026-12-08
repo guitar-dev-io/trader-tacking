@@ -7,6 +7,7 @@ import VCGI from '../vcg-inject';
 import type { CapacitorGlobal, PluginListenerHandle } from '@capacitor/core';
 import type { RawQuote, ParsedQuote } from '../vcg-inject';
 import type { ChartRequest, LogEntry, LogLevel, NetLevel } from '../main/types';
+import { createRemoteClient } from './remote-client';
 
 /** The native Android plugin (android/app/src/main/java/…/VcgWebPlugin.java). */
 export interface VcgWebPlugin {
@@ -33,7 +34,7 @@ type CapacitorBridge = CapacitorGlobal & {
 declare global {
   interface Window { vcg?: unknown; Capacitor?: CapacitorBridge; APP_VERSION?: string }
 }
-type Ev = 'quotes' | 'status' | 'chart' | 'logs' | 'net' | 'back';
+type Ev = 'quotes' | 'status' | 'chart' | 'logs' | 'net' | 'back' | 'positions';
 type Cb = (d?: unknown) => void;
 interface PageMsg { type: string; data?: unknown; slot?: string }
 
@@ -83,7 +84,17 @@ interface BridgeSettings {
   const save = () => ls.set('bridge.settings', settings);
   const state = { connected: false, loggedIn: false, serverSubs: new Set<string>(), invalid: new Set<string>(), quotes: {} as Record<string, ParsedQuote>, lastTick: 0, ticks: 0,
     stage: '' as string, page: '' as string, overlay: false };
-  const statusObj = () => ({ connected: state.connected, loggedIn: state.loggedIn, csv: false, symbols: settings.symbols, traySymbol: settings.traySymbol,
+  // 'host' data source ("เครื่องหลัก"): quotes, candles, positions and status come from the paired desktop (remote-client.ts)
+  // instead of VCG; orders go to the desktop, which checks them again with its own switches (src/main/main.ts hooks.trade)
+  let hostActive = false;
+  const R = createRemoteClient(native, (l, m) => log(l, 'remote', m));
+  const hostStatus = () => {
+    const i = R.info(), hs = R.hostStatus() as { mt5?: Record<string, unknown>; accounts?: unknown[] }, sy = i.symbols.length ? i.symbols : settings.symbols;
+    return { connected: i.state === 'connected', loggedIn: i.state === 'connected', csv: false, symbols: sy, traySymbol: sy[0] || '', source: 'host',
+      lastTick: state.lastTick, ticks: state.ticks, api: { enabled: false }, invalid: [] as string[], platform: native ? 'android' : 'web', stage: 'host', page: '', overlay: false, nativeOk: true,
+      mt5: { ...(hs.mt5 || {}), connected: i.state === 'connected' && i.mt5Connected }, accounts: Array.isArray(hs.accounts) ? hs.accounts : [], host: i };
+  };
+  const statusObj = () => hostActive ? hostStatus() : ({ connected: state.connected, loggedIn: state.loggedIn, csv: false, symbols: settings.symbols, traySymbol: settings.traySymbol,
     lastTick: state.lastTick, ticks: state.ticks, api: { enabled: false }, invalid: [...state.invalid], platform: native ? 'android' : 'web',
     stage: native ? (state.stage || 'starting') : 'web', page: state.page || '', overlay: !!state.overlay, nativeOk: !!V });
   const sendStatus = () => emit('status', statusObj());
@@ -91,7 +102,23 @@ interface BridgeSettings {
   let pendingQuotes: Record<string, ParsedQuote> = {};
   setInterval(() => { const l = Object.values(pendingQuotes); if (l.length) { pendingQuotes = {}; emit('quotes', l); } }, 100);
   const delays: number[] = [], base: number[] = [];
+  R.onQuotes((list) => { if (!hostActive) return; for (const q of list) { state.lastTick = Date.now(); state.ticks++; pendingQuotes[q.symbol] = q as unknown as ParsedQuote; } });
+  R.onState(() => { if (hostActive) sendStatus(); });
+  // positions of the desktop's primary account, read every 2 s while the app shows them (mt5Positions(true))
+  let posOn = false, posTimer: ReturnType<typeof setInterval> | null = null, lastPos: unknown = null;
+  const isSnap = (p: unknown): boolean => !!p && typeof p === 'object' && Array.isArray((p as { positions?: unknown }).positions);
+  async function readPositions(): Promise<unknown> {
+    if (!hostActive || R.info().state !== 'connected') return null;
+    try { const p = await R.positions(); if (isSnap(p)) { lastPos = p; emit('positions', p); return p; } } catch (_) { /* next round */ }
+    return null;
+  }
+  function positionsLoop(): void {
+    const want = posOn && hostActive;
+    if (want && !posTimer) posTimer = setInterval(() => { void readPositions(); }, 2000);
+    else if (!want && posTimer) { clearInterval(posTimer); posTimer = null; lastPos = null; }
+  }
   function onQuotes(rawList: RawQuote[] | null | undefined): void {
+    if (hostActive) return;   // VCG ticks are ignored while the desktop is the source
     for (const raw of rawList || []) {
       const q = VCGI.parseQuote(raw);
       if (!settings.symbols.includes(q.symbol)) continue;
@@ -131,6 +158,12 @@ interface BridgeSettings {
   async function sendChartReq(o: ChartRequest): Promise<void> {
     lastChartReq[o.slot || 'main'] = o;
     log('info', 'chart', `ขอแท่งเทียน ${o.symbol} type=${o.candleType} limit=${o.limit}`);
+    if (hostActive) {   // the desktop reads them from its MT5; live bars then grow from the quotes (app-data tickToCandle)
+      const slot = o.slot ? { slot: o.slot } : {};
+      R.history({ symbol: o.symbol, candleType: o.candleType, limit: o.limit, to: o.to })
+        .then((d) => emit('chart', { type: 'chart', data: d, ...slot }), (e: unknown) => { log('warn', 'chart', 'เครื่องหลักส่งแท่งเทียนไม่ได้: ' + errMsg(e)); emit('chart', { type: 'chartError', data: { message: errMsg(e) }, ...slot }); });
+      return;
+    }
     if (!V || !state.connected) return;
     try { await jsEval(VCGI.CHART_REQ_JS(o)); } catch (e) { log('error', 'chart', errMsg(e)); }
   }
@@ -217,7 +250,7 @@ interface BridgeSettings {
   // ---------------- public API (same shape as preload.js) ----------------
   window.vcg = {
     platform: native ? 'android' : 'web',
-    capabilities: { vcg: native, api: false, csv: false, files: !native },
+    capabilities: { vcg: native, api: false, csv: false, files: !native, remote: true },
     onQuotes: (cb: Cb) => on('quotes', cb), onStatus: (cb: Cb) => on('status', cb), onChart: (cb: Cb) => on('chart', cb),
     onLogs: (cb: Cb) => { on('logs', cb); setTimeout(() => cb(logs.slice(-300)), 0); }, onNet: (cb: Cb) => on('net', cb),
     requestChart: (o: ChartRequest) => sendChartReq(o),
@@ -236,8 +269,20 @@ interface BridgeSettings {
     },
     signOut: async () => { if (V) { await V.clearData(); state.connected = false; void V.navigate({ url: VCGI.WEBTRADER_URL }); log('warn', 'auth', 'ออกจากระบบแล้ว'); } return true; },
     openLogFile: () => { /* desktop only */ }, openLogFolder: () => { /* desktop only */ }, openCsv: () => { /* desktop only */ }, toggleCsv: () => log('info', 'csv', 'การบันทึก CSV ใช้ได้เฉพาะแอป Mac'),
-    addSymbol: (sym: unknown) => { const s = String(sym || '').trim().toUpperCase(); state.invalid.delete(s); subTries.delete(s); if (s && !settings.symbols.includes(s)) { settings.symbols.push(s); save(); void tick(); } sendStatus(); },
-    removeSymbol: (s: string) => { settings.symbols = settings.symbols.filter((x) => x !== s); delete state.quotes[s]; if (settings.traySymbol === s) settings.traySymbol = settings.symbols[0] || ''; save(); sendStatus(); },
+    // ---- phone link: 'host' source (the paired desktop). Orders: the desktop decides (trading switches + "phone may send orders").
+    setSource: (src: string) => { hostActive = src === 'host'; if (hostActive) R.start(); else R.stop(); state.lastTick = 0; positionsLoop(); sendStatus(); },
+    remoteStatus: () => R.info(),
+    remotePair: (input: string) => R.pair(String(input || '')),
+    remoteForget: () => { R.forget(); positionsLoop(); sendStatus(); return R.info(); },
+    mt5Positions: async (on: boolean) => { posOn = !!on; positionsLoop(); return on ? (lastPos || await readPositions()) : null; },
+    onPositions: (cb: Cb) => on('positions', cb),
+    /** from: epoch seconds; the desktop caps the range at 365 days */
+    mt5Deals: async (from: number) => { if (!hostActive) throw new Error('ไม่ได้เชื่อมกับเครื่องหลัก'); return R.deals(Math.max(1, Math.ceil((Date.now() / 1000 - (+from || 0)) / 86400))); },
+    /** the desktop's switches as the phone may use them; a patch is ignored: they are changed on the computer only */
+    tradeSettings: async () => (hostActive ? R.tradeSettings() : { enabled: false, live: false, terms: 0, maxExposure: 0 }),
+    mt5Trade: async (req: unknown) => { if (!hostActive) throw new Error('ไม่ได้เชื่อมกับเครื่องหลัก'); return R.trade(req); },
+    addSymbol: (sym: unknown) => { if (hostActive) { toast('รายการ symbol มาจากคอม — เพิ่มที่แอปบนคอม', 'info', 4000); return sendStatus(); } const s = String(sym || '').trim().toUpperCase(); state.invalid.delete(s); subTries.delete(s); if (s && !settings.symbols.includes(s)) { settings.symbols.push(s); save(); void tick(); } sendStatus(); },
+    removeSymbol: (s: string) => { if (hostActive) return sendStatus(); settings.symbols = settings.symbols.filter((x) => x !== s); delete state.quotes[s]; if (settings.traySymbol === s) settings.traySymbol = settings.symbols[0] || ''; save(); sendStatus(); },
     setTray: (s: string) => { settings.traySymbol = s; save(); sendStatus(); },
     showTrader: () => {
       if (V) { shownForLogin = true; void showOverlay('ผู้ใช้กดเปิดหน้า Login'); return true; }
@@ -283,5 +328,6 @@ interface BridgeSettings {
     log(/Android/.test(navigator.userAgent) && /wv\)/.test(navigator.userAgent) ? 'error' : 'info', 'app',
       `เปิดแบบเว็บ (Capacitor=${!!C}, native=${native}) — ไม่มีการเชื่อมต่อ VCG ใช้ข้อมูล Demo ได้`);
   }
+  setInterval(() => { if (hostActive) sendStatus(); }, 5000);   // host status (broker, login, symbols) changes without a state change
   setTimeout(sendStatus, 100);
 })();

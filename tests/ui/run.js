@@ -843,6 +843,9 @@ app.whenReady().then(async () => {
     await require('./accounts-scenario')({ ROOT, A, ipcMain, check, sleep, reqs });
     // trading actions (bulk close, SL/TP, order ticket, confirmation, rules, live word): mt5-trade + trade-settings are MOCKED, no real order is ever sent
     await require('./trading-scenario')({ A, ipcMain, check, sleep });
+    // "เชื่อมมือถือ": QR in Settings → a phone window opens the link on the REAL host module (fake MT5 data, fake key store), pairs,
+    // reads the same account, an order needs the confirmation window, revoke cuts it off (tests/ui/phone-link-scenario.js; no real order)
+    await require('./phone-link-scenario')({ ROOT, A, BrowserWindow, ipcMain, check, sleep });
     // upgrade from price-tracker-app v2.16.3: its localStorage + a schema:3 backup file, in windows of their own (tests/fixtures/v2.16.3)
     await require('./upgrade-scenario')({ ROOT, BrowserWindow, check, sleep });
     // ---- money management: lessons, plan table, practice problems, cent accounts (mm.js / mm-learn.ts / planner.ts)

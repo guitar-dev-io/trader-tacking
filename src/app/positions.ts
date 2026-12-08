@@ -4,6 +4,7 @@ import type { SeriesMarker, Time } from 'lightweight-charts';
 import { def } from '../pt';
 import { toast } from '../ui/toast';
 import { $, S, TZ, store, mk } from './app-core';
+import { mt5Like } from '../state';
 import { main } from '../chart/chart';
 import { connStatus, switchSymbol } from './app-data';
 import { mount, flushSync } from 'svelte';
@@ -175,7 +176,7 @@ const POSITIONS = (() => {
   }
   function render() {
     const el = panel(); if (!el) return;
-    const show = S.source === 'mt5';
+    const show = mt5Like();
     el.classList.toggle('hidden', !show);
     dockPanel(show);
     if (!show) { riskUpdate([], getRiskRules()); return; }
@@ -203,7 +204,7 @@ const POSITIONS = (() => {
     clearChart(); lastKey = key;
     if (linesFor !== main) markersApi = null;
     linesFor = main;
-    if (S.source !== 'mt5' || !opt.onChart) return;
+    if (!mt5Like() || !opt.onChart) return;
     const LS = LightweightCharts.LineStyle, add = (price: number, color: string, title: string, style = LS.Solid, w = 1) => {
       if (!(price > 0)) return;
       lines.push({ s: main, l: main.createPriceLine({ price, color, lineWidth: w, lineStyle: style, axisLabelVisible: true, title }) });
@@ -278,7 +279,7 @@ const POSITIONS = (() => {
       host.insertBefore(pillEl, $('net') || null);
     }
     const n = (data && data.positions && data.positions.length) || 0;
-    const show = S.source === 'mt5' && !!(connStatus && connStatus.mt5 && connStatus.mt5.connected) && n > 0;
+    const show = mt5Like() && !!(connStatus && connStatus.mt5 && connStatus.mt5.connected) && n > 0;
     pillEl.classList.toggle('hidden', !show);
     if (!show) return;
     const fl = data!.positions.reduce((a, p) => a + M.floating(p), 0), c = cur();
@@ -296,7 +297,7 @@ const POSITIONS = (() => {
   accounts.subscribe(() => { if (selId() || sel === 'all') { const p = pickData(); if (p !== data) update(primaryData); else render(); } });
   riskRules.subscribe(() => { if (data) render(); if (ui.planner) ui.planner.render(); });
   setInterval(() => {
-    const want = S.source === 'mt5';
+    const want = mt5Like();
     if (want !== subscribed) { subscribed = want; vcg.mt5Positions(want).then((p) => { if (want && p) update(p); }).catch(() => {}); if (!want) { data = null; deals = null; specs(); } }
     if (want && opt.hist && !deals) { deals = []; loadDeals(); }
     if (dealsSym && dealsSym !== S.symbol) { dealsSym = S.symbol; lastKey = ''; }

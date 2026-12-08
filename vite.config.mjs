@@ -22,7 +22,7 @@ export default defineConfig(({ mode }) => {
     publicDir: false,                 // static files are copied by vite/app-plugin.mjs (assets/, icon, lib licence)
     clearScreen: false,
     plugins: [tailwindcss(), svelte(), appPlugin({ root: process.cwd(), web, version: pkg.version })],
-    define: { __APP_VERSION__: JSON.stringify(pkg.version), __WEB__: JSON.stringify(web), __VCG__: JSON.stringify(web) },
+    define: { __APP_VERSION__: JSON.stringify(pkg.version), __WEB__: JSON.stringify(web), __VCG__: JSON.stringify(web), __REMOTE__: JSON.stringify(web) },
     resolve: web ? {} : { alias: [{ find: /^\.\/platform\/bridge$/, replacement: path.resolve('src/platform/bridge-desktop.ts') }] },
     server: { port: 5173, strictPort: true },
     build: {
