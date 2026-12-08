@@ -540,6 +540,17 @@ function restartOldBridge(info: Mt5Info, accId: string): void {
   const s = autoOf(accId); s.tries = []; s.gaveUp = false;
   try { spawn(settings.mt5.wine as string, ['taskkill', '/F', '/IM', 'python.exe'], { env: { ...process.env, ...bottle.wineEnv(bp()) }, detached: true, stdio: 'ignore' }).unref(); } catch (_) { /* gone */ }
 }
+/** A bridge process that runs but never links to the app (an older script waiting on a terminal with no account,
+ *  or a hung one) is stopped after 2 minutes; auto-launch then starts the bundled script again. */
+function watchBridge(a: Mt5Account, running: boolean): void {
+  const s = autoOf(a.id), linked = !!bridges.get(a.id)?.status().linked, now = Date.now();
+  if (!running || linked) { s.stuckSince = undefined; return; }
+  if (!s.stuckSince) { s.stuckSince = now; return; }
+  if (now - s.stuckSince < 120000 || (s.killedAt && now - s.killedAt < 300000) || !bottle.isFile(settings.mt5.wine)) return;
+  s.killedAt = now; s.stuckSince = undefined; s.tries = []; s.gaveUp = false;
+  log.warn('mt5', `ตัวเชื่อม MT5 (Python) ของ "${a.nickname}" ไม่ตอบ 2 นาที — เปิดใหม่`);
+  try { spawn(settings.mt5.wine as string, ['taskkill', '/F', '/IM', 'python.exe'], { env: { ...process.env, ...bottle.wineEnv(bp()) }, detached: true, stdio: 'ignore' }).unref(); } catch (_) { /* gone */ }
+}
 /** Start the Python bridge for one account: it starts (and hides) the terminal itself and links to the app's port. */
 function startBridge(a: Mt5Account): boolean {
   const p = bp(), s = autoOf(a.id), wine = settings.mt5.wine as string;
@@ -827,7 +838,7 @@ function startMt5(): void {
   syncBridges(true);
 }
 // ---------------- MT5 auto-launch (per account): start MT5 minimized when needed, close the copies we started on quit ----------------
-interface AutoAcc { launchedByApp: boolean; launching: boolean; tries: number[]; gaveUp: boolean; noPlan: boolean; t?: ReturnType<typeof setTimeout> }
+interface AutoAcc { launchedByApp: boolean; launching: boolean; tries: number[]; gaveUp: boolean; noPlan: boolean; t?: ReturnType<typeof setTimeout>; stuckSince?: number; killedAt?: number }
 const AUTO = { started: Date.now(), timer: null as ReturnType<typeof setInterval> | null, busy: false, acc: new Map<string, AutoAcc>() };
 const autoOf = (id: string): AutoAcc => { let x = AUTO.acc.get(id); if (!x) { x = { launchedByApp: false, launching: false, tries: [], gaveUp: false, noPlan: false }; AUTO.acc.set(id, x); } return x; };
 /** A launch plan that found MT5 (launch command present). */
@@ -862,6 +873,7 @@ async function mt5AutoCheck(): Promise<void> {
     for (const a of en) {
       const s = autoOf(a.id), connected = isConn(a.id);
       const running = pyMode(a) ? RUN.procs.some((x) => /pt_bridge\.py/i.test(x.cmd)) : run[a.id] != null;
+      if (pyMode(a)) watchBridge(a, running);
       const d = mt5Auto.decide({ source: settings.source, enabled: settings.mt5.autoLaunch !== false && a.autoLaunch, connected, running: connected || running,
         launching: s.launching, tries: s.tries, now: Date.now(), sinceStart: Date.now() - AUTO.started, eaSeen: !!a.eaSeen });
       if (d.act !== 'launch') { if (d.why === 'gave-up' && !s.gaveUp) { s.gaveUp = true; log.warn('mt5', `เปิด MT5 "${a.nickname}" อัตโนมัติไม่สำเร็จ 3 ครั้งใน 1 ชม. — หยุดลองแล้ว เปิด MT5 เองได้`); } continue; }

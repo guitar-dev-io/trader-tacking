@@ -7,6 +7,8 @@
   import { cn } from '../../lib/utils';
   import type { KnownAccount } from '../../main/types';
   import { setupText } from './progress';
+  import { accounts } from '../../app/accounts';
+  const acc = $derived($accounts.list.find((x) => x.primary) || $accounts.list[0]);
 
   type BS = { mac: boolean; installed: boolean; wine: string | null; busy: boolean; inUse: boolean };
   let bs = $state<BS | null>(null), err = $state(''), known = $state<KnownAccount[]>([]), switching = $state('');
@@ -38,7 +40,15 @@
         <span>{ready ? 'ติดตั้ง MT5 ในแอปแล้ว' : bs.busy ? ($setupText || 'กำลังติดตั้ง MT5 ในแอป…') : 'ติดตั้ง MT5 ในแอป (ประมาณ 300 MB, 5–15 นาที)'}</span>
       </li>
       {#if !ready && !bs.busy && !err}<li class="pb-1"><Button class="w-full font-bold" onclick={install}><Icon name="download" size={15} />เริ่มต้นใช้งาน — ติดตั้ง MT5 ในแอป</Button></li>{/if}
-      <li class={cn(STEP, 'text-muted-foreground')}><Icon name="log-in" size={16} /><span>Login บัญชีโบรกเกอร์ — กรอกระหว่างรอติดตั้งได้เลย</span></li>
+      {#if ready}
+        <li class={cn(STEP, acc?.linked ? 'text-foreground' : 'text-muted-foreground')}>
+          <Icon name={acc?.linked ? 'circle-check' : 'loader-circle'} size={16} cls={acc?.linked ? '' : 'spin'} />
+          <span>{acc?.linked ? 'MT5 พร้อมแล้ว' : 'กำลังเปิด MT5… (ครั้งแรกอาจใช้เวลาเกือบ 1 นาที)'}</span>
+        </li>
+        <li class={cn(STEP, 'text-foreground')}><Icon name="log-in" size={16} /><span>Login บัญชีโบรกเกอร์</span></li>
+      {:else}
+        <li class={cn(STEP, 'text-muted-foreground')}><Icon name="log-in" size={16} /><span>Login บัญชีโบรกเกอร์ — กรอกระหว่างรอติดตั้งได้เลย</span></li>
+      {/if}
     </ol>
     {#if err}<div class="grid gap-1.5"><p class="down m-0 text-sm">{err}</p><Button variant="outline" size="sm" onclick={install}><Icon name="refresh-cw" size={14} />ลองติดตั้งใหม่</Button></div>{/if}
     {#if known.length}

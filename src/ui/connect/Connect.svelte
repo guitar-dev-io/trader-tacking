@@ -42,7 +42,6 @@
   {:else if m.kind === 'mt5' && MAC_APP}
     <div class={CARD}><div class={LOGO}><Icon name="chart-line" size={18} />Price Tracker</div>{@render choices()}
       <h3>เชื่อมต่อบัญชีโบรกเกอร์ (MT5)</h3>
-      {@render status()}
       <MacConnect />
       <button data-slot="button" class="{LINK} mx-auto mt-2 flex" data-cn="mt5guide" onclick={() => act('mt5guide')}><Icon name="book-open" size={14} />ใช้ MT5 ของ MetaQuotes ที่ติดตั้งเองแทน</button>
       {@render foot()}</div>

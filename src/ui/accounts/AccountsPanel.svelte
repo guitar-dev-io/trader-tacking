@@ -51,7 +51,7 @@
     busy = 'sw:' + k.login;
     try {
       const r = await vcg.mt5Switch({ account: a.id, login: k.login, server: k.server });
-      if (r.ok) { toast(`สลับไป #${k.login} แล้ว`, 'ok'); panel = null; }
+      if (r.ok) { toast(`สลับไป #${k.login} แล้ว`, 'ok'); panel = null; ui.settings?.close(); }
       else if (r.needPassword) { toast(r.msg, 'warn', 6000); openLogin(a, { login: String(k.login), server: k.server }); }
       else toast(r.msg, 'warn', 8000);
     } finally { busy = ''; }
@@ -59,7 +59,10 @@
   async function logout(a: AccountStatus) {
     if (armed !== 'out:' + a.id) { armed = 'out:' + a.id; setTimeout(() => { if (armed === 'out:' + a.id) armed = null; }, 5000); return; }
     armed = null; busy = 'out:' + a.id;
-    try { const r = await vcg.mt5Logout({ account: a.id }); toast(r.msg, r.ok ? 'info' : 'warn', 7000); panel = null; } finally { busy = ''; }
+    try {
+      const r = await vcg.mt5Logout({ account: a.id }); toast(r.msg, r.ok ? 'info' : 'warn', 7000); panel = null;
+      if (r.ok) ui.settings?.close();      // back to the main window, where the connect card asks for the next login
+    } finally { busy = ''; }
   }
   async function toggleShow(a: AccountStatus) {
     const on = !shown[a.id];
@@ -104,7 +107,7 @@
       {/if}
       {#if panel?.id === a.id && panel.mode === 'login'}
         <div class="mt-2.5 border-t border-border pt-2.5">
-          {#key loginPrefill}<LoginForm account={a.id} login={loginPrefill.login} server={loginPrefill.server} ondone={(ok) => { if (ok) panel = null; }} />{/key}
+          {#key loginPrefill}<LoginForm account={a.id} login={loginPrefill.login} server={loginPrefill.server} ondone={(ok) => { if (ok) { panel = null; ui.settings?.close(); } }} />{/key}
         </div>
       {/if}
 

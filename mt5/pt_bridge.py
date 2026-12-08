@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 import MetaTrader5 as mt5
 
 BUILD = 110          # same protocol level as EA 1.10 (the app compares it with its bundled EA build)
-PY_VERSION = 3       # this script's own version: the app restarts an older bridge (keep in sync with PY_BRIDGE_VERSION in mt5-bottle.ts)
+PY_VERSION = 4       # this script's own version: the app restarts an older bridge (keep in sync with PY_BRIDGE_VERSION in mt5-bottle.ts)
 TF = {"M1": mt5.TIMEFRAME_M1, "M5": mt5.TIMEFRAME_M5, "M15": mt5.TIMEFRAME_M15, "M30": mt5.TIMEFRAME_M30,
       "H1": mt5.TIMEFRAME_H1, "H4": mt5.TIMEFRAME_H4, "D1": mt5.TIMEFRAME_D1, "W1": mt5.TIMEFRAME_W1}
 ORDER_TYPES = {2: "buy_limit", 3: "sell_limit", 4: "buy_stop", 5: "sell_stop", 6: "buy_stop_limit", 7: "sell_stop_limit"}
@@ -55,15 +55,26 @@ def show_terminal(visible):
 def hide_terminal(): show_terminal(False)
 
 # ------------------------------------------------------------------ terminal
-def connect_terminal():
-    while True:
-        ok = mt5.initialize(path=A.terminal, portable=A.portable, timeout=120000)
-        if ok:
-            ti = mt5.terminal_info()
-            log("terminal ready:", ti.name if ti else "?", "build", mt5.version())
-            return
-        log("initialize failed:", mt5.last_error(), "- retry in 5 s")
-        time.sleep(5)
+# The link to the app comes first and never waits for the terminal: a terminal with no account (first run, after
+# sign-out) cannot be initialised without a login, and the app has to be told so it can ask for one.
+term_ok = False       # mt5.initialize() succeeded (the terminal runs and this script is attached to it)
+next_init = 0.0
+def try_terminal(**creds):
+    """Attach to (and if needed start) the terminal; with login/password/server it also logs in."""
+    global term_ok, next_init
+    ok = mt5.initialize(path=A.terminal, portable=A.portable, timeout=60000 if creds else 20000, **creds)
+    term_ok = bool(ok)
+    if ok:
+        ti = mt5.terminal_info()
+        log("terminal ready:", ti.name if ti else "?", "build", mt5.version())
+    else:
+        next_init = time.time() + 15
+        log("terminal not ready:", mt5.last_error(), "(no account logged in yet?)" if not creds else "")
+    return ok
+def logged_in():
+    if not term_ok: return False
+    a = mt5.account_info()
+    return bool(a and a.login)
 
 offset = 0            # broker server time - UTC (seconds), rounded to 15 min
 def calc_offset(symbols):
@@ -116,8 +127,8 @@ def market_watch():
     return [s.name for s in syms if s.select][:300]
 
 def hello():
-    a = mt5.account_info()
-    send({"t": "hello", "v": 3, "build": BUILD, "bridge": "python", "pyv": PY_VERSION, "caps": ["pos", "deals", "balance", "acct", "syms", "login"], "loggedIn": bool(a and a.login),
+    a = mt5.account_info() if term_ok else None
+    send({"t": "hello", "v": 3, "build": BUILD, "bridge": "python", "pyv": PY_VERSION, "caps": ["pos", "deals", "balance", "acct", "syms", "login"], "loggedIn": bool(a and a.login), "terminal": term_ok,
           "broker": a.company if a else "", "company": a.company if a else "", "server": a.server if a else "",
           "login": a.login if a else 0, "currency": a.currency if a else "", "port": A.port, "offset": offset,
           "symbols": market_watch()})
@@ -133,7 +144,7 @@ def ensure_link():
     except OSError:
         return False
     sock = s; watch = {}; subs = {}; pos_sub = False; pos_last = ""
-    calc_offset(market_watch())
+    if term_ok: calc_offset(market_watch())
     log("connected to Price Tracker on port", A.port)
     hello()
     return sock is not None
@@ -199,7 +210,9 @@ def login(rid, login_no, server, password):
         send({"t": "login", "id": int(rid), "ok": False, "code": -2, "msg": "account number must be digits"}); return
     log("login to", n, "on", server, "(saved password)" if not password else "")
     # no password: MT5 uses the one it saved for this account (switching between accounts it already knows)
-    ok = mt5.login(n, password=password, server=server, timeout=60000) if password else mt5.login(n, server=server, timeout=60000)
+    creds = {"login": n, "server": server, **({"password": password} if password else {})}
+    if term_ok: ok = mt5.login(n, password=password, server=server, timeout=60000) if password else mt5.login(n, server=server, timeout=60000)
+    else: ok = try_terminal(**creds)
     err = mt5.last_error()
     a = mt5.account_info() if ok else None
     send({"t": "login", "id": int(rid), "ok": bool(ok), "code": err[0] if err else 0, "msg": err[1] if err else "",
@@ -296,21 +309,28 @@ def symbols(rid):
 
 # ------------------------------------------------------------------ main loop
 def main():
+    global term_ok
     log("Price Tracker Python bridge starting, port", A.port, "terminal", A.terminal)
-    connect_terminal()
-    hidden_at = 0.0; off_at = 0.0
+    hidden_at = 0.0; off_at = 0.0; was_logged = None
     while True:
         if hide and time.time() - hidden_at > 2:
             hidden_at = time.time()
             try: hide_terminal()
             except Exception as e: log("hide failed:", repr(e))
-        if mt5.terminal_info() is None:
-            log("terminal gone:", mt5.last_error(), "- starting it again"); drop(); mt5.shutdown(); connect_terminal()
-        if ensure_link():
+        linked = ensure_link()
+        if not term_ok and time.time() >= next_init:
+            if try_terminal() and sock: hello()
+        elif term_ok and mt5.terminal_info() is None:
+            log("terminal gone:", mt5.last_error(), "- starting it again"); mt5.shutdown(); term_ok = False
+            if sock: hello()
+        if linked and sock:
             read_commands()
             if quitting:
                 drop(); return
-            if sock:
+            li = logged_in()
+            if was_logged is not None and li != was_logged and sock: hello()     # logged in / out in MT5 itself
+            was_logged = li
+            if sock and li:
                 if time.time() - off_at > 300: off_at = time.time(); calc_offset(list(watch) or market_watch())
                 send_ticks(); send_subs(); positions(False)
         time.sleep(max(0.02, A.timer_ms / 1000.0))
