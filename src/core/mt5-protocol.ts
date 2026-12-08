@@ -60,7 +60,7 @@ export interface Hello {
   /** EA ≥ 1.05 (read-only account info): company, account currency, the EA's port input */
   company?: string; currency?: string; port?: number;
   /** Python bridge: which link this is, and whether the terminal is logged in to an account */
-  bridge?: string; loggedIn?: boolean;
+  bridge?: string; loggedIn?: boolean; pyv?: number;
 }
 
 /** EA → app (exactly what mt5/PriceTrackerBridge.mq5 sends) */

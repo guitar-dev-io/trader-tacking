@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 import MetaTrader5 as mt5
 
 BUILD = 110          # same protocol level as EA 1.10 (the app compares it with its bundled EA build)
+PY_VERSION = 2       # this script's own version: the app restarts an older bridge (keep in sync with PY_BRIDGE_VERSION in mt5-bottle.ts)
 TF = {"M1": mt5.TIMEFRAME_M1, "M5": mt5.TIMEFRAME_M5, "M15": mt5.TIMEFRAME_M15, "M30": mt5.TIMEFRAME_M30,
       "H1": mt5.TIMEFRAME_H1, "H4": mt5.TIMEFRAME_H4, "D1": mt5.TIMEFRAME_D1, "W1": mt5.TIMEFRAME_W1}
 ORDER_TYPES = {2: "buy_limit", 3: "sell_limit", 4: "buy_stop", 5: "sell_stop", 6: "buy_stop_limit", 7: "sell_stop_limit"}
@@ -116,7 +117,7 @@ def market_watch():
 
 def hello():
     a = mt5.account_info()
-    send({"t": "hello", "v": 3, "build": BUILD, "bridge": "python", "caps": ["pos", "deals", "balance", "acct", "syms", "login"], "loggedIn": bool(a and a.login),
+    send({"t": "hello", "v": 3, "build": BUILD, "bridge": "python", "pyv": PY_VERSION, "caps": ["pos", "deals", "balance", "acct", "syms", "login"], "loggedIn": bool(a and a.login),
           "broker": a.company if a else "", "company": a.company if a else "", "server": a.server if a else "",
           "login": a.login if a else 0, "currency": a.currency if a else "", "port": A.port, "offset": offset,
           "symbols": market_watch()})

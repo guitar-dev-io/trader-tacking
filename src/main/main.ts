@@ -532,6 +532,14 @@ function pyMode(a: Mt5Account): boolean {
   if (!IS_MAC || settings.mt5.pyBridge === false || !bottle.isFile(settings.mt5.wine)) return false;
   const p = bp(); return a.mt5Folder === p.installDir && bottle.pyReady(p);
 }
+/** A bridge started by an older app version keeps running after an update: stop it (only python in OUR bottle), and
+ *  auto-launch starts the bundled script again. */
+function restartOldBridge(info: Mt5Info, accId: string): void {
+  if ((info.pyv || 0) >= bottle.PY_BRIDGE_VERSION || !bottle.isFile(settings.mt5.wine)) return;
+  log.info('mt5', `ตัวเชื่อม Python รุ่นเก่า (v${info.pyv || 1}) — เปิดตัวใหม่ (v${bottle.PY_BRIDGE_VERSION})`);
+  const s = autoOf(accId); s.tries = []; s.gaveUp = false;
+  try { spawn(settings.mt5.wine as string, ['taskkill', '/F', '/IM', 'python.exe'], { env: { ...process.env, ...bottle.wineEnv(bp()) }, detached: true, stdio: 'ignore' }).unref(); } catch (_) { /* gone */ }
+}
 /** Start the Python bridge for one account: it starts (and hides) the terminal itself and links to the app's port. */
 function startBridge(a: Mt5Account): boolean {
   const p = bp(), s = autoOf(a.id), wine = settings.mt5.wine as string;
@@ -843,6 +851,7 @@ const EA_BUNDLED = eaUpd.bundledBuild(fs.readFileSync(path.join(ROOT, 'mt5', 'Pr
 const fmtBuild = (b: number | null): string => (b == null ? '?' : (b / 100).toFixed(2));
 /** EA hello of an account (`accId`: the account whose hook is running). */
 function eaHello(info: Mt5Info, accId: string = ctxAcc || primary()?.id || 'a1'): void {
+  if (info.bridge === 'python') { restartOldBridge(info, accId); return; }     // no EA to update: the bridge is a script the app copies at start
   if (!settings.mt5.eaSeen) { settings.mt5.eaSeen = true; saveSettings(); }
   const w = eaWaiters.get(accId);
   if (w && EA_BUNDLED && eaUpd.helloBuild(info) >= EA_BUNDLED) { eaWaiters.delete(accId); w(info); }

@@ -25,6 +25,8 @@ export interface Mt5Info {
   broker: string; server: string; login: number | string | null; build: number | null; offset: number; symbols: string[]; v: number; caps: string[];
   /** EA ≥ 1.05: company, account currency and the port the EA was set to (read-only account info) */
   company?: string; currency?: string; port?: number;
+  /** Python bridge: its script version (pt_bridge.py PY_VERSION) */
+  bridge?: string; pyv?: number;
 }
 export interface Mt5Hooks {
   symbols(): string[];
@@ -157,7 +159,8 @@ export function createBridge(id = 'a1'): Bridge {
     switch (m.t) {
       case 'hello': {
         const info: Mt5Info = { broker: m.broker, server: m.server, login: m.login || null, build: m.build || null, offset: m.offset, symbols: m.symbols || [], v: m.v || 1, caps: m.caps || [],
-          ...(m.company ? { company: m.company } : {}), ...(m.currency ? { currency: m.currency } : {}), ...(m.port ? { port: m.port } : {}) };
+          ...(m.company ? { company: m.company } : {}), ...(m.currency ? { currency: m.currency } : {}), ...(m.port ? { port: m.port } : {}),
+          ...(m.bridge ? { bridge: m.bridge, pyv: m.pyv || 0 } : {}) };
         st.connected = true; st.info = info; st.positions = null; st.lostAt = 0; st.drawn.clear();
         st.catalog = []; st.catalogNames = []; st.catalogPart = []; st.catalogId = ''; st.lastWatch = '';
         log.info('mt5', `EA เชื่อมต่อแล้ว${tag}: ${m.broker} (${m.server})${m.login ? ' #' + m.login : ''}${m.currency ? ' ' + m.currency : ''} เวลา server = GMT${m.offset >= 0 ? '+' : ''}${m.offset / 3600}`, { symbols: (m.symbols || []).slice(0, 40) });

@@ -29,6 +29,8 @@ export const PY_WHEELS: PyFile[] = [
   { url: 'https://files.pythonhosted.org/packages/c5/31/7fc6239c12bce7e931463251cca4426c465e1876ba3cc785402ef4dd8f4e/numpy-2.4.6-cp311-cp311-win_amd64.whl',
     sha256: '1e254a00cdf42b1e4d5b3d68d33af63268d41340d8885df2ab6470f2e1500147' },
 ];
+/** mt5/pt_bridge.py PY_VERSION: a running bridge that reports less (or nothing) is restarted with the bundled one. */
+export const PY_BRIDGE_VERSION = 2;
 /** MetaQuotes' own installer (the one metatrader5.com links to). */
 export const MT5_SETUP_URL = 'https://download.terminal.free/cdn/web/metaquotes.ltd/mt5/mt5setup.exe';
 
