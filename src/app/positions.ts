@@ -8,6 +8,7 @@ import { main } from '../chart/chart';
 import { connStatus, switchSymbol } from './app-data';
 import { mount, flushSync } from 'svelte';
 import Positions from '../ui/tabs/Positions.svelte';
+import PositionsDock from '../ui/tabs/PositionsDock.svelte';
 import { posView, eaSpecs } from '../ui/tabs/positions-view';
 import type { EaSpec } from '../ui/tabs/positions-view';
 import { ui } from '../ui/registry';
@@ -147,10 +148,21 @@ const POSITIONS = (() => {
     if (k !== 'onChart') { deals = null; if (opt.hist) loadDeals(); }
     lastKey = ''; render(); drawChart();
   }
+  // the "ออเดอร์" dock under the chart (src/ui/tabs/PositionsDock.svelte): same snapshot, hides itself when nothing is open
+  let dock: HTMLElement | null = null;
+  function dockPanel(show: boolean) {
+    if (!dock) {
+      const bar = $('bottombar'); if (!bar) return;
+      dock = mk('div'); dock.id = 'pos-dock'; bar.insertAdjacentElement('afterend', dock);
+      mount(PositionsDock, { target: dock, props: { onRow: (sym: string) => { if (!same(sym, S.symbol)) switchSymbol(sym); } } });
+    }
+    dock.classList.toggle('hidden', !show);
+  }
   function render() {
     const el = panel(); if (!el) return;
     const show = S.source === 'mt5';
     el.classList.toggle('hidden', !show);
+    dockPanel(show);
     if (!show) { riskUpdate([], getRiskRules()); return; }
     if (!mounted) { mounted = true; el.replaceChildren(); mount(Positions, { target: el, props: { onRow: (sym: string) => { if (!same(sym, S.symbol)) switchSymbol(sym); }, onOpt: setOpt, onAcc: setAcc } }); }
     const m = moneyView(), L = accountsNow().list;
