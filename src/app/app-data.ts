@@ -25,7 +25,9 @@ def({ loadChart: [() => loadChart], onChartMsg: [() => onChartMsg], onQuotesMsg:
 // Price Tracker renderer · data: chart loading, live quotes/watchlist, status, price alerts
 // ---------------------------------------------------------------- data loading
 // who answers the main chart's requests: Demo (Binance), the reference feed while MT5 is closed (ref-feed.ts, opt-in), or MT5
-const chartReq = () => (S.source === 'demo' ? ui.demo!.requestChart : ui.ref && ui.ref.handles(S.symbol) ? ui.ref.requestChart : vcg.requestChart);
+// The first loadChart() runs while modules are still loading (app.ts), before extras.ts sets ui.demo: wait one tick for it.
+const demoLater = (req: any) => { setTimeout(() => { if (ui.demo) ui.demo.requestChart(req); }, 0); };
+const chartReq = () => (S.source === 'demo' ? (ui.demo ? ui.demo.requestChart : demoLater) : ui.ref && ui.ref.handles(S.symbol) ? ui.ref.requestChart : vcg.requestChart);
 let loadTimeout: ReturnType<typeof setTimeout> | undefined = undefined;
 function loadChart() {
   S.candles = []; S.pendingHistory = true; S.loadingMore = false; S.noMore = false; S.A = null;
