@@ -20,7 +20,7 @@
   import { Button } from '../../lib/components/ui/button';
 </script>
 
-<div class="risk-rules [&_.row]:flex-wrap [&_.row]:items-center [&_.row]:gap-1.5 [&_input[type=number]]:w-[72px]" data-risk-rules>
+<div class="risk-rules [&_.row]:flex-wrap [&_.row]:items-center [&_.row]:gap-1.5 [&_input[type=number]]:w-[72px] [&_.row>label]:w-[250px]! [&_.row>label]:max-w-full [&_.row>label]:shrink-0 [&_.row>label]:whitespace-normal [&_.row.sub>label]:w-auto! [&_.row>input[type=number]]:flex-[0_0_80px]!" data-risk-rules>
   <p class="muted">กฎส่วนตัวของคุณ ใช้เตือนและแสดงข้อมูลในแผง "ออเดอร์ของฉัน (MT5)" และเครื่องคำนวณ — <b>กฎนี้ใช้เตือนเท่านั้น ไม่ได้ส่ง/แก้/ปิดออเดอร์ให้เอง</b> · ปิดไว้ทั้งหมดเป็นค่าเริ่มต้น · บันทึกในเครื่องนี้ทันที</p>
   <div class="btns risk-presets flex flex-row flex-wrap gap-1.5 mobile:[&>*]:flex-auto">
     {#each PRESETS as p (p.id)}<Button variant={active === p.id ? 'default' : 'outline'} size="sm" class={active === p.id ? 'primary' : ''} data-risk-preset={p.id} onclick={() => preset(p.id)}>{p.name} <small class="ml-1 text-[10.5px] opacity-75">{p.desc}</small></Button>{/each}

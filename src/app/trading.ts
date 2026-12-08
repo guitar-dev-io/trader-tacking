@@ -107,11 +107,11 @@ function closeItems(pos: Position[], ord: PendingOrder[]): { items: TradeItem[];
     texts: [...pos.map((p) => `ปิด ${p.s} ${side(p.side)} ${p.vol} lot (#${p.ticket})`), ...ord.map((o) => `ยกเลิก ${o.s} ${ORD[o.type] || o.type} ${o.vol} lot (#${o.ticket})`)],
   };
 }
-function closeSelected(): boolean {
+function closeSelected(instant = false): boolean {
   const { pos, ord } = selected();
   if (!pos.length && !ord.length) { toast('ยังไม่ได้เลือกออเดอร์', 'warn', 3000); return false; }
   const c = closeItems(pos, ord);
-  return request('ปิดที่เลือก', c.items, c.texts);
+  return request('ปิดที่เลือก', c.items, c.texts, undefined, instant);
 }
 /** every open position of the shown account (pending orders stay) */
 function closeAll(): boolean {
@@ -120,7 +120,7 @@ function closeAll(): boolean {
   return request('ปิดทุก position', c.items, c.texts);
 }
 /** SL / TP of the selection; a blank box keeps what the order has, 0 removes it */
-function setSltp(inp: SltpInput): boolean {
+function setSltp(inp: SltpInput, instant = false): boolean {
   const { pos, ord } = selected();
   if (!pos.length && !ord.length) { toast('ยังไม่ได้เลือกออเดอร์', 'warn', 3000); return false; }
   const rd = (s: string | number | null): number | null | undefined => { if (s == null) return null; const t = String(s).trim(); if (!t) return null; const n = Number(t); return Number.isFinite(n) && n >= 0 ? n : undefined; };
@@ -142,7 +142,7 @@ function setSltp(inp: SltpInput): boolean {
   };
   for (const p of pos) one(p, p.side, p.price, p.open, `${p.s} ${side(p.side)} ${p.vol} (#${p.ticket})`);
   for (const o of ord) one(o, /^sell/.test(o.type) ? 'sell' : 'buy', o.price, o.price, `${o.s} ${ORD[o.type] || o.type} ${o.vol} (#${o.ticket})`);
-  return request('ตั้ง SL/TP ที่เลือก', items, texts);
+  return request('ตั้ง SL/TP ที่เลือก', items, texts, undefined, instant);
 }
 /** the order ticket: its orders (one or a ladder) go through the same confirmation */
 function open(items: TradeItem[], texts: string[], instant = false): boolean { return request(items.length > 1 ? `เปิด ${items.length} ออเดอร์` : 'เปิดออเดอร์', items, texts, undefined, instant); }

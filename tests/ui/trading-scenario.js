@@ -113,10 +113,16 @@ module.exports = async function tradingScenario({ A, ipcMain, check, sleep }) {
     m = await modal();
     check('trading: one-click BUY (⚡ off) opens the confirmation with one market order', m && m.state === 'confirm' && m.rows === 1 && /Buy Market/.test(m.text) && /0\.03 lot/.test(m.text) && calls.length === 0, m);
     await click('[data-trade-modal] [data-act=cancel]'); await sleep(150);
-    await js(`window.__c = window.confirm; window.confirm = () => true; true`);
-    await click('[data-act=oc-instant]'); await sleep(100);
+    await click('[data-act=oc-instant]'); await sleep(250);
+    const wn = await J(`(() => { const d = document.querySelector('[data-oc-warn]'), on = document.querySelector('[data-act=oc-on]'); return { open: !!d, live: !!d && /LIVE|DEMO/.test(d.textContent), locked: !!on && on.disabled, still: document.querySelector('[data-one-click]').dataset.instant }; })()`);
+    check('trading: turning ⚡ on opens a warning to read; its on button waits for "read"', wn.open && wn.live && wn.locked && wn.still === 'false', wn);
+    await click('[data-act=oc-read]'); await sleep(100); await click('[data-act=oc-on]'); await sleep(250);
+    check('trading: ⚡ on after reading the warning', await J(`document.querySelector('[data-one-click]').dataset.instant === 'true' && !document.querySelector('[data-oc-warn]')`));
     await click('[data-act=oc-sell]'); await sleep(500);
     check('trading: one-click SELL with ⚡ sends one open order at once, no window', calls.length === 1 && calls[0].items.length === 1 && calls[0].items[0].op === 'open' && calls[0].items[0].side === 'sell' && calls[0].items[0].vol === 0.03 && calls[0].items[0].type === 'market' && !(await modal()), calls);
+    calls.length = 0;
+    const dx = await J(`(() => { const b = document.querySelector('#pos-dock button[aria-label^="ปิด "]'); if (!b) return null; b.click(); return b.getAttribute('aria-label'); })()`); await sleep(500);
+    check('trading: with ⚡ on, × in the orders dock closes at once, no window', !!dx && calls.length === 1 && calls[0].items.length === 1 && calls[0].items[0].op === 'close' && !(await modal()), { dx, calls });
     await setv('[data-one-click] input', '11'); await sleep(100);
     check('trading: one-click lot over the limit disables Buy/Sell', await J(`document.querySelector('[data-act=oc-buy]').disabled && document.querySelector('[data-act=oc-sell]').disabled`));
     await setv('[data-one-click] input', '0.0x5a,b'); await sleep(100);
@@ -126,7 +132,8 @@ module.exports = async function tradingScenario({ A, ipcMain, check, sleep }) {
     const fd = await J(`({ panel: !!document.querySelector('[data-one-click]'), tab: !!document.querySelector('[data-act=oc-open]') })`);
     await click('[data-act=oc-open]'); await sleep(150);
     check('trading: one-click panel folds to a small tab and opens again', !fd.panel && fd.tab && await J(`!!document.querySelector('[data-one-click]')`), fd);
-    await setv('[data-one-click] input', '0.01'); await click('[data-act=oc-instant]'); await js(`window.confirm = window.__c; true`); await sleep(100);
+    await setv('[data-one-click] input', '0.01'); await click('[data-act=oc-instant]'); await sleep(150);
+    check('trading: ⚡ off at once, no question', await J(`document.querySelector('[data-one-click]').dataset.instant === 'false' && !document.querySelector('[data-oc-warn]')`));
     calls.length = 0;
     // 7. order ticket: the same limits inline, and N=3 ladder → 3 orders in one confirmation
     await setv('[data-f=symbol]', 'XAUUSD'); await setv('[data-f=n]', 21); await sleep(150);
