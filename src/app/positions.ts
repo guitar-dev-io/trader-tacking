@@ -9,6 +9,7 @@ import { connStatus, switchSymbol } from './app-data';
 import { mount, flushSync } from 'svelte';
 import Positions from '../ui/tabs/Positions.svelte';
 import PositionsDock from '../ui/tabs/PositionsDock.svelte';
+import OneClick from '../ui/trade/OneClick.svelte';
 import { posView, eaSpecs } from '../ui/tabs/positions-view';
 import type { EaSpec } from '../ui/tabs/positions-view';
 import { ui } from '../ui/registry';
@@ -150,6 +151,7 @@ const POSITIONS = (() => {
   }
   // the "ออเดอร์" dock under the chart (src/ui/tabs/PositionsDock.svelte): same snapshot, hides itself when nothing is open
   // a "ออเดอร์" button in the bottom bar (after the ranges) shows/hides it (remembered)
+  let ocBox: HTMLElement | null = null, ocBtn: HTMLElement | null = null, ocOn = !!store.get('oneClickOn', true);
   let dock: HTMLElement | null = null, dockBtn: HTMLElement | null = null, dockOn = !!store.get('posDockOn', true), dockSrc = false;
   function dockPanel(show: boolean) {
     dockSrc = show;
@@ -161,7 +163,13 @@ const POSITIONS = (() => {
       dockBtn = mk('button'); dockBtn.id = 'pos-dock-btn'; dockBtn.textContent = 'ออเดอร์'; dockBtn.title = 'แสดง/ซ่อนตารางออเดอร์ใต้กราฟ';
       dockBtn.onclick = () => { dockOn = !dockOn; store.set('posDockOn', dockOn); dockPanel(dockSrc); };
       $('ranges').after(dockBtn, sep);   // next to the ranges: the bar's right end is cut off on a narrow window
+      // one-click Buy | Sell on the chart (src/ui/trade/OneClick.svelte, shows itself only while trading is on); "B|S" hides it
+      ocBox = mk('div'); ocBox.id = 'one-click-box'; $('chart-wrap').append(ocBox); mount(OneClick, { target: ocBox });
+      ocBtn = mk('button'); ocBtn.id = 'one-click-btn'; ocBtn.textContent = 'B|S'; ocBtn.title = 'แสดง/ซ่อนปุ่ม Buy | Sell บนกราฟ (ใช้ได้เมื่อเปิดการส่งออเดอร์)';
+      ocBtn.onclick = () => { ocOn = !ocOn; store.set('oneClickOn', ocOn); dockPanel(dockSrc); };
+      dockBtn.after(ocBtn);
     }
+    if (ocBox && ocBtn) { ocBox.classList.toggle('hidden', !(show && ocOn)); ocBtn.classList.toggle('hidden', !show); ocBtn.classList.toggle('active', ocOn); ocBtn.setAttribute('aria-pressed', String(ocOn)); }
     dock.classList.toggle('hidden', !(show && dockOn));
     if (dockBtn) { dockBtn.classList.toggle('hidden', !show); dockBtn.nextElementSibling?.classList.toggle('hidden', !show); dockBtn.classList.toggle('active', dockOn); dockBtn.setAttribute('aria-pressed', String(dockOn)); }
   }

@@ -1,6 +1,7 @@
 // Trading from the app (close / cancel / set SL+TP / open, one or many). Everything that sends goes through request():
 // it validates with the same core the main process uses, shows the confirmation window (nothing is sent without a click on
-// "ยืนยัน", a real account also needs the typed word) and then shows one result line per order. Trading is OFF by default:
+// "ยืนยัน" or Enter) and then shows one result line per order. The chart's one-click Buy/Sell (OneClick.svelte, opt-in)
+// skips only the window: the same checks run and a blocked order still opens it with the reason. Trading is OFF by default:
 // the switches live in the main process (trade-settings) and Settings → การเชื่อมต่อ; the main process refuses a send that
 // the window should not have made, so this file is convenience and clarity, not the gate. Pure rules: src/core/mt5-trade.ts.
 import { mount } from 'svelte';
@@ -43,7 +44,7 @@ function selected(): { pos: Position[]; ord: PendingOrder[] } {
   return { pos: ctx ? ctx.positions.filter((p) => s.has(p.ticket)) : [], ord: ctx ? ctx.orders.filter((o) => s.has(o.ticket)) : [] };
 }
 /** Validate, then open the confirmation window. Returns false when nothing was opened (trading off, no account). */
-function request(title: string, items: TradeItem[], texts: string[], pre?: (string | null)[]): boolean {
+function request(title: string, items: TradeItem[], texts: string[], pre?: (string | null)[], instant = false): boolean {
   if (!can() || !cfg() || !cfg()!.enabled) { toast('การส่งออเดอร์ปิดอยู่ — เปิดที่ ตั้งค่า → การเชื่อมต่อ', 'warn', 5000); return false; }
   if (!ctx) { toast('ยังไม่มีบัญชี MT5 ที่ต้องส่งออเดอร์ไป', 'warn', 4000); return false; }
   const c = cfg()!, snap = { positions: ctx.positions, orders: ctx.orders };
@@ -53,9 +54,29 @@ function request(title: string, items: TradeItem[], texts: string[], pre?: (stri
   if (!blocked && rows.some((r) => r.error)) blocked = `มี ${rows.filter((r) => r.error).length} ออเดอร์ไม่ผ่านการตรวจ — ไม่ส่งอะไรเลย แก้ก่อนแล้วลองใหม่`;
   if (!blocked && !ctx.demo && !c.live) blocked = 'บัญชีนี้เป็นบัญชีจริง — ยังไม่ได้อนุญาตให้ส่งออเดอร์ไปบัญชีจริง (ตั้งค่า → การเชื่อมต่อ)';
   const lots = Math.round(bound.items.reduce((a, it) => a + (it.op === 'open' ? it.vol : it.op === 'close' ? it.vol || it.posVol || 0 : 0), 0) * 100) / 100;
+  if (instant && !blocked) { void sendNow(title, bound.items, rows, ctx.acc); return true; }   // one-click: no window
   pending = blocked ? null : { items: bound.items, acc: ctx.acc };
   tradeModal.set({ title, account: ctx.name, demo: ctx.demo, rows, lots, blocked, phrase: null, state: blocked ? 'blocked' : 'confirm', summary: '' });
   return true;
+}
+/** one-click send (chart Buy/Sell panel): same checks as above already passed; the result is a toast, a failure also opens
+ *  the result window so the reason can be read. A second click while one is on its way is ignored (no double order). */
+let sending = false;
+async function sendNow(title: string, items: TradeItem[], rows: ConfirmRow[], acc: string): Promise<void> {
+  if (sending) { toast('กำลังส่งออเดอร์ก่อนหน้า — รอสักครู่', 'warn', 2500); return; }
+  sending = true;
+  let out = rows, ok = 0, failed = 0, unknown = 0, why = '';
+  try {
+    const r = await vcg.mt5Trade({ items, accounts: [acc] });
+    const a = r.accounts[0], by = new Map((a ? a.results : []).map((x) => [x.key, x]));
+    out = rows.map((row) => { const x = by.get(row.key); return { ...row, result: x ? { ok: x.ok, error: x.error, unknown: x.unknown, ticket: x.ticket } : { ok: false, error: (a && a.error) || 'ไม่มีผลตอบกลับ' } }; });
+  } catch (e: any) { out = rows.map((row) => ({ ...row, result: { ok: false, error: (e && e.message) || 'ส่งไม่สำเร็จ' } })); }
+  finally { sending = false; }
+  for (const x of out) { if (x.result?.ok) ok++; else if (x.result?.unknown) unknown++; else { failed++; why = why || x.result?.error || ''; } }
+  if (!failed && !unknown) { toast(`${title}: สำเร็จ${out.length > 1 ? ' ' + ok + ' ออเดอร์' : ''}${out[0]?.result?.ticket ? ' #' + out[0].result.ticket : ''}`, 'ok', 3500); return; }
+  const c = ctx, summary = `สำเร็จ ${ok} · ไม่สำเร็จ ${failed}${unknown ? ` · ไม่ทราบผล ${unknown} (ตรวจในรายการออเดอร์ของ MT5)` : ''}`;
+  toast(`${title}: ${failed ? 'ไม่สำเร็จ — ' + why : 'ไม่ทราบผล ตรวจใน MT5'}`, 'error', 6000);
+  tradeModal.set({ title, account: c ? c.name : acc, demo: !!(c && c.demo), rows: out, lots: 0, blocked: null, phrase: null, state: 'done', summary });
 }
 /** "ยืนยัน": send the one batch the window showed. Ignored while a send is running (no double submit). */
 async function confirm(phrase: string): Promise<void> {
@@ -124,7 +145,7 @@ function setSltp(inp: SltpInput): boolean {
   return request('ตั้ง SL/TP ที่เลือก', items, texts);
 }
 /** the order ticket: its orders (one or a ladder) go through the same confirmation */
-function open(items: TradeItem[], texts: string[]): boolean { return request(items.length > 1 ? `เปิด ${items.length} ออเดอร์` : 'เปิดออเดอร์', items, texts); }
+function open(items: TradeItem[], texts: string[], instant = false): boolean { return request(items.length > 1 ? `เปิด ${items.length} ออเดอร์` : 'เปิดออเดอร์', items, texts, undefined, instant); }
 // ------------------------------------------------------------ switches (Settings)
 /** the rules screen: resolves true only when the user accepts */
 function askTerms(): Promise<boolean> { tradeRules.set(true); return new Promise((res) => { rulesDone = res; }); }

@@ -105,6 +105,22 @@ module.exports = async function tradingScenario({ A, ipcMain, check, sleep }) {
     check('trading: 11 lots in one order is blocked', m && m.state === 'blocked' && /เกิน 10 lot/.test(m.text) && !m.confirm, m);
     await click('[data-trade-modal] [data-act=close]'); await sleep(150);
     check('trading: blocked limits send nothing', calls.length === 0, calls);
+    // 7b. one-click Buy | Sell on the chart (OneClick.svelte): confirm first by default; ⚡ sends at once through the same checks
+    const oc = await J(`(() => { const b = document.querySelector('[data-one-click]'); return { shown: !!b && !b.closest('.hidden'), buy: !!document.querySelector('[data-act=oc-buy]'), sell: !!document.querySelector('[data-act=oc-sell]') }; })()`);
+    check('trading: one-click Buy | Sell panel on the chart while trading is on', oc.shown && oc.buy && oc.sell, oc);
+    await setv('[data-one-click] input', '0.03'); await sleep(100);
+    await click('[data-act=oc-buy]'); await sleep(250);
+    m = await modal();
+    check('trading: one-click BUY (⚡ off) opens the confirmation with one market order', m && m.state === 'confirm' && m.rows === 1 && /Buy Market/.test(m.text) && /0\.03 lot/.test(m.text) && calls.length === 0, m);
+    await click('[data-trade-modal] [data-act=cancel]'); await sleep(150);
+    await js(`window.__c = window.confirm; window.confirm = () => true; true`);
+    await click('[data-act=oc-instant]'); await sleep(100);
+    await click('[data-act=oc-sell]'); await sleep(500);
+    check('trading: one-click SELL with ⚡ sends one open order at once, no window', calls.length === 1 && calls[0].items.length === 1 && calls[0].items[0].op === 'open' && calls[0].items[0].side === 'sell' && calls[0].items[0].vol === 0.03 && calls[0].items[0].type === 'market' && !(await modal()), calls);
+    await setv('[data-one-click] input', '11'); await sleep(100);
+    check('trading: one-click lot over the limit disables Buy/Sell', await J(`document.querySelector('[data-act=oc-buy]').disabled && document.querySelector('[data-act=oc-sell]').disabled`));
+    await setv('[data-one-click] input', '0.01'); await click('[data-act=oc-instant]'); await js(`window.confirm = window.__c; true`); await sleep(100);
+    calls.length = 0;
     // 7. order ticket: the same limits inline, and N=3 ladder → 3 orders in one confirmation
     await setv('[data-f=symbol]', 'XAUUSD'); await setv('[data-f=n]', 21); await sleep(150);
     check('trading ticket: 21 orders → inline error, send button off', await J(`/ไม่เกิน 20/.test((document.querySelector('[data-ticket-err]') || {}).textContent || '') && document.querySelector('[data-act=ticket-send]').disabled`));
