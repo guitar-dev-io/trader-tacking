@@ -557,9 +557,13 @@ function resetView(): void { const n = S.candles.length; chart.priceScale('right
 const RANGES: [string, number, number][] = [['1D', 1, 86400], ['5D', 2, 5 * 86400], ['1M', 3, 30 * 86400], ['3M', 4, 91 * 86400], ['6M', 4, 182 * 86400], ['1Y', 5, 365 * 86400], ['5Y', 6, 5 * 365 * 86400]];
 $('ranges').innerHTML = RANGES.map(([l]) => `<button data-r="${l}">${l}</button>`).join('') + '<span class="sep"></span>';
 let pendingSpan: number | null = null;
+// the picked range stays lit until the user pans/zooms the chart or picks a timeframe (renderTfs rebuilds #tfs, not this)
+const markRange = (r: string | null): void => qsa('#ranges button').forEach((x) => x.classList.toggle('active', (x as HTMLElement).dataset.r === r));
+for (const ev of ['wheel', 'pointerdown']) $('chart').addEventListener(ev, () => markRange(null), { passive: true });
+$('tfs').addEventListener('click', () => markRange(null));
 $('ranges').querySelectorAll('button').forEach((b: HTMLElement) => (b.onclick = () => {
   const [, type, span] = RANGES.find((r) => r[0] === b.dataset.r) as [string, number, number];
-  pendingSpan = span;
+  pendingSpan = span; markRange(b.dataset.r || null);
   if (S.tf !== type) { S.tf = type; store.set('tf', type); renderTfs(); loadChart(); } else applySpan();
 }));
 function applySpan(): void {
