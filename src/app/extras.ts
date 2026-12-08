@@ -123,23 +123,42 @@ vcg.onStatus(() => { if (S.source === 'demo') DEMO.connect(); });
 
 // ---------------------------------------------------------------- candle cache (IndexedDB)
 const CACHE = (() => {
+  // The connection is opened once and reused. Chromium can close it under us (storage pressure, a backing-store
+  // error, another context upgrading the version); a closed handle then throws "The database connection is closing"
+  // on every transaction() for the rest of the session. So: forget the handle when it closes, and if a transaction
+  // still hits a closed one, drop it and retry once on a fresh connection.
   let dbp: Promise<IDBDatabase> | null = null;
-  const db = () => dbp || (dbp = new Promise<IDBDatabase>((res, rej) => { const r = indexedDB.open('price-tracker', 1); r.onupgradeneeded = () => r.result.createObjectStore('candles'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
-  const key = () => `${S.source}|${S.symbol}|${S.tf}`;
-  async function get(k: string): Promise<{ saved: number; candles: any[] } | null> { const d = await db(); return new Promise((res) => { const q = d.transaction('candles').objectStore('candles').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); }
-  async function put(k: string, v: { saved: number; candles: any[] }) { const d = await db(); return new Promise((res) => { const t = d.transaction('candles', 'readwrite'); t.objectStore('candles').put(v, k); t.oncomplete = res; t.onerror = res; }); }
-  async function list(): Promise<{ key: string; saved: number }[]> {
+  const forget = (d?: IDBDatabase) => { if (d) { try { d.close(); } catch (_: any) { /* already closed */ } } dbp = null; };
+  const db = () => dbp || (dbp = new Promise<IDBDatabase>((res, rej) => {
+    const r = indexedDB.open('price-tracker', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('candles');
+    r.onsuccess = () => { const d = r.result; d.onclose = () => { if (dbp) dbp = null; }; d.onversionchange = () => forget(d); res(d); };
+    r.onerror = () => { dbp = null; rej(r.error); };
+  }));
+  const isClosed = (e: any) => !!e && (e.name === 'InvalidStateError' || /connection is clos/i.test(String(e.message)));
+  /** run fn with an open connection; one retry on a fresh connection if the cached one turned out to be closed */
+  async function withDb<T>(fn: (d: IDBDatabase) => Promise<T>): Promise<T> {
     const d = await db();
-    return new Promise((res) => {
+    try { return await fn(d); } catch (e: any) {
+      if (!isClosed(e)) throw e;
+      forget(d);
+      return fn(await db());
+    }
+  }
+  const key = () => `${S.source}|${S.symbol}|${S.tf}`;
+  function get(k: string): Promise<{ saved: number; candles: any[] } | null> { return withDb((d) => new Promise((res) => { const q = d.transaction('candles').objectStore('candles').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); })); }
+  function put(k: string, v: { saved: number; candles: any[] }) { return withDb((d) => new Promise((res) => { const t = d.transaction('candles', 'readwrite'); t.objectStore('candles').put(v, k); t.oncomplete = res; t.onerror = res; })); }
+  function list(): Promise<{ key: string; saved: number }[]> {
+    return withDb((d) => new Promise((res) => {
       const out: { key: string; saved: number }[] = [];
       const q = d.transaction('candles').objectStore('candles').openCursor();
       q.onsuccess = () => { const c = q.result; if (c) { out.push({ key: String(c.key), saved: (c.value && c.value.saved) || 0 }); c.continue(); } else res(out); };
       q.onerror = () => res(out);
-    });
+    }));
   }
   async function prune() {
     const del = pruneKeys(await list(), 60); if (!del.length) return;
-    const d = await db(); const t = d.transaction('candles', 'readwrite'); del.forEach((k) => t.objectStore('candles').delete(k));
+    await withDb(async (d) => { const t = d.transaction('candles', 'readwrite'); del.forEach((k) => t.objectStore('candles').delete(k)); });
   }
   return {
     list,

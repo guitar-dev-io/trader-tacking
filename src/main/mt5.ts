@@ -440,8 +440,10 @@ export interface LaunchPlan {
 /** Plan how to start MT5 with the EA already on a chart (MT5 "/config:" startup file).
  *  expertsDir: an MQL5/Experts folder from findExpertDirs. Returns null if the folder is not inside a Wine drive_c on macOS.
  *  macOS: MT5 is a Wine bottle, so we run the bottle's wine with WINEPREFIX; Windows runs the exe directly. */
-export function planLaunch({ expertsDir, platform, appBundles = [], symbol, period = 'M5', wineCandidates, account }:
+export function planLaunch({ expertsDir, platform, appBundles = [], symbol, period = 'M5', wineCandidates, account, wine: preferWine }:
   { expertsDir: string; platform: string; appBundles?: string[]; symbol?: string; period?: string; wineCandidates?: string[];
+    /** macOS: the wine to use when it exists (the app's own, see mt5-bottle.ts); otherwise it is looked up */
+    wine?: string | null;
     /** multi-account: per-account ini (config/pricetracker-<id>.ini) whose EA preset sets the EA port input */
     account?: Pick<Mt5Account, 'id' | 'port'> }): LaunchPlan | null {
   const dataDir = path.dirname(path.dirname(expertsDir));            // …/MetaTrader 5 (or Terminal/<id>)
@@ -461,7 +463,7 @@ export function planLaunch({ expertsDir, platform, appBundles = [], symbol, peri
   if (platform === 'darwin') {
     const i = expertsDir.indexOf(path.sep + 'drive_c' + path.sep); if (i < 0) return null;
     const prefix = expertsDir.slice(0, i), win = (f: string): string => 'C:' + f.slice(i + 8).split(path.sep).join('\\');
-    const wine = findWine({ appBundles, extra: wineCandidates });
+    const wine = (() => { if (preferWine) { try { if (fs.statSync(preferWine).isFile()) return preferWine; } catch (_) { /* gone: look it up */ } } return findWine({ appBundles, extra: wineCandidates }); })();
     if (!terminal || !wine) return { ...x, terminal, wine, ini, iniPath, missing: !terminal ? 'terminal64.exe' : 'wine' };
     // same WINEPREFIX as the running MT5: wine reuses its wineserver instead of starting a second one
     return { ...x, ini, iniPath, wine, env: { WINEPREFIX: prefix, WINEDEBUG: '-all' },

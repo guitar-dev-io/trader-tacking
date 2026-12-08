@@ -84,7 +84,7 @@ test('per-account plan inside a macOS Wine bottle: Windows paths for the ini, sa
   const p = mt5.planLaunch({ expertsDir: exp, platform: 'darwin', appBundles: [path.join(root, 'MetaTrader 5.app')], account: { id: 'a2', port: 7789 }, wineCandidates: [] });
   assert.equal(p.env.WINEPREFIX, path.join(root, 'bottle'));
   assert.deepEqual(p.launch.args, ['C:\\MT5-Accounts\\a2\\terminal64.exe', '/portable', '/config:C:\\MT5-Accounts\\a2\\config\\pricetracker-a2.ini']);
-  assert.deepEqual(A.minimized(p, 'darwin', false).args, ['start', '/min', 'C:\\MT5-Accounts\\a2\\terminal64.exe', '/portable']);
+  assert.deepEqual(A.minimized(p, 'darwin', false).args, ['explorer', '/desktop=' + A.MAC_DESKTOP, 'C:\\MT5-Accounts\\a2\\terminal64.exe', '/portable']);
   assert.equal(ACC.newAccountFolder({ platform: 'darwin', home: '/Users/x', sourceDir: path.join(root, 'bottle', 'drive_c', 'Program Files', 'MetaTrader 5'), id: 'a3' }), path.join(root, 'bottle', 'drive_c', 'MT5-Accounts', 'a3'));
   assert.equal(ACC.newAccountFolder({ platform: 'darwin', home: '/Users/x', sourceDir: '/Applications/X', id: 'a3' }), null, 'must be inside drive_c');
   assert.equal(ACC.newAccountFolder({ platform: 'win32', home: 'C:\\Users\\me', sourceDir: 'C:\\Program Files\\MT5', id: 'a2' }), path.join('C:\\Users\\me', 'MT5-Accounts', 'a2'));

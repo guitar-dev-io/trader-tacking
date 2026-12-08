@@ -96,7 +96,9 @@ export function makePaths(ctx: SetupCtx): Partial<Record<PathKey, SetupPath>> {
             ${ctx.win ? `<li>Windows 10/11 (64-bit): ดับเบิลคลิก <b>mt5setup.exe</b> → ถ้าขึ้น "Do you want to allow this app to make changes" กด <b>Yes</b></li>
             <li>หน้าติดตั้ง: กด <b>Next</b> (ไม่ต้องแก้อะไร) → รอโหลดไฟล์ 1–3 นาที → <b>Finish</b> · ถ้าโหลดจากเว็บโบรกเกอร์ ชื่อโปรแกรมอาจมีชื่อโบรกเกอร์นำหน้า ใช้ได้เหมือนกัน</li>
             <li>ไม่อยากติดตั้งลงเครื่อง: ใช้ <b>แบบ portable</b> ได้ — คัดลอกโฟลเดอร์ MT5 ไปไว้ที่อื่น (เช่น <code>C:\\MT5</code>) แล้วเปิด <code>terminal64.exe /portable</code> แอปเราหาเจอและเปิดแบบ portable ให้เอง</li>
-            <li>ถ้า Windows Defender / SmartScreen เตือน ให้ตรวจว่าโหลดจาก metatrader5.com หรือเว็บโบรกเกอร์จริง แล้วกด <b>More info → Run anyway</b></li>` : '<li>Mac: เปิดไฟล์ .pkg ติดตั้งตามขั้นตอน (MT5 บน Mac รันผ่าน Wine ครั้งแรกจะช้าหน่อย)</li>'}
+            <li>ถ้า Windows Defender / SmartScreen เตือน ให้ตรวจว่าโหลดจาก metatrader5.com หรือเว็บโบรกเกอร์จริง แล้วกด <b>More info → Run anyway</b></li>` : ctx.mobile ? '' : `<li>Mac — <b>ไม่ต้องลง MT5 เอง</b>: กดปุ่มนี้ แอปจะโหลด Wine + MT5 มาเก็บไว้ในตัวเอง (ประมาณ 300 MB, 5–15 นาที) แล้วเปิด MT5 ให้ login บัญชีโบรกเกอร์ 1 ครั้ง · หลังจากนั้นแอปเปิด/ปิด MT5 ให้เองในหน้าต่างเดียว
+              <br><button class="su-primary" data-act="mt5-bottle" ${ctx.busy ? 'disabled' : ''}>${ctx.busy ? 'กำลังติดตั้ง… (ดูความคืบหน้าในแท็บ Log)' : `${ICON.html('download', 18)}ติดตั้ง MT5 ในแอป`}</button>${runList(ctx)}</li>
+            <li>หรือใช้ MT5 ของ MetaQuotes: เปิดไฟล์ .pkg ติดตั้งตามขั้นตอน (MT5 บน Mac รันผ่าน Wine ครั้งแรกจะช้าหน่อย)</li>`}
             <li><b>เปิด MT5 อย่างน้อย 1 ครั้ง</b> ให้มันสร้างโฟลเดอร์ข้อมูลก่อน · ครั้งต่อไปแอปเปิด MT5 ให้เองแบบย่อหน้าต่าง</li>
           </ol>
           <p class="muted">แอปของเราอ่านราคาจาก MT5 ในเครื่องคุณ — ใช้ได้ทุกโบรกเกอร์ที่มี MT5 (ไม่ใช่ MT4)</p>` },

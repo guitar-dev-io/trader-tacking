@@ -26,6 +26,8 @@ import { runTrade } from './trade-run';
 import { TERMS_VERSION } from '../core/mt5-trade';
 import type { Mt5Account } from './mt5-accounts';
 import * as mt5Auto from './mt5-auto';
+import * as bottle from './mt5-bottle';
+import { Readable } from 'node:stream';
 import * as eaUpd from './ea-update';
 import { createJournal } from './journal-store';
 import type { Journal } from './journal-store';
@@ -33,7 +35,7 @@ import { createJournalNotes, fromDataUrl, positionsHook, sameSymbol } from './jo
 import type { JournalNotes } from './journal-notes';
 import * as JI from '../core/journal-insights';
 import * as J from '../core/journal';
-import type { AccountsView, DrawAccountResult, InvokeArgs, InvokeChannel, InvokeResult, JournalView, PositionsSnapshot, PushMap, SendMap } from './ipc';
+import type { AccountsView, DrawAccountResult, Mt5LaunchOptions, InvokeArgs, InvokeChannel, InvokeResult, JournalView, PositionsSnapshot, PushMap, SendMap } from './ipc';
 import type { LogEntry } from './types';
 import type { AccountStatus, AppStatus, ApiCmdResult, ChartMsg, ChartRequest, ClaudeSetupResult, LogLevel, McpEntry, NetLevel, NetReport, Quote, Settings, SettingsPatch, Step, StepsResult } from './types';
 
@@ -462,7 +464,7 @@ function expertsDirsOf(a: Mt5Account): string[] {
 /** planLaunch for one account: its folder + a per-account ini whose EA preset sets the EA port input. */
 function planFor(a: Mt5Account, o: { symbol?: string; period?: string } = {}): LaunchPlan | null {
   const dir = expertsDirsOf(a)[0]; if (!dir) return null;
-  return mt5mod.planLaunch({ expertsDir: dir, platform: process.platform, appBundles: mt5Bundles(), symbol: o.symbol, period: o.period || 'M5', account: a });
+  return mt5mod.planLaunch({ expertsDir: dir, platform: process.platform, appBundles: mt5Bundles(), symbol: o.symbol, period: o.period || 'M5', account: a, wine: settings.mt5.wine || null });
 }
 function writeStartFiles(plan: LaunchPlan): void {
   fs.mkdirSync(path.dirname(plan.iniPath), { recursive: true }); fs.writeFileSync(plan.iniPath, plan.ini);
@@ -484,7 +486,8 @@ function compileEA(plan: LaunchPlan, env: NodeJS.ProcessEnv): Promise<number | n
   return new Promise<number | null>((res) => { const p = spawn(c.cmd, c.args, { env }); const t = setTimeout(() => { try { p.kill(); } catch (_) { /* gone */ } res(-1); }, 90000); p.on('error', () => { clearTimeout(t); res(-2); }); p.on('exit', (code) => { clearTimeout(t); res(code); }); });
 }
 // One-click: copy the EA, compile it with MetaEditor, then start MT5 (of one account) with the EA already on a chart.
-handle('mt5-launch', async (_e, opt = {}) => {
+handle('mt5-launch', (_e, opt = {}) => launchWithEA(opt));
+async function launchWithEA(opt: Mt5LaunchOptions = {}): Promise<StepsResult> {
   const steps: Step[] = [], ok = (t: string): void => { steps.push({ ok: true, t }); }, bad = (t: string): void => { steps.push({ ok: false, t }); };
   const a = acct(opt.account) || primary();
   if (!a) { bad('ยังไม่มีบัญชี MT5 ในแอป'); return { ok: false, steps }; }
@@ -509,9 +512,66 @@ handle('mt5-launch', async (_e, opt = {}) => {
     if (ex5) ok('compile EA แล้ว' + (m ? ` (${m[0]})` : '')); else bad('ยังไม่เห็นไฟล์ .ex5 — MT5 จะ compile ให้ตอนเปิด หรือเปิด MetaEditor แล้วกด F7');
   }
   try { writeStartFiles(plan); } catch (e) { bad('เขียนไฟล์ตั้งค่าไม่ได้: ' + errMsg(e)); return { ok: false, steps }; }
-  try { const p = spawn(launch.cmd, launch.args, { env, detached: true, stdio: 'ignore' }); p.unref(); ok(`กำลังเปิด MT5 พร้อม EA (พอร์ต ${a.port})…`); }
+  // macOS: in front (the user may have to log in) but inside the app's one Wine desktop window, like auto-launch
+  const c = IS_MAC ? mt5Auto.startCmd(plan as LaunchPlan & { launch: NonNullable<LaunchPlan['launch']> }, process.platform, { withEA: true, min: false, desktop: settings.mt5.macDesktop !== false }) : { cmd: launch.cmd, args: launch.args };
+  try { const p = spawn(c.cmd, c.args, { env, detached: true, stdio: 'ignore' }); p.unref(); autoOf(a.id).launchedByApp = true; ok(`กำลังเปิด MT5 พร้อม EA (พอร์ต ${a.port})…`); }
   catch (e) { bad('เปิด MT5 ไม่ได้: ' + errMsg(e)); return { ok: false, steps }; }
   return { ok: true, steps };
+}
+// ---------------- macOS: the app's own Wine + MT5 (no MetaTrader 5.app needed) — see mt5-bottle.ts ----------------
+let bottleBusy = false;
+async function downloadTo(url: string, file: string, progress: (got: number, total: number) => void): Promise<void> {
+  const r = await enet.fetch(url, { redirect: 'follow' });
+  if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
+  const total = +(r.headers.get('content-length') || 0);
+  let got = 0;
+  await new Promise<void>((res, rej) => {
+    const out = fs.createWriteStream(file);
+    const src = Readable.fromWeb(r.body as any);
+    src.on('data', (b: Buffer) => { got += b.length; progress(got, total); });
+    src.on('error', rej); out.on('error', rej); out.on('finish', () => res());
+    src.pipe(out);
+  });
+}
+const bottleDeps: bottle.SetupDeps = {
+  download: downloadTo,
+  run: (cmd, args, env, timeoutMs) => new Promise((res) => {
+    let done = false, t: ReturnType<typeof setTimeout> | undefined;
+    const fin = (r: bottle.RunResult): void => { if (done) return; done = true; if (t) clearTimeout(t); res(r); };
+    const p = spawn(cmd, args, { env: { ...process.env, ...env }, stdio: 'ignore' });
+    if (timeoutMs) t = setTimeout(() => { try { p.kill(); } catch (_) { /* gone */ } fin({ code: null, timedOut: true }); }, timeoutMs);
+    p.on('error', () => fin({ code: -2 })); p.on('exit', (code) => fin({ code }));
+  }),
+  start: (cmd, args, env) => { const p = spawn(cmd, args, { env: { ...process.env, ...env }, detached: true, stdio: 'ignore' }); p.on('error', (e) => log.warn('mt5', 'เปิดโปรแกรมไม่ได้: ' + e.message)); p.unref(); },
+  progress: (t) => { log.info('mt5', 'MT5 ในแอป: ' + t); send('mt5-auto', { state: 'setup', text: t }); },
+  sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+};
+handle('mt5-bottle-setup', async () => {
+  if (!IS_MAC) return { ok: false, steps: [{ ok: false, t: 'ใช้ได้เฉพาะบน Mac — บน Windows ติดตั้ง MT5 ตามปกติ' }] };
+  if (bottleBusy) return { ok: false, steps: [{ ok: false, t: 'กำลังติดตั้งอยู่แล้ว' }] };
+  bottleBusy = true;
+  try {
+    const r = await bottle.runSetup({ userData: app.getPath('userData'), arch: process.arch, wine: settings.mt5.wine, deps: bottleDeps });
+    if (!r.ok || !r.wine || !r.installDir) return { ok: false, steps: r.steps };
+    settings.mt5.wine = r.wine; settings.mt5.bottle = r.prefix;
+    // account #1 (or the primary one) now runs the app's own MT5; a fresh MT5 has no EA on a chart yet
+    const a = primary() || settings.accounts[0];
+    if (a && a.mt5Folder !== r.installDir) {
+      settings.accounts = settings.accounts.map((x) => (x.id === a.id ? { ...x, mt5Folder: r.installDir as string, autoLaunch: true, eaSeen: false } : x));
+      log.info('mt5', `บัญชี "${a.nickname}" ใช้ MT5 ในแอปแล้ว: ${r.installDir}`);
+    }
+    saveSettings(); sendAccounts();
+    if (!a) return { ok: true, steps: r.steps };
+    const l = await launchWithEA({ account: a.id, force: true });
+    return { ok: l.ok, steps: [...r.steps, ...l.steps, ...(l.ok ? [{ ok: true, t: 'login บัญชีโบรกเกอร์ในหน้าต่าง MT5 ที่เปิดขึ้นมา (ครั้งแรกครั้งเดียว) — หลังจากนั้นแอปเปิด/ซ่อน MT5 ให้เอง' }] : [])] };
+  } catch (e) { return { ok: false, steps: [{ ok: false, t: 'ติดตั้งไม่สำเร็จ: ' + errMsg(e) }] }; }
+  finally { bottleBusy = false; }
+});
+handle('mt5-bottle-status', () => {
+  const p = bottle.bottlePaths(app.getPath('userData'));
+  return { mac: IS_MAC, wine: bottle.isFile(settings.mt5.wine) ? settings.mt5.wine as string : null, prefix: bottle.prefixReady(p) ? p.prefix : null,
+    installed: bottle.isFile(p.terminal), installDir: p.installDir, busy: bottleBusy,
+    inUse: settings.accounts.some((a) => a.mt5Folder === p.installDir) };
 });
 // External sites shown inside the app (their own pages, nothing copied): currently Forex Factory.
 const SITE_HOSTS = /^(www\.)?forexfactory\.com$/i;
@@ -653,7 +713,7 @@ function readyPlan(a: Mt5Account, withEA: boolean): ReadyPlan | null {
 function launchAccount(a: Mt5Account, { withEA, min }: { withEA: boolean; min: boolean }): boolean {
   const s = autoOf(a.id), plan = readyPlan(a, withEA);
   if (!plan) { if (!s.noPlan) { s.noPlan = true; log.warn('mt5', `เปิด MT5 ของ "${a.nickname}" ไม่ได้: หาโปรแกรม MT5 ไม่เจอ`); } return false; }
-  const c = mt5Auto.startCmd(plan, process.platform, { withEA, min });
+  const c = mt5Auto.startCmd(plan, process.platform, { withEA, min, desktop: settings.mt5.macDesktop !== false });
   s.tries.push(Date.now()); s.launching = true; s.launchedByApp = true;
   log.info('mt5', `เปิด MT5 "${a.nickname}" (พอร์ต ${a.port})${min ? ' แบบย่อหน้าต่าง' : ''}${withEA ? ' พร้อมติด EA' : ''}`, { cmd: c.cmd, args: c.args });
   try { const p = spawn(c.cmd, c.args, { env: { ...process.env, ...c.env }, detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: !!c.verbatim }); p.on('error', (e) => log.warn('mt5', 'เปิด MT5 ไม่ได้: ' + e.message)); p.unref(); }
@@ -900,6 +960,7 @@ handle('set-settings', (_e, s) => {
   if (s.mt5 && typeof s.mt5.autoUpdateEA === 'boolean') settings.mt5.autoUpdateEA = s.mt5.autoUpdateEA;
   if (s.mt5 && typeof s.mt5.autoLaunch === 'boolean') settings.mt5.autoLaunch = s.mt5.autoLaunch;
   if (s.mt5 && typeof s.mt5.closeOnQuit === 'boolean') settings.mt5.closeOnQuit = s.mt5.closeOnQuit;
+  if (s.mt5 && typeof s.mt5.macDesktop === 'boolean') settings.mt5.macDesktop = s.mt5.macDesktop;
   // the port field of the settings form = account #1's port (other accounts: Settings → MT5 accounts)
   const mt5Port = s.mt5 && s.mt5.port != null ? +s.mt5.port : 0, first = settings.accounts[0];
   if (mt5Port && first && mt5Port !== first.port) {

@@ -45,6 +45,8 @@ const api = {
   mt5InstallEA: () => invoke('mt5-install-ea'),
   mt5EASource: () => invoke('mt5-ea-source'),
   mt5Launch: (o?: InvokeArgs<'mt5-launch'>[0]) => invoke('mt5-launch', o),
+  mt5BottleSetup: () => invoke('mt5-bottle-setup'),
+  mt5BottleStatus: () => invoke('mt5-bottle-status'),
   openSite: (url: string) => invoke('open-site', url),
   onMt5Auto: (cb: (d: PushMap['mt5-auto']) => void) => on('mt5-auto', cb),
   mt5AutoNow: () => invoke('mt5-auto-now'),

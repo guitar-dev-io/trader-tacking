@@ -50,6 +50,7 @@ export interface TradeReply { accounts: TradeAccountResult[] }
 export interface Mt5EaInfo { bundled: number | null; running: number | null; auto: boolean }
 export interface SaveFileOptions { title: string; defaultName: string; content: string; ext: string; filterName: string }
 export interface OpenFileOptions { title: string; ext: string; filterName: string }
+export interface Mt5BottleStatus { mac: boolean; wine: string | null; prefix: string | null; installed: boolean; installDir: string; busy: boolean; inUse: boolean }
 export interface Mt5LaunchOptions { symbol?: string; period?: string; force?: boolean; /** account id (default: the primary account) */ account?: string }
 
 /** window → main, request/response (ipcRenderer.invoke ↔ ipcMain.handle): [args, result] */
@@ -64,6 +65,9 @@ export interface InvokeMap {
   'mt5-install-ea': [[], { installed: string[]; failed: string[] }];
   'mt5-ea-source': [[], string];
   'mt5-launch': [[opt?: Mt5LaunchOptions], StepsResult];
+  /** macOS: download Wine + MT5 into the app and switch the primary account to it (long: minutes) */
+  'mt5-bottle-setup': [[], StepsResult];
+  'mt5-bottle-status': [[], Mt5BottleStatus];
   'open-site': [[url: string], boolean | 'external'];
   'mt5-auto-now': [[], boolean];
   'mt5-update-ea': [[account?: string], StepsResult];
@@ -137,7 +141,7 @@ export interface PushMap {
   'net': NetReport;
   'logs': LogEntry[];
   'api-cmd': ApiCmd;
-  'mt5-auto': { state: 'launching' };
+  'mt5-auto': { state: 'launching' } | { state: 'setup'; text: string };
   'ea-update': EaUpdateEvent;
   'journal-changed': null;
   /** a position just closed (seen through the positions push) → offer to tag it */

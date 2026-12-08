@@ -21,9 +21,11 @@ test('auto-launch: cooldown 45 s between tries, gives up after 3 in an hour', ()
   assert.equal(A.decide({ ...base, tries: [base.now - 300e3, base.now - 200e3, base.now - 100e3] }).why, 'gave-up');
   assert.equal(A.decide({ ...base, tries: [base.now - 7200e3, base.now - 7100e3, base.now - 100e3] }).act, 'launch');
 });
-test('minimized start command: wine start /min on macOS, cmd start /min on Windows; config only with EA', () => {
+test('minimized start command: one wine virtual desktop on macOS (start /min when off), cmd start /min on Windows; config only with EA', () => {
   const mac = { launch: { cmd: '/Applications/MetaTrader 5.app/Contents/SharedSupport/wine/bin/wine', args: ['C:\\Program Files\\MetaTrader 5\\terminal64.exe', '/portable', '/config:C:\\x.ini'] }, env: { WINEPREFIX: '/p' } };
-  assert.deepEqual(A.minimized(mac, 'darwin', false).args, ['start', '/min', 'C:\\Program Files\\MetaTrader 5\\terminal64.exe', '/portable']);
+  assert.deepEqual(A.minimized(mac, 'darwin', false).args, ['explorer', '/desktop=' + A.MAC_DESKTOP, 'C:\\Program Files\\MetaTrader 5\\terminal64.exe', '/portable']);
+  assert.deepEqual(A.minimized(mac, 'darwin', false, false).args, ['start', '/min', 'C:\\Program Files\\MetaTrader 5\\terminal64.exe', '/portable']);
+  assert.deepEqual(A.startCmd(mac, 'darwin', { withEA: false, min: false }).args.slice(0, 2), ['explorer', '/desktop=' + A.MAC_DESKTOP], 'a new account (in front) joins the same desktop');
   assert.deepEqual(A.minimized(mac, 'darwin', true).args.slice(-1), ['/config:C:\\x.ini']);
   assert.equal(A.minimized(mac, 'darwin', false).env.WINEPREFIX, '/p');
   const win = { launch: { cmd: 'C:\\Program Files\\MetaTrader 5\\terminal64.exe', args: ['/config:C:\\Program Files\\MetaTrader 5\\config\\a.ini'] }, env: {} };

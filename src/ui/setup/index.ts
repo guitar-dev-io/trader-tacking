@@ -35,6 +35,14 @@ async function act(a: string) {
     if (!vcg.mt5InstallEA) { toast('ใช้ได้เฉพาะแอปบนคอม', 'warn'); return; }
     const r = await vcg.mt5InstallEA();
     toast(r.installed.length ? 'คัดลอก EA ลง MT5 แล้ว' : 'ไม่พบ MT5 ในเครื่อง — เปิด MT5 1 ครั้งก่อน', r.installed.length ? 'ok' : 'warn', 6000);
+  } else if (a === 'mt5-bottle') {
+    if (!vcg.mt5BottleSetup) { toast('ต้องอัปเดตแอปบนคอมเป็นเวอร์ชันล่าสุด', 'warn'); return; }
+    if (S.source !== 'mt5') setSource('mt5');
+    view!.setRun(true);
+    let lastRun: any;
+    try { lastRun = await vcg.mt5BottleSetup(); } catch (e: any) { lastRun = { ok: false, steps: [{ ok: false, t: String(e.message || e) }] }; }
+    view!.setRun(false, lastRun);
+    toast(lastRun.ok ? 'ติดตั้ง MT5 ในแอปแล้ว — login บัญชีในหน้าต่าง MT5' : 'ยังไม่สำเร็จ — ดูรายการในคู่มือ', lastRun.ok ? 'ok' : 'warn', 8000);
   } else if (a === 'mt5-launch') {
     if (!vcg.mt5Launch) { toast('ต้องอัปเดตแอปบนคอมเป็นเวอร์ชันล่าสุด', 'warn'); return; }
     if (S.source !== 'mt5') setSource('mt5');

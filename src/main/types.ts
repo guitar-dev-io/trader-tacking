@@ -29,6 +29,12 @@ export interface Mt5Settings {
   autoLaunch: boolean;
   closeOnQuit: boolean;
   eaSeen: boolean;
+  /** macOS: run MT5 inside one Wine virtual desktop window (one Dock icon) instead of one icon per Windows process; default on */
+  macDesktop?: boolean;
+  /** macOS: the app's own Wine (mt5-bottle.ts) — used for every MT5 it starts; unset = look for MetaQuotes' / system wine */
+  wine?: string;
+  /** macOS: the app's own Wine bottle (WINEPREFIX) once set up */
+  bottle?: string;
 }
 /** Sending orders to MT5 (EA ≥ 1.10). Everything is off by default: `enabled` unlocks demo accounts (and needs the rules accepted: `terms` = the
  *  TERMS_VERSION the user accepted, 0 = never), `live` additionally unlocks real-money accounts, `maxExposure` = most lots open at once (0 = no limit). */
@@ -70,7 +76,7 @@ export interface SettingsPatch {
   webhook?: Partial<WebhookSettings>;
   telegram?: Partial<TelegramSettings>;
   net?: Partial<NetSettings>;
-  mt5?: Partial<Pick<Mt5Settings, 'autoUpdateEA' | 'autoLaunch' | 'closeOnQuit'>> & { port?: number | string };
+  mt5?: Partial<Pick<Mt5Settings, 'autoUpdateEA' | 'autoLaunch' | 'closeOnQuit' | 'macDesktop'>> & { port?: number | string };
   openAtLogin?: boolean;
 }
 

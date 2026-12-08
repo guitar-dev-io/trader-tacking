@@ -35,7 +35,10 @@ THEME.onChange(syncThemeBtn);
 syncThemeBtn();
 
 // ---- MT5 auto-launch + EA auto-update messages from the main process
-if (vcg.onMt5Auto) vcg.onMt5Auto((m: any) => { if (m && m.state === 'launching') toast('กำลังเปิด MT5 ให้อัตโนมัติ (ย่อหน้าต่าง) — รอสักครู่', 'info', 6000); });
+if (vcg.onMt5Auto) vcg.onMt5Auto((m: any) => {
+  if (m && m.state === 'launching') toast('กำลังเปิด MT5 ให้อัตโนมัติ — รอสักครู่', 'info', 6000);
+  else if (m && m.state === 'setup') toast('MT5 ในแอป: ' + m.text, 'info', 5000);
+});
 if (vcg.onEAUpdate) vcg.onEAUpdate((d: any) => {
   toast(d.msg + (d.manual ? ' · การตั้งค่า → แหล่งราคา → MT5 → "เปิด MetaEditor"' : ''), d.state === 'ok' ? 'ok' : d.state === 'fail' ? 'warn' : 'info', d.state === 'start' ? 6000 : 12000);
   if (d.state !== 'start') SETTINGS.eaInfo();
