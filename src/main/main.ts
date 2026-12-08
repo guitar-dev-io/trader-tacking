@@ -667,8 +667,22 @@ function hooksFor(id: string): Mt5Hooks {
       });
       sendAccounts();
     },
-    disconnect: () => { accPositions[id] = null; if (isPrim()) primaryHooks?.disconnect?.(); else journalOf(id).onDisconnect(); primaryChanged(); sendAccounts(); },
+    disconnect: () => { accPositions[id] = null; if (isPrim()) primaryHooks?.disconnect?.(); else journalOf(id).onDisconnect(); primaryChanged(); sendAccounts(); setTimeout(() => logMt5Tail(id), 3000); },
   };
+}
+/** After the EA drops: copy the end of MT5's own logs (terminal journal + Experts log) into the app log, so the reason
+ *  (EA removed, chart closed, socket error, …) is visible in the app's Log tab without opening MT5. Portable folders only. */
+function logMt5Tail(id: string): void {
+  const a = acct(id); if (!a || !a.mt5Folder || isConn(id)) return;
+  const newest = (dir: string): string | null => {
+    try { const f = fs.readdirSync(dir).filter((n) => /\.log$/i.test(n)).map((n) => ({ n, t: fs.statSync(path.join(dir, n)).mtimeMs })).sort((x, y) => y.t - x.t)[0]; return f ? path.join(dir, f.n) : null; } catch (_) { return null; }
+  };
+  const read = (f: string): string => { const b = fs.readFileSync(f); return (b[0] === 0xff && b[1] === 0xfe) || b.indexOf(0) >= 0 ? b.toString('utf16le').replace(/^\uFEFF/, '') : b.toString('utf8'); };
+  for (const [what, dir] of [['Journal', path.join(a.mt5Folder, 'logs')], ['Experts', path.join(a.mt5Folder, 'MQL5', 'Logs')]] as const) {
+    const f = newest(dir); if (!f) continue;
+    try { const lines = read(f).split(/\r?\n/).filter((l) => l.trim()).slice(-25); log.warn('mt5', `MT5 ${what} (ท้ายไฟล์ ${path.basename(f)}) หลัง EA หลุด`, lines.join('\n')); }
+    catch (e) { log.warn('mt5', `อ่าน log ของ MT5 (${what}) ไม่ได้: ` + errMsg(e)); }
+  }
 }
 /** One link per enabled account; restarts a link whose port changed (or all with `force`). */
 function syncBridges(force = false): void {
@@ -745,6 +759,8 @@ function mt5AutoStart(): void {
   if (first && settings.mt5.eaSeen && !first.eaSeen && !first.mt5Folder) { settings.accounts = ACC.updateAccount(settings.accounts, first.id, { eaSeen: true }); saveSettings(); }
   if (AUTO.timer) clearInterval(AUTO.timer);
   AUTO.started = Date.now(); AUTO.timer = setInterval(() => { void mt5AutoCheck(); }, 5000);
+  // still not connected a while after start: show why from MT5's own logs (see logMt5Tail)
+  setTimeout(() => { for (const a of enabledAccounts()) logMt5Tail(a.id); }, 90000);
 }
 function mt5AutoQuit(): void {
   if (AUTO.timer) clearInterval(AUTO.timer);
