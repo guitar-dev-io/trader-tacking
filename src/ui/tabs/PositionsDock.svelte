@@ -45,6 +45,21 @@
   const pts = (p: any) => { if (p.dg == null) return null; const d = (p.side === 'buy' ? p.price - p.open : p.open - p.price) * 10 ** p.dg; return Math.round(d); };
   const age = (t: number) => { const m = Math.max(0, Math.floor((Date.now() / 1000 - t) / 60)); return m < 60 ? m + ' น.' : m < 1440 ? Math.floor(m / 60) + ' ชม.' : Math.floor(m / 1440) + ' วัน'; };
   const close = (e: MouseEvent, ticket: number) => { e.stopPropagation(); tradeSel.set([ticket]); ui.trading?.closeSelected(); };
+  // SL/TP edit in place (trading on): click the cell, type a price, Enter = the usual confirmation window (app/trading.ts
+  // setSltp: blank keeps the other value, 0 removes). Esc or leaving the box cancels.
+  let edit: { t: number; k: 'sl' | 'tp' } | null = $state(null), val = $state('');
+  const startEdit = (e: MouseEvent, t: number, k: 'sl' | 'tp', cur: number) => { if (!tOn) return; e.stopPropagation(); edit = { t, k }; val = cur > 0 ? String(cur) : ''; };
+  const isEdit = (t: number, k: 'sl' | 'tp') => !!edit && edit.t === t && edit.k === k;
+  function commit() {
+    if (!edit) return;
+    const { t, k } = edit, x = val.trim(); edit = null;
+    if (!x) return;
+    tradeSel.set([t]);
+    ui.trading?.setSltp({ sl: k === 'sl' ? x : '', tp: k === 'tp' ? x : '', mode: 'abs' });
+  }
+  const keys = (e: KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } else if (e.key === 'Escape') { e.preventDefault(); edit = null; } };
+  const focus = (el: HTMLInputElement) => { el.focus(); el.select(); };
+  const EDIT_TIP = 'คลิกเพื่อแก้ · Enter = ยืนยันก่อนส่ง · 0 = ลบ · Esc = ยกเลิก';
 
   const TH = 'h-6 px-2 text-[11px] font-normal';
   const TD = 'px-2 py-[3px]';
@@ -76,7 +91,11 @@
                 <Table.Cell class="{TD} font-medium">{p.s}</Table.Cell><Table.Cell class="{TD} text-muted-foreground">{p.ticket}</Table.Cell><Table.Cell class="{TD} text-muted-foreground">{age(p.time)}</Table.Cell>
                 <Table.Cell class="{TD} font-medium {p.side === 'buy' ? 'text-up' : 'text-down'}">{p.side === 'buy' ? 'Buy' : 'Sell'}</Table.Cell>
                 <Table.Cell class="{TD} text-right">{p.vol}</Table.Cell><Table.Cell class="{TD} text-right">{px(p.open, p.dg)}</Table.Cell>
-                <Table.Cell class="{TD} text-right {p.sl > 0 ? '' : 'text-warn'}" title={p.sl > 0 ? '' : 'ไม่ได้ตั้ง Stop Loss'}>{px(p.sl, p.dg)}</Table.Cell><Table.Cell class="{TD} text-right">{px(p.tp, p.dg)}</Table.Cell>
+                {#each ['sl', 'tp'] as const as k}{@const cur = k === 'sl' ? p.sl : p.tp}
+                  <Table.Cell class={cn(TD, 'text-right', k === 'sl' && !(p.sl > 0) && 'text-warn', tOn && 'pos-dock-edit cursor-text hover:underline hover:decoration-dotted')} data-edit={k} title={tOn ? EDIT_TIP : k === 'sl' && !(p.sl > 0) ? 'ไม่ได้ตั้ง Stop Loss' : ''} onclick={(e: MouseEvent) => startEdit(e, p.ticket, k, cur)}>
+                    {#if isEdit(p.ticket, k)}<input use:focus class="h-5 w-20 rounded border border-primary bg-background px-1 text-right text-[12px] text-foreground outline-none" inputmode="decimal" placeholder={k.toUpperCase()} aria-label={`${k.toUpperCase()} ของ #${p.ticket}`} bind:value={val} onkeydown={keys} onblur={() => (edit = null)} onclick={(e) => e.stopPropagation()} />{:else}{px(cur, p.dg)}{/if}
+                  </Table.Cell>
+                {/each}
                 <Table.Cell class="{TD} text-right">{px(p.price, p.dg)}</Table.Cell><Table.Cell class="{TD} text-right text-muted-foreground">{p.swap ? fmtMoney(p.swap, C) : '—'}</Table.Cell>
                 <Table.Cell class="{TD} text-right font-semibold {cls(n)}">{fmtMoney(n, C, { sign: true })}</Table.Cell><Table.Cell class="{TD} text-right {cls(d ?? 0)}">{d ?? '—'}</Table.Cell>
                 {#if tOn}<Table.Cell class="{TD} w-[1%]"><Button size="xs" variant="ghost" class="h-5 px-1.5 text-muted-foreground hover:text-down" title="ปิดไม้นี้ (ต้องยืนยันก่อนส่ง)" aria-label={`ปิด ${p.s} #${p.ticket}`} onclick={(e: MouseEvent) => close(e, p.ticket)}><Icon name="x" size={12} /></Button></Table.Cell>{/if}
@@ -86,7 +105,11 @@
               <Table.Row class="pos-dock-row cursor-pointer border-border/50 text-muted-foreground hover:bg-hover" data-state={v.same(o.s) ? 'selected' : undefined} data-ticket={o.ticket} onclick={() => onRow(o.s)}>
                 <Table.Cell class="{TD} font-medium text-foreground">{o.s}</Table.Cell><Table.Cell class={TD}>{o.ticket}</Table.Cell><Table.Cell class={TD}>{age(o.time)}</Table.Cell>
                 <Table.Cell class="{TD} {/^buy/.test(o.type) ? 'text-up' : 'text-down'}">{ORD[o.type] || o.type}</Table.Cell>
-                <Table.Cell class="{TD} text-right">{o.vol}</Table.Cell><Table.Cell class="{TD} text-right">{o.price}</Table.Cell><Table.Cell class="{TD} text-right">{o.sl > 0 ? o.sl : '—'}</Table.Cell><Table.Cell class="{TD} text-right">{o.tp > 0 ? o.tp : '—'}</Table.Cell>
+                <Table.Cell class="{TD} text-right">{o.vol}</Table.Cell><Table.Cell class="{TD} text-right">{o.price}</Table.Cell>{#each ['sl', 'tp'] as const as k}{@const cur = k === 'sl' ? o.sl : o.tp}
+                  <Table.Cell class={cn(TD, 'text-right', tOn && 'pos-dock-edit cursor-text hover:underline hover:decoration-dotted')} data-edit={k} title={tOn ? EDIT_TIP : ''} onclick={(e: MouseEvent) => startEdit(e, o.ticket, k, cur)}>
+                    {#if isEdit(o.ticket, k)}<input use:focus class="h-5 w-20 rounded border border-primary bg-background px-1 text-right text-[12px] text-foreground outline-none" inputmode="decimal" placeholder={k.toUpperCase()} aria-label={`${k.toUpperCase()} ของ #${o.ticket}`} bind:value={val} onkeydown={keys} onblur={() => (edit = null)} onclick={(e) => e.stopPropagation()} />{:else}{cur > 0 ? cur : '—'}{/if}
+                  </Table.Cell>
+                {/each}
                 <Table.Cell class="{TD} text-right" colspan={4}>รอเข้าราคา</Table.Cell>
                 {#if tOn}<Table.Cell class="{TD} w-[1%]"><Button size="xs" variant="ghost" class="h-5 px-1.5 hover:text-down" title="ยกเลิกออเดอร์นี้ (ต้องยืนยันก่อนส่ง)" aria-label={`ยกเลิก ${o.s} #${o.ticket}`} onclick={(e: MouseEvent) => close(e, o.ticket)}><Icon name="x" size={12} /></Button></Table.Cell>{/if}
               </Table.Row>
