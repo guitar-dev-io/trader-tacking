@@ -39,6 +39,8 @@
  * in src/ui/chrome/*.ts) */
 @source '../ui/chrome/*.{ts,svelte}';
 @source '../chart/drawings-transfer.ts';
+/* class-name constants shared by a page's components (e.g. pages/journal/ui.ts: the segmented tabs' "on" look) */
+@source '../pages/**/ui.ts';
 
 /* `mobile:` = the phone / tablet app build (body.mobile) */
 @custom-variant mobile (&:where(body.mobile *));
