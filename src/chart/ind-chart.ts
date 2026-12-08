@@ -329,6 +329,9 @@ export function indOverlay(): IndOverlay {
 
 // ---------------------------------------------------------------- legend
 let lastParam: any = null, legendTimer: number | null = null;
+// a live feed re-renders the legend on every tick: while a button is held down there it waits (a row replaced between
+// mousedown and mouseup never gets its click, so ✕ / eye / ⚙ did nothing on a busy chart)
+let legendHeld = false, legendPending = false;
 const vfmt = (d: IndicatorDef | undefined, v: number): string => {
   if (!d || d.placement === 'overlay' || d.format === 'price') return fmt(v);
   if (d.format === 'volume') return Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : Math.abs(v) >= 1e4 ? (v / 1e3).toFixed(1) + 'K' : v.toFixed(0);
@@ -355,6 +358,7 @@ function legendValues(ind: Ind, d: IndicatorDef | undefined, param: any): string
 }
 export function renderLegend(param?: any): void {
   if (param !== undefined) lastParam = param;
+  if (legendHeld) { legendPending = true; return; }
   const el = $('legend'), main = H?.main();
   let bar: { open: number; high: number; low: number; close: number } | null = null;
   if (param && param.time != null && main) {
@@ -376,7 +380,7 @@ export function renderLegend(param?: any): void {
     if (!isC && !d) continue;
     const err = isC && customOut.get(ind.id)?.error ? `<span class="err" title="${esc(customOut.get(ind.id)?.error)}">${ICON.html('triangle-alert', 12)}error</span>` : '';
     const badges = (d && d.repaints ? `<span class="${LEGEND_BADGE}" title="ค่าย้อนหลังของตัวนี้เปลี่ยนได้เมื่อมีแท่งใหม่ (วาดใหม่) — อย่าใช้ทดสอบย้อนหลัง">วาดใหม่</span>` : '') +
-      (d && d.volume ? (noVol ? `<span class="${LEGEND_BADGE} warn" title="แหล่งราคานี้ไม่ส่งวอลุ่มมา">ไม่มีวอลุ่ม</span>` : S.source === 'mt5' ? '<span class="${LEGEND_BADGE}" title="MT5 ส่ง tick volume (จำนวนครั้งที่ราคาเปลี่ยน) ไม่ใช่ปริมาณซื้อขายจริง">tick vol</span>' : '') : '') +
+      (d && d.volume ? (noVol ? `<span class="${LEGEND_BADGE} warn" title="แหล่งราคานี้ไม่ส่งวอลุ่มมา">ไม่มีวอลุ่ม</span>` : S.source === 'mt5' ? `<span class="${LEGEND_BADGE}" title="MT5 ส่ง tick volume (จำนวนครั้งที่ราคาเปลี่ยน) ไม่ใช่ปริมาณซื้อขายจริง">tick vol</span>` : '') : '') +
       (d && d.secondary && !(secondary.get(ind.id)?.candles.length) ? `<span class="${LEGEND_BADGE} warn" title="กำลังโหลดราคาของอีก symbol">รอข้อมูล</span>` : '');
     const g = ind.pane && d && d.placement === 'pane' ? order.indexOf(ind.pane) : -1;
     const mv = g >= 0 && order.length > 1 ? `<button data-act="up" title="ย้ายหน้าต่างขึ้น" aria-label="ย้ายหน้าต่างขึ้น" ${g === 0 ? 'disabled' : ''}>${ICON.svg('arrow-up', 13)}</button><button data-act="down" title="ย้ายหน้าต่างลง" aria-label="ย้ายหน้าต่างลง" ${g === order.length - 1 ? 'disabled' : ''}>${ICON.svg('arrow-down', 13)}</button>` : '';
@@ -519,6 +523,9 @@ export function initIndicators(host: Host): void {
   });
   // pane separators dragged → keep the heights
   $('chart').addEventListener('pointerup', () => { if (H.chart.panes().length > 1) setTimeout(savePaneSizes, 0); });
+  $('legend').addEventListener('pointerdown', (e: PointerEvent) => { if ((tgt(e) as HTMLElement).closest('button')) legendHeld = true; });
+  const release = (): void => { if (!legendHeld) return; setTimeout(() => { legendHeld = false; if (legendPending) { legendPending = false; renderLegend(); } }, 0); };   // after the click has fired
+  for (const ev of ['pointerup', 'pointercancel', 'blur'] as const) window.addEventListener(ev, release, true);
   $('legend').addEventListener('click', (e: MouseEvent) => {
     const b = (tgt(e) as HTMLElement).closest('button') as HTMLButtonElement | null; if (!b || b.disabled) return;
     const id = +((b.closest('.ind') as HTMLElement).dataset.id as string);

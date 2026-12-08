@@ -78,6 +78,19 @@ module.exports = async function indicatorsScenario({ A, ipcMain, check, sleep })
   check('indicators: two RSIs share one pane', pn.shared && pn.merged === pn.before - 1, pn);
   check('indicators: pane reorder from the legend', pn.o1.indexOf(pn.o2[0]) > 0 && JSON.stringify(pn.o1) !== JSON.stringify(pn.o2), pn);
   check('indicators: hide keeps the legend row and removes its pane; show; remove', pn.hidden.flag && pn.hidden.series === 0 && pn.hidden.row && pn.hidden.panes === pn.merged - 1 && pn.shown === 1 && pn.gone && pn.after === pn.merged - 1, pn);
+  // a live feed redraws the legend on every tick: a real click on ✕ must still remove the indicator when a redraw lands
+  // between mousedown and mouseup (it used to replace the button, so the click never fired)
+  {
+    const id = await J(`const a = PT.IND_CHART.addIndicator({ type: 'volume' }); await w(200); return a.id;`);
+    const b = await J(`const e = document.querySelector('#legend .ind[data-id="${id}"] [data-act=del]'); const r = e.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };`);
+    const w0 = A.w.webContents;
+    w0.sendInputEvent({ type: 'mouseMove', x: b.x, y: b.y });
+    w0.sendInputEvent({ type: 'mouseDown', x: b.x, y: b.y, button: 'left', clickCount: 1 }); await sleep(60);
+    await J(`for (let k = 0; k < 3; k++) { PT.IND_CHART.build(); await w(20); } return true;`);   // ticks while the button is held
+    w0.sendInputEvent({ type: 'mouseUp', x: b.x, y: b.y, button: 'left', clickCount: 1 }); await sleep(300);
+    const r = await J(`return { gone: !PT.S.inds.some((i) => i.id === ${id}), row: !!document.querySelector('#legend .ind[data-id="${id}"]') };`);
+    check('indicators: a real click on the legend ✕ removes it even while live ticks redraw the legend', r.gone && !r.row, { id, b, ...r });
+  }
   // resize: a dragged separator's heights are kept
   const rs = await J(`const ps = PT.chart.panes(); ps[1].setHeight(200); await w(60); document.getElementById('chart').dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); await w(60);
     return PT.store.get('inds.panes', null);`);
