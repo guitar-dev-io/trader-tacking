@@ -4,6 +4,7 @@
   --surface: #1c2030; --surface-2: #151924; --hover: #252a3d; --text-2: #b2b5be; --strong: #ffffff; --tint: #ffffff12;
   --ok-bg: #0f2a26; --ok-fg: #5fd3c4; --warn-bg: #2a2412; --warn-fg: #f5c46b; --bad-bg: #2d1616; --bad-fg: #ff8a80;
   --info-bg: #14203a; --link: #82aaff; --accent-line: #2f4a9a; --shadow: #000a;
+  color-scheme: dark; --pt-chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237d8495' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 [data-theme="light"] {
   --bg: #ffffff; --panel: #f7f8fa; --line: #e0e3eb; --text: #131722; --muted: #6a6d78;
@@ -11,6 +12,7 @@
   --surface: #f0f3fa; --surface-2: #ffffff; --hover: #e3e8f4; --text-2: #434651; --strong: #000000; --tint: #0000000d;
   --ok-bg: #e3f5f1; --ok-fg: #057a68; --warn-bg: #fff4dc; --warn-fg: #8a5a00; --bad-bg: #fde8e8; --bad-fg: #c62828;
   --info-bg: #eaf0ff; --link: #1e53e5; --accent-line: #9db5ff; --shadow: #0f172a26;
+  color-scheme: light; --pt-chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236a6d78' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 [data-theme="contrast"] {
   --bg: #000000; --panel: #000000; --line: #6b7080; --text: #ffffff; --muted: #c4c8d2;
@@ -18,6 +20,7 @@
   --surface: #0d0d0d; --surface-2: #000000; --hover: #262626; --text-2: #e6e6e6; --strong: #ffffff; --tint: #ffffff1f;
   --ok-bg: #002e25; --ok-fg: #4dffd2; --warn-bg: #332700; --warn-fg: #ffd54f; --bad-bg: #3a0000; --bad-fg: #ff9e9e;
   --info-bg: #001a4d; --link: #8fb4ff; --accent-line: #6f9bff; --shadow: #000;
+  color-scheme: dark; --pt-chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c4c8d2' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 [data-theme="contrast"] button, [data-theme="contrast"] select, [data-theme="contrast"] input { border-color: var(--line); }
 [data-theme="contrast"] :focus-visible { outline: 2px solid #ffff00 !important; outline-offset: 2px; }

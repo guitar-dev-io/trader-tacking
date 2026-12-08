@@ -11,6 +11,7 @@
   import { store } from '../../app/app-core';
   import { cn } from '../../lib/utils';
   import { Button } from '../../lib/components/ui/button';
+  import * as Table from '../../lib/components/ui/table';
 
   let { onRow }: { onRow: (sym: string) => void } = $props();
   const ORD: Record<string, string> = { buy_limit: 'Buy Limit', sell_limit: 'Sell Limit', buy_stop: 'Buy Stop', sell_stop: 'Sell Stop', buy_stop_limit: 'Buy Stop Limit', sell_stop_limit: 'Sell Stop Limit' };
@@ -44,8 +45,8 @@
   const age = (t: number) => { const m = Math.max(0, Math.floor((Date.now() / 1000 - t) / 60)); return m < 60 ? m + ' น.' : m < 1440 ? Math.floor(m / 60) + ' ชม.' : Math.floor(m / 1440) + ' วัน'; };
   const close = (e: MouseEvent, ticket: number) => { e.stopPropagation(); tradeSel.set([ticket]); ui.trading?.closeSelected(); };
 
-  const TH = 'px-2 py-1 text-left font-normal text-muted-foreground whitespace-nowrap';
-  const TD = 'px-2 py-[3px] whitespace-nowrap tabular-nums';
+  const TH = 'h-6 px-2 text-[11px] font-normal';
+  const TD = 'px-2 py-[3px]';
 </script>
 
 {#if pos.length || ord.length}
@@ -59,35 +60,35 @@
     </button>
     {#if open}
       <div class="min-h-0 flex-1 overflow-auto">
-        <table class="w-full border-collapse">
-          <thead class="sticky top-0 bg-card"><tr class="border-b border-border">
-            <th class={TH}>Symbol</th><th class={TH}>#</th><th class={TH}>เวลา</th><th class={TH}>ประเภท</th><th class="{TH} text-right">Lot</th>
-            <th class="{TH} text-right">ราคาเปิด</th><th class="{TH} text-right">SL</th><th class="{TH} text-right">TP</th><th class="{TH} text-right">ราคาตอนนี้</th>
-            <th class="{TH} text-right">Swap</th><th class="{TH} text-right">กำไร</th><th class="{TH} text-right">pts</th>{#if tOn}<th class={TH}></th>{/if}
-          </tr></thead>
-          <tbody>
+        <Table.Root wrap={false} class="text-[12px]">
+          <Table.Header class="sticky top-0 z-1 bg-card"><Table.Row class="hover:bg-transparent">
+            <Table.Head class={TH}>Symbol</Table.Head><Table.Head class={TH}>#</Table.Head><Table.Head class={TH}>เวลา</Table.Head><Table.Head class={TH}>ประเภท</Table.Head><Table.Head class="{TH} text-right">Lot</Table.Head>
+            <Table.Head class="{TH} text-right">ราคาเปิด</Table.Head><Table.Head class="{TH} text-right">SL</Table.Head><Table.Head class="{TH} text-right">TP</Table.Head><Table.Head class="{TH} text-right">ราคาตอนนี้</Table.Head>
+            <Table.Head class="{TH} text-right">Swap</Table.Head><Table.Head class="{TH} text-right">กำไร</Table.Head><Table.Head class="{TH} text-right">pts</Table.Head>{#if tOn}<Table.Head class={TH}></Table.Head>{/if}
+          </Table.Row></Table.Header>
+          <Table.Body>
             {#each pos as p (p.ticket)}{@const n = p.profit + p.swap}{@const d = pts(p)}
-              <tr class={cn('pos-dock-row cursor-pointer border-b border-border/50 hover:bg-hover', v.same(p.s) && 'bg-muted')} data-ticket={p.ticket} onclick={() => onRow(p.s)}>
-                <td class="{TD} font-medium">{p.s}</td><td class="{TD} text-muted-foreground">{p.ticket}</td><td class="{TD} text-muted-foreground">{age(p.time)}</td>
-                <td class="{TD} font-medium {p.side === 'buy' ? 'text-up' : 'text-down'}">{p.side === 'buy' ? 'Buy' : 'Sell'}</td>
-                <td class="{TD} text-right">{p.vol}</td><td class="{TD} text-right">{px(p.open, p.dg)}</td>
-                <td class="{TD} text-right {p.sl > 0 ? '' : 'text-warn'}" title={p.sl > 0 ? '' : 'ไม่ได้ตั้ง Stop Loss'}>{px(p.sl, p.dg)}</td><td class="{TD} text-right">{px(p.tp, p.dg)}</td>
-                <td class="{TD} text-right">{px(p.price, p.dg)}</td><td class="{TD} text-right text-muted-foreground">{p.swap ? fmtMoney(p.swap, C) : '—'}</td>
-                <td class="{TD} text-right font-semibold {cls(n)}">{fmtMoney(n, C, { sign: true })}</td><td class="{TD} text-right {cls(d ?? 0)}">{d ?? '—'}</td>
-                {#if tOn}<td class="{TD} w-[1%]"><Button size="xs" variant="ghost" class="h-5 px-1.5 text-muted-foreground hover:text-down" title="ปิดไม้นี้ (ต้องยืนยันก่อนส่ง)" aria-label={`ปิด ${p.s} #${p.ticket}`} onclick={(e: MouseEvent) => close(e, p.ticket)}><Icon name="x" size={12} /></Button></td>{/if}
-              </tr>
+              <Table.Row class="pos-dock-row cursor-pointer border-border/50 hover:bg-hover" data-state={v.same(p.s) ? 'selected' : undefined} data-ticket={p.ticket} onclick={() => onRow(p.s)}>
+                <Table.Cell class="{TD} font-medium">{p.s}</Table.Cell><Table.Cell class="{TD} text-muted-foreground">{p.ticket}</Table.Cell><Table.Cell class="{TD} text-muted-foreground">{age(p.time)}</Table.Cell>
+                <Table.Cell class="{TD} font-medium {p.side === 'buy' ? 'text-up' : 'text-down'}">{p.side === 'buy' ? 'Buy' : 'Sell'}</Table.Cell>
+                <Table.Cell class="{TD} text-right">{p.vol}</Table.Cell><Table.Cell class="{TD} text-right">{px(p.open, p.dg)}</Table.Cell>
+                <Table.Cell class="{TD} text-right {p.sl > 0 ? '' : 'text-warn'}" title={p.sl > 0 ? '' : 'ไม่ได้ตั้ง Stop Loss'}>{px(p.sl, p.dg)}</Table.Cell><Table.Cell class="{TD} text-right">{px(p.tp, p.dg)}</Table.Cell>
+                <Table.Cell class="{TD} text-right">{px(p.price, p.dg)}</Table.Cell><Table.Cell class="{TD} text-right text-muted-foreground">{p.swap ? fmtMoney(p.swap, C) : '—'}</Table.Cell>
+                <Table.Cell class="{TD} text-right font-semibold {cls(n)}">{fmtMoney(n, C, { sign: true })}</Table.Cell><Table.Cell class="{TD} text-right {cls(d ?? 0)}">{d ?? '—'}</Table.Cell>
+                {#if tOn}<Table.Cell class="{TD} w-[1%]"><Button size="xs" variant="ghost" class="h-5 px-1.5 text-muted-foreground hover:text-down" title="ปิดไม้นี้ (ต้องยืนยันก่อนส่ง)" aria-label={`ปิด ${p.s} #${p.ticket}`} onclick={(e: MouseEvent) => close(e, p.ticket)}><Icon name="x" size={12} /></Button></Table.Cell>{/if}
+              </Table.Row>
             {/each}
             {#each ord as o (o.ticket)}
-              <tr class={cn('pos-dock-row cursor-pointer border-b border-border/50 text-muted-foreground hover:bg-hover', v.same(o.s) && 'bg-muted')} data-ticket={o.ticket} onclick={() => onRow(o.s)}>
-                <td class="{TD} font-medium text-foreground">{o.s}</td><td class={TD}>{o.ticket}</td><td class={TD}>{age(o.time)}</td>
-                <td class="{TD} {/^buy/.test(o.type) ? 'text-up' : 'text-down'}">{ORD[o.type] || o.type}</td>
-                <td class="{TD} text-right">{o.vol}</td><td class="{TD} text-right">{o.price}</td><td class="{TD} text-right">{o.sl > 0 ? o.sl : '—'}</td><td class="{TD} text-right">{o.tp > 0 ? o.tp : '—'}</td>
-                <td class="{TD} text-right" colspan="4">รอเข้าราคา</td>
-                {#if tOn}<td class="{TD} w-[1%]"><Button size="xs" variant="ghost" class="h-5 px-1.5 hover:text-down" title="ยกเลิกออเดอร์นี้ (ต้องยืนยันก่อนส่ง)" aria-label={`ยกเลิก ${o.s} #${o.ticket}`} onclick={(e: MouseEvent) => close(e, o.ticket)}><Icon name="x" size={12} /></Button></td>{/if}
-              </tr>
+              <Table.Row class="pos-dock-row cursor-pointer border-border/50 text-muted-foreground hover:bg-hover" data-state={v.same(o.s) ? 'selected' : undefined} data-ticket={o.ticket} onclick={() => onRow(o.s)}>
+                <Table.Cell class="{TD} font-medium text-foreground">{o.s}</Table.Cell><Table.Cell class={TD}>{o.ticket}</Table.Cell><Table.Cell class={TD}>{age(o.time)}</Table.Cell>
+                <Table.Cell class="{TD} {/^buy/.test(o.type) ? 'text-up' : 'text-down'}">{ORD[o.type] || o.type}</Table.Cell>
+                <Table.Cell class="{TD} text-right">{o.vol}</Table.Cell><Table.Cell class="{TD} text-right">{o.price}</Table.Cell><Table.Cell class="{TD} text-right">{o.sl > 0 ? o.sl : '—'}</Table.Cell><Table.Cell class="{TD} text-right">{o.tp > 0 ? o.tp : '—'}</Table.Cell>
+                <Table.Cell class="{TD} text-right" colspan={4}>รอเข้าราคา</Table.Cell>
+                {#if tOn}<Table.Cell class="{TD} w-[1%]"><Button size="xs" variant="ghost" class="h-5 px-1.5 hover:text-down" title="ยกเลิกออเดอร์นี้ (ต้องยืนยันก่อนส่ง)" aria-label={`ยกเลิก ${o.s} #${o.ticket}`} onclick={(e: MouseEvent) => close(e, o.ticket)}><Icon name="x" size={12} /></Button></Table.Cell>{/if}
+              </Table.Row>
             {/each}
-          </tbody>
-        </table>
+          </Table.Body>
+        </Table.Root>
       </div>
     {/if}
   </div>

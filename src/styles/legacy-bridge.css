@@ -22,7 +22,6 @@ button:focus-visible {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
-input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 button:disabled { opacity: .5; cursor: default; }
 button.primary { box-shadow: 0 1px 2px 0 rgb(0 0 0 / .1); }
 button.primary:hover { background: color-mix(in srgb, var(--accent) 90%, #000); border-color: color-mix(in srgb, var(--accent) 90%, #000); }
@@ -31,3 +30,23 @@ button.primary:hover { background: color-mix(in srgb, var(--accent) 90%, #000); 
 
 /* the side-panel tabs: shadcn "line" tabs */
 
+
+/* plain controls built in HTML strings / Svelte without the components: the same look as Checkbox and NativeSelect.
+ * The open option list is the system's own, themed by `color-scheme` (style.css), so it stays dark in dark mode. */
+select:not([data-slot]) {
+  appearance: none; -webkit-appearance: none; cursor: pointer; padding-right: 26px;
+  background-image: var(--pt-chev); background-repeat: no-repeat; background-position: right 8px center; background-size: 13px;
+}
+select:not([data-slot]) > option { background: var(--panel); color: var(--text); }
+input[type=checkbox]:not([data-slot]), input[type=radio]:not([data-slot]) {
+  appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 16px; height: 16px; margin: 0; padding: 0;
+  vertical-align: -3px; cursor: pointer; border: 1px solid var(--line); border-radius: 4px;
+  background: color-mix(in srgb, var(--line) 30%, transparent); box-shadow: 0 1px 2px 0 rgb(0 0 0 / .05);
+  transition: background-color .12s, border-color .12s, box-shadow .12s;
+}
+input[type=radio]:not([data-slot]) { border-radius: 50%; }
+input[type=checkbox]:not([data-slot]):checked, input[type=radio]:not([data-slot]):checked { background: var(--accent); border-color: var(--accent); }
+input[type=checkbox]:not([data-slot]):checked::after { content: ''; position: absolute; inset: 0; background: #fff; mask: var(--pt-check) center / 12px no-repeat; -webkit-mask: var(--pt-check) center / 12px no-repeat; }
+input[type=radio]:not([data-slot]):checked::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: #fff; }
+input[type=checkbox]:not([data-slot]):disabled, input[type=radio]:not([data-slot]):disabled { opacity: .5; cursor: not-allowed; }
+input[type=checkbox]:not([data-slot]):focus-visible, input[type=radio]:not([data-slot]):focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
