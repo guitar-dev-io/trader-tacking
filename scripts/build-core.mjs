@@ -56,7 +56,7 @@ export async function buildCore({ quiet = false } = {}) {
 //  • price-tracker-mcp.js — the Claude MCP server (standalone, no dependencies; run with ELECTRON_RUN_AS_NODE=1)
 //  • logger, api, mt5, mt5-accounts, mt5-auto, journal-store, ea-update, notify, trade-run — the same modules on their own, for the unit tests
 // (no VCG WebTrader window or scripts: the desktop app reads prices from MT5 only)
-export const MAIN_ENTRIES = ['main', 'preload', 'logger', 'api', 'mt5', 'mt5-accounts', 'mt5-auto', 'journal-store', 'journal-notes', 'ea-update', 'notify', 'trade-run'];
+export const MAIN_ENTRIES = ['main', 'preload', 'logger', 'api', 'mt5', 'mt5-accounts', 'mt5-auto', 'mt5-bottle', 'journal-store', 'journal-notes', 'ea-update', 'notify', 'trade-run'];
 /** @param {import('esbuild').BuildOptions} common */
 async function buildMain(common) {
   const out = path.join(root, 'gen', 'main');
