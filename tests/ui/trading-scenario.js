@@ -119,6 +119,13 @@ module.exports = async function tradingScenario({ A, ipcMain, check, sleep }) {
     check('trading: one-click SELL with ⚡ sends one open order at once, no window', calls.length === 1 && calls[0].items.length === 1 && calls[0].items[0].op === 'open' && calls[0].items[0].side === 'sell' && calls[0].items[0].vol === 0.03 && calls[0].items[0].type === 'market' && !(await modal()), calls);
     await setv('[data-one-click] input', '11'); await sleep(100);
     check('trading: one-click lot over the limit disables Buy/Sell', await J(`document.querySelector('[data-act=oc-buy]').disabled && document.querySelector('[data-act=oc-sell]').disabled`));
+    await setv('[data-one-click] input', '0.0x5a,b'); await sleep(100);
+    const lv = await J(`document.querySelector('[data-one-click] input').value`);
+    check('trading: one-click lot box takes only a number (letters dropped, comma → point, 2 decimals)', lv === '0.05', lv);
+    await click('[data-act=oc-fold]'); await sleep(150);
+    const fd = await J(`({ panel: !!document.querySelector('[data-one-click]'), tab: !!document.querySelector('[data-act=oc-open]') })`);
+    await click('[data-act=oc-open]'); await sleep(150);
+    check('trading: one-click panel folds to a small tab and opens again', !fd.panel && fd.tab && await J(`!!document.querySelector('[data-one-click]')`), fd);
     await setv('[data-one-click] input', '0.01'); await click('[data-act=oc-instant]'); await js(`window.confirm = window.__c; true`); await sleep(100);
     calls.length = 0;
     // 7. order ticket: the same limits inline, and N=3 ladder → 3 orders in one confirmation
