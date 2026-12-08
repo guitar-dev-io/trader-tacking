@@ -555,7 +555,9 @@ function resetView(): void { const n = S.candles.length; chart.priceScale('right
 
 // ---------------------------------------------------------------- bottom bar: ranges, timezone, sessions, scale
 const RANGES: [string, number, number][] = [['1D', 1, 86400], ['5D', 2, 5 * 86400], ['1M', 3, 30 * 86400], ['3M', 4, 91 * 86400], ['6M', 4, 182 * 86400], ['1Y', 5, 365 * 86400], ['5Y', 6, 5 * 365 * 86400]];
-$('ranges').innerHTML = RANGES.map(([l]) => `<button data-r="${l}">${l}</button>`).join('') + '<span class="sep"></span>';
+// "ช่วง" tells these apart from the timeframe buttons above (both have a "1D"): a range zooms to that much history
+$('ranges').innerHTML = '<span class="mr-1 text-[11px] text-muted-foreground" title="ช่วงเวลาที่แสดงบนกราฟ (ไม่ใช่ขนาดแท่งเทียน)">ช่วง</span>'
+  + RANGES.map(([l]) => `<button data-r="${l}" title="แสดง ${l} ล่าสุด">${l}</button>`).join('') + '<span class="sep"></span>';
 let pendingSpan: number | null = null;
 // the picked range stays lit until the user pans/zooms the chart or picks a timeframe (renderTfs rebuilds #tfs, not this)
 const markRange = (r: string | null): void => qsa('#ranges button').forEach((x) => x.classList.toggle('active', (x as HTMLElement).dataset.r === r));
