@@ -18,6 +18,17 @@ export const WINE_BUILDS: WineBuild[] = [
     url: 'https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.23/wine-devel-11.23-macos-x64.tar.xz',
     sha256: '65b8b5c9a3efce2c9048e3f1210d2e16800266fd641b4ed608a74332fad23a40' },
 ];
+/** Windows Python + the MetaTrader5 package, installed into the bottle for the Python bridge (mt5/pt_bridge.py), which
+ *  stands in for the EA: no EA on a chart, no WebRequest / algo trading setting. python.org publishes only an MD5 for
+ *  the embeddable zip; the wheels are checked by their PyPI sha256. */
+export interface PyFile { url: string; md5?: string; sha256?: string }
+export const PY_EMBED: PyFile = { url: 'https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip', md5: '6d9aa08531d48fcc261ba667e2df17c4' };
+export const PY_WHEELS: PyFile[] = [
+  { url: 'https://files.pythonhosted.org/packages/c5/46/2d85a3ea15a93123e6b4c49ff600e59c0bb9d0c3fc84462091595b76d8ff/metatrader5-5.0.6231-cp311-cp311-win_amd64.whl',
+    sha256: '1e0fb5e43437f426be3e5aef614f6798a918377db4cdb380593a66d1908f918d' },
+  { url: 'https://files.pythonhosted.org/packages/c5/31/7fc6239c12bce7e931463251cca4426c465e1876ba3cc785402ef4dd8f4e/numpy-2.4.6-cp311-cp311-win_amd64.whl',
+    sha256: '1e254a00cdf42b1e4d5b3d68d33af63268d41340d8885df2ab6470f2e1500147' },
+];
 /** MetaQuotes' own installer (the one metatrader5.com links to). */
 export const MT5_SETUP_URL = 'https://download.terminal.free/cdn/web/metaquotes.ltd/mt5/mt5setup.exe';
 
@@ -25,11 +36,15 @@ export interface BottlePaths {
   root: string; prefix: string; driveC: string; wineRoot: string; downloads: string;
   /** MT5 install folder inside the bottle (portable: the data lives here too) */
   installDir: string; terminal: string;
+  /** Windows Python for the bridge (C:\\PriceTracker\\python) */
+  pyDir: string; python: string; bridge: string;
 }
 export function bottlePaths(userData: string): BottlePaths {
   const root = path.join(userData, 'mt5'), prefix = path.join(root, 'bottle'), driveC = path.join(prefix, 'drive_c');
   const installDir = path.join(driveC, 'Program Files', 'MetaTrader 5');
-  return { root, prefix, driveC, wineRoot: path.join(root, 'wine'), downloads: path.join(root, 'downloads'), installDir, terminal: path.join(installDir, 'terminal64.exe') };
+  const pyDir = path.join(driveC, 'PriceTracker', 'python');
+  return { root, prefix, driveC, wineRoot: path.join(root, 'wine'), downloads: path.join(root, 'downloads'), installDir, terminal: path.join(installDir, 'terminal64.exe'),
+    pyDir, python: path.join(pyDir, 'python.exe'), bridge: path.join(pyDir, 'pt_bridge.py') };
 }
 /** Windows path of a file inside the bottle (C:\…). null when it is not inside drive_c. */
 export function winPath(p: BottlePaths, file: string): string | null {
@@ -64,6 +79,21 @@ export function wineIn(dir: string): string | null {
 export const isFile = (f: string | null | undefined): f is string => { if (!f) return false; try { return fs.statSync(f).isFile(); } catch (_) { return false; } };
 /** The bottle has been initialised by wineboot. */
 export const prefixReady = (p: BottlePaths): boolean => isFile(path.join(p.prefix, 'system.reg')) && fs.existsSync(p.driveC);
+/** Python + the MetaTrader5 package are in the bottle. */
+export const pyReady = (p: BottlePaths): boolean => isFile(p.python) && isFile(path.join(p.pyDir, 'Lib', 'site-packages', 'MetaTrader5', '__init__.py'));
+/** The embeddable Python ignores site-packages until its ._pth file lists it and enables `import site`. */
+export function pthWithSite(txt: string): string {
+  const lines = txt.split(/\r?\n/).filter((l) => l !== '');
+  const out = lines.map((l) => (/^#\s*import site\s*$/.test(l) ? 'import site' : l));
+  if (!out.some((l) => /^Lib[\\/]site-packages$/i.test(l.trim()))) out.splice(Math.max(0, out.findIndex((l) => l === 'import site')), 0, 'Lib\\site-packages');
+  if (!out.includes('import site')) out.push('import site');
+  return out.join('\r\n') + '\r\n';
+}
+/** The Python bridge command (Windows paths inside the bottle). */
+export function bridgeArgs(p: BottlePaths, o: { port: number; hide: boolean }): string[] {
+  return [winPath(p, p.python) as string, winPath(p, p.bridge) as string, '--port', String(o.port), '--terminal', winPath(p, p.terminal) as string, '--portable',
+    ...(o.hide ? ['--hide'] : []), '--log', winPath(p, path.join(p.installDir, 'logs', 'pt_bridge.log')) as string];
+}
 
 // ------------------------------------------------------------------------------------------------ the work (impure)
 export interface RunResult { code: number | null; timedOut?: boolean }
@@ -79,15 +109,45 @@ export interface SetupDeps {
 }
 export interface SetupResult { ok: boolean; steps: { ok: boolean; t: string }[]; wine?: string; prefix?: string; installDir?: string }
 
-export async function sha256File(file: string): Promise<string> {
-  return new Promise((res, rej) => { const h = crypto.createHash('sha256'); fs.createReadStream(file).on('data', (d) => h.update(d)).on('error', rej).on('end', () => res(h.digest('hex'))); });
+export async function sha256File(file: string, algo = 'sha256'): Promise<string> {
+  return new Promise((res, rej) => { const h = crypto.createHash(algo); fs.createReadStream(file).on('data', (d) => h.update(d)).on('error', rej).on('end', () => res(h.digest('hex'))); });
+}
+/** Download one pinned file and check it; returns the local path or throws with a reason. */
+async function fetchChecked(d: SetupDeps, f: PyFile, dir: string): Promise<string> {
+  const file = path.join(dir, decodeURIComponent(path.basename(new URL(f.url).pathname)));
+  const want = f.sha256 ? ['sha256', f.sha256] : f.md5 ? ['md5', f.md5] : null;
+  if (!want) throw new Error('no checksum for ' + f.url);
+  if (isFile(file) && (await sha256File(file, want[0] as string)) === want[1]) return file;
+  await d.download(f.url, file + '.part', () => {});
+  fs.renameSync(file + '.part', file);
+  if ((await sha256File(file, want[0] as string)) !== want[1]) { try { fs.unlinkSync(file); } catch (_) { /* gone */ } throw new Error(path.basename(file) + ': checksum ไม่ตรง'); }
+  return file;
+}
+/** Python + MetaTrader5 package into the bottle (unzip only: the embeddable Python has no pip). */
+export async function setupPython(p: BottlePaths, d: SetupDeps, o: { embed?: PyFile; wheels?: PyFile[] } = {}): Promise<{ ok: boolean; t: string }> {
+  if (pyReady(p)) return { ok: true, t: 'มี Python ในแอปอยู่แล้ว' };
+  fs.mkdirSync(p.downloads, { recursive: true }); fs.mkdirSync(p.pyDir, { recursive: true });
+  try {
+    d.progress('กำลังโหลด Python สำหรับตัวเชื่อม MT5…');
+    const zip = await fetchChecked(d, o.embed || PY_EMBED, p.downloads);
+    if ((await d.run('/usr/bin/unzip', ['-o', '-q', zip, '-d', p.pyDir], {}, 5 * 60e3)).code !== 0) return { ok: false, t: 'แตกไฟล์ Python ไม่สำเร็จ' };
+    const pth = fs.readdirSync(p.pyDir).find((n) => /^python\d+\._pth$/i.test(n));
+    if (pth) fs.writeFileSync(path.join(p.pyDir, pth), pthWithSite(fs.readFileSync(path.join(p.pyDir, pth), 'utf8')));
+    const site = path.join(p.pyDir, 'Lib', 'site-packages'); fs.mkdirSync(site, { recursive: true });
+    for (const w of o.wheels || PY_WHEELS) {
+      d.progress('กำลังโหลด ' + path.basename(new URL(w.url).pathname).split('-').slice(0, 2).join(' ') + '…');
+      const f = await fetchChecked(d, w, p.downloads);
+      if ((await d.run('/usr/bin/unzip', ['-o', '-q', f, '-d', site], {}, 5 * 60e3)).code !== 0) return { ok: false, t: 'แตกไฟล์ ' + path.basename(f) + ' ไม่สำเร็จ' };
+    }
+  } catch (e: any) { return { ok: false, t: 'ติดตั้ง Python ไม่สำเร็จ: ' + (e && e.message) }; }
+  return pyReady(p) ? { ok: true, t: 'ติดตั้ง Python + MetaTrader5 package ในแอปแล้ว' } : { ok: false, t: 'ติดตั้ง Python แล้วแต่หา MetaTrader5 package ไม่เจอ' };
 }
 const mb = (n: number): string => (n / 1048576).toFixed(0);
 export const wineEnv = (p: BottlePaths): Record<string, string> => ({ WINEPREFIX: p.prefix, WINEDEBUG: '-all', WINEARCH: 'win64' });
 
 /** Set up (or finish setting up) the app's own Wine + MT5. Safe to run again: done steps are skipped.
  *  `wine`: a wine binary already chosen (settings) — used as is when it exists. */
-export async function runSetup(o: { userData: string; arch: string; wine?: string | null; deps: SetupDeps; builds?: WineBuild[] }): Promise<SetupResult> {
+export async function runSetup(o: { userData: string; arch: string; wine?: string | null; deps: SetupDeps; builds?: WineBuild[]; py?: { embed?: PyFile; wheels?: PyFile[] } }): Promise<SetupResult> {
   const p = bottlePaths(o.userData), d = o.deps, steps: SetupResult['steps'] = [];
   const ok = (t: string): void => { steps.push({ ok: true, t }); d.progress(t); }, bad = (t: string): SetupResult => { steps.push({ ok: false, t }); d.progress(t); return { ok: false, steps }; };
   for (const dir of [p.root, p.wineRoot, p.downloads]) fs.mkdirSync(dir, { recursive: true });
@@ -149,5 +209,10 @@ export async function runSetup(o: { userData: string; arch: string; wine?: strin
     try { fs.unlinkSync(setup); } catch (_) { /* keep */ }
     ok('ติดตั้ง MT5 ในแอปแล้ว');
   } else ok('มี MT5 ในแอปอยู่แล้ว');
+
+  // 4) Python bridge (no EA needed)
+  const py = await setupPython(p, d, o.py);
+  if (!py.ok) return bad(py.t);
+  ok(py.t);
   return { ok: true, steps, wine, prefix: p.prefix, installDir: p.installDir };
 }

@@ -39,7 +39,20 @@ test('runSetup: downloads + verifies wine, makes the bottle, installs MT5, then 
     start: (cmd, args) => { calls.push(['start', ...args]); fs.mkdirSync(p.installDir, { recursive: true }); fs.writeFileSync(p.terminal, ''); },
     progress: () => {}, sleep: async () => {},
   };
-  const r = await B.runSetup({ userData: ud, arch: 'arm64', deps, builds: [build] });
+  const pyBody = 'py', pySum = crypto.createHash('sha256').update(pyBody).digest('hex');
+  const py = { embed: { url: 'https://e/python-embed.zip', sha256: pySum }, wheels: [{ url: 'https://e/metatrader5-x.whl', sha256: pySum }] };
+  const dl = deps.download, run = deps.run;
+  deps.download = async (url, file, pr) => (url.startsWith('https://e/') ? (calls.push(['dl', url]), fs.writeFileSync(file, pyBody)) : dl(url, file, pr));
+  deps.run = async (cmd, args, env) => {
+    if (cmd === '/usr/bin/unzip') {
+      const dest = args[args.indexOf('-d') + 1];
+      if (/python-embed/.test(args[2])) { fs.writeFileSync(path.join(dest, 'python.exe'), ''); fs.writeFileSync(path.join(dest, 'python311._pth'), 'python311.zip\r\n.\r\n#import site\r\n'); }
+      else { fs.mkdirSync(path.join(dest, 'MetaTrader5'), { recursive: true }); fs.writeFileSync(path.join(dest, 'MetaTrader5', '__init__.py'), ''); }
+      calls.push(['unzip', path.basename(args[2])]); return { code: 0 };
+    }
+    return run(cmd, args, env);
+  };
+  const r = await B.runSetup({ userData: ud, arch: 'arm64', deps, builds: [build], py });
   assert.equal(r.ok, true, JSON.stringify(r.steps));
   assert.equal(r.installDir, p.installDir);
   assert.ok(r.wine.endsWith(path.join('wine', 'bin', 'wine')));
@@ -47,7 +60,9 @@ test('runSetup: downloads + verifies wine, makes the bottle, installs MT5, then 
   assert.ok(calls.some((c) => c[0] === 'wineserver' && c[1] === '-k'), 'closes the MT5 the installer opened');
   // second run: everything there → no downloads
   calls.length = 0;
-  const r2 = await B.runSetup({ userData: ud, arch: 'arm64', wine: r.wine, deps, builds: [build] });
+  assert.ok(B.pyReady(p), 'python + MetaTrader5 package in the bottle');
+  assert.match(fs.readFileSync(path.join(p.pyDir, 'python311._pth'), 'utf8'), /Lib\\site-packages\r\nimport site/);
+  const r2 = await B.runSetup({ userData: ud, arch: 'arm64', wine: r.wine, deps, builds: [build], py });
   assert.equal(r2.ok, true); assert.equal(calls.filter((c) => c[0] === 'dl').length, 0);
 });
 test('runSetup refuses a wine archive whose sha256 does not match', async () => {
@@ -55,4 +70,14 @@ test('runSetup refuses a wine archive whose sha256 does not match', async () => 
   const deps = { download: async (_u, f) => fs.writeFileSync(f, 'tampered'), run: async () => ({ code: 0 }), start: () => {}, progress: () => {}, sleep: async () => {} };
   const r = await B.runSetup({ userData: ud, arch: 'x64', deps, builds: [{ id: 'w', arch: 'x64', url: 'https://e/w.tar.xz', sha256: '0'.repeat(64) }] });
   assert.equal(r.ok, false); assert.match(r.steps.at(-1).t, /sha256/);
+});
+
+test('python bridge: ._pth gets site-packages + import site; bridge command uses Windows paths inside the bottle', () => {
+  assert.equal(B.pthWithSite('python311.zip\r\n.\r\n\r\n# Uncomment to run site.main() automatically\r\n#import site\r\n'),
+    'python311.zip\r\n.\r\n# Uncomment to run site.main() automatically\r\nLib\\site-packages\r\nimport site\r\n');
+  assert.equal(B.pthWithSite(B.pthWithSite('a\r\n#import site')), 'a\r\nLib\\site-packages\r\nimport site\r\n', 'idempotent');
+  const p = B.bottlePaths('/U');
+  assert.deepEqual(B.bridgeArgs(p, { port: 7789, hide: true }), ['C:\\PriceTracker\\python\\python.exe', 'C:\\PriceTracker\\python\\pt_bridge.py', '--port', '7789',
+    '--terminal', 'C:\\Program Files\\MetaTrader 5\\terminal64.exe', '--portable', '--hide', '--log', 'C:\\Program Files\\MetaTrader 5\\logs\\pt_bridge.log']);
+  assert.ok(B.PY_WHEELS.every((w) => /^[0-9a-f]{64}$/.test(w.sha256)) && /^[0-9a-f]{32}$/.test(B.PY_EMBED.md5));
 });

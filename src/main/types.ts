@@ -35,6 +35,8 @@ export interface Mt5Settings {
   wine?: string;
   /** macOS: the app's own Wine bottle (WINEPREFIX) once set up */
   bottle?: string;
+  /** macOS, app's own MT5: link through the Python bridge (mt5/pt_bridge.py) instead of the EA; default on once set up */
+  pyBridge?: boolean;
 }
 /** Sending orders to MT5 (EA ≥ 1.10). Everything is off by default: `enabled` unlocks demo accounts (and needs the rules accepted: `terms` = the
  *  TERMS_VERSION the user accepted, 0 = never), `live` additionally unlocks real-money accounts, `maxExposure` = most lots open at once (0 = no limit). */

@@ -491,6 +491,12 @@ async function launchWithEA(opt: Mt5LaunchOptions = {}): Promise<StepsResult> {
   const steps: Step[] = [], ok = (t: string): void => { steps.push({ ok: true, t }); }, bad = (t: string): void => { steps.push({ ok: false, t }); };
   const a = acct(opt.account) || primary();
   if (!a) { bad('ยังไม่มีบัญชี MT5 ในแอป'); return { ok: false, steps }; }
+  if (pyMode(a)) {
+    RUN.procs = await listProcs(); RUN.at = Date.now();
+    if (RUN.procs.some((x) => /pt_bridge\.py/i.test(x.cmd))) { ok('ตัวเชื่อม MT5 (Python) ทำงานอยู่แล้ว'); return { ok: true, steps }; }
+    if (startBridge(a)) { ok(`กำลังเปิดตัวเชื่อม MT5 (Python) — ไม่ต้องติด EA (พอร์ต ${a.port})…`); return { ok: true, steps }; }
+    bad('เปิดตัวเชื่อม MT5 (Python) ไม่ได้ — ดูแท็บ Log'); return { ok: false, steps };
+  }
   const dir = expertsDirsOf(a)[0];
   if (!dir) { bad('ไม่พบ MT5 ในเครื่อง — ติดตั้ง MT5 แล้วเปิดโปรแกรม 1 ครั้งก่อน'); return { ok: false, steps }; }
   try { fs.writeFileSync(path.join(dir, 'PriceTrackerBridge.mq5'), fs.readFileSync(path.join(ROOT, 'mt5', 'PriceTrackerBridge.mq5'))); ok('คัดลอก EA ลง MT5 แล้ว'); }
@@ -520,6 +526,25 @@ async function launchWithEA(opt: Mt5LaunchOptions = {}): Promise<StepsResult> {
 }
 // ---------------- macOS: the app's own Wine + MT5 (no MetaTrader 5.app needed) — see mt5-bottle.ts ----------------
 let bottleBusy = false;
+const bp = (): bottle.BottlePaths => bottle.bottlePaths(app.getPath('userData'));
+/** This account runs the app's own MT5 through the Python bridge (mt5/pt_bridge.py) instead of the EA. */
+function pyMode(a: Mt5Account): boolean {
+  if (!IS_MAC || settings.mt5.pyBridge === false || !bottle.isFile(settings.mt5.wine)) return false;
+  const p = bp(); return a.mt5Folder === p.installDir && bottle.pyReady(p);
+}
+/** Start the Python bridge for one account: it starts (and hides) the terminal itself and links to the app's port. */
+function startBridge(a: Mt5Account): boolean {
+  const p = bp(), s = autoOf(a.id), wine = settings.mt5.wine as string;
+  try { fs.copyFileSync(path.join(ROOT, 'mt5', 'pt_bridge.py'), p.bridge); } catch (e) { log.warn('mt5', 'คัดลอกตัวเชื่อม Python ไม่ได้: ' + errMsg(e)); return false; }
+  const args = bottle.bridgeArgs(p, { port: a.port, hide: settings.mt5.macDesktop !== false });
+  s.tries.push(Date.now()); s.launching = true; s.launchedByApp = true;
+  log.info('mt5', `เปิดตัวเชื่อม MT5 (Python) "${a.nickname}" (พอร์ต ${a.port})`, { cmd: wine, args });
+  try { const c = spawn(wine, args, { env: { ...process.env, ...bottle.wineEnv(p) }, detached: true, stdio: 'ignore' }); c.on('error', (e) => log.warn('mt5', 'เปิดตัวเชื่อม Python ไม่ได้: ' + e.message)); c.unref(); }
+  catch (e) { log.warn('mt5', 'เปิดตัวเชื่อม Python ไม่ได้: ' + errMsg(e)); return false; }
+  clearTimeout(s.t); s.t = setTimeout(() => { s.launching = false; }, 90000);          // python + terminal under wine: up to ~60 s on first start
+  send('mt5-auto', { state: 'launching' });
+  return true;
+}
 async function downloadTo(url: string, file: string, progress: (got: number, total: number) => void): Promise<void> {
   const r = await enet.fetch(url, { redirect: 'follow' });
   if (!r.ok || !r.body) throw new Error('HTTP ' + r.status);
@@ -553,7 +578,7 @@ handle('mt5-bottle-setup', async () => {
   try {
     const r = await bottle.runSetup({ userData: app.getPath('userData'), arch: process.arch, wine: settings.mt5.wine, deps: bottleDeps });
     if (!r.ok || !r.wine || !r.installDir) return { ok: false, steps: r.steps };
-    settings.mt5.wine = r.wine; settings.mt5.bottle = r.prefix;
+    settings.mt5.wine = r.wine; settings.mt5.bottle = r.prefix; settings.mt5.pyBridge = true;
     // account #1 (or the primary one) now runs the app's own MT5; a fresh MT5 has no EA on a chart yet
     const a = primary() || settings.accounts[0];
     if (a && a.mt5Folder !== r.installDir) {
@@ -563,7 +588,10 @@ handle('mt5-bottle-setup', async () => {
     saveSettings(); sendAccounts();
     if (!a) return { ok: true, steps: r.steps };
     const l = await launchWithEA({ account: a.id, force: true });
-    return { ok: l.ok, steps: [...r.steps, ...l.steps, ...(l.ok ? [{ ok: true, t: 'login บัญชีโบรกเกอร์ในหน้าต่าง MT5 ที่เปิดขึ้นมา (ครั้งแรกครั้งเดียว) — หลังจากนั้นแอปเปิด/ซ่อน MT5 ให้เอง' }] : [])] };
+    const first = !pyMode(settings.accounts.find((x) => x.id === a.id) as Mt5Account)
+      ? 'login บัญชีโบรกเกอร์ในหน้าต่าง MT5 ที่เปิดขึ้นมา (ครั้งแรกครั้งเดียว) — หลังจากนั้นแอปเปิด/ซ่อน MT5 ให้เอง'
+      : 'ถ้ายังไม่เคย login ใน MT5 ตัวนี้: ปิดตัวเลือก "ซ่อน MT5" ใน Settings แล้ว login 1 ครั้ง — หลังจากนั้นแอปเปิด MT5 แบบซ่อนให้เอง';
+    return { ok: l.ok, steps: [...r.steps, ...l.steps, ...(l.ok ? [{ ok: true, t: first }] : [])] };
   } catch (e) { return { ok: false, steps: [{ ok: false, t: 'ติดตั้งไม่สำเร็จ: ' + errMsg(e) }] }; }
   finally { bottleBusy = false; }
 });
@@ -725,6 +753,7 @@ function readyPlan(a: Mt5Account, withEA: boolean): ReadyPlan | null {
 }
 /** Start one account's terminal: minimized (auto-launch) or in front (a new account: the user logs in there). */
 function launchAccount(a: Mt5Account, { withEA, min }: { withEA: boolean; min: boolean }): boolean {
+  if (pyMode(a)) return startBridge(a);
   const s = autoOf(a.id), plan = readyPlan(a, withEA);
   if (!plan) { if (!s.noPlan) { s.noPlan = true; log.warn('mt5', `เปิด MT5 ของ "${a.nickname}" ไม่ได้: หาโปรแกรม MT5 ไม่เจอ`); } return false; }
   const c = mt5Auto.startCmd(plan, process.platform, { withEA, min, desktop: settings.mt5.macDesktop !== false });
@@ -745,7 +774,8 @@ async function mt5AutoCheck(): Promise<void> {
     const run = ACC.runningFor(settings.accounts, RUN.procs, process.platform);
     for (const a of en) {
       const s = autoOf(a.id), connected = isConn(a.id);
-      const d = mt5Auto.decide({ source: settings.source, enabled: settings.mt5.autoLaunch !== false && a.autoLaunch, connected, running: connected || run[a.id] != null,
+      const running = pyMode(a) ? RUN.procs.some((x) => /pt_bridge\.py/i.test(x.cmd)) : run[a.id] != null;
+      const d = mt5Auto.decide({ source: settings.source, enabled: settings.mt5.autoLaunch !== false && a.autoLaunch, connected, running: connected || running,
         launching: s.launching, tries: s.tries, now: Date.now(), sinceStart: Date.now() - AUTO.started, eaSeen: !!a.eaSeen });
       if (d.act !== 'launch') { if (d.why === 'gave-up' && !s.gaveUp) { s.gaveUp = true; log.warn('mt5', `เปิด MT5 "${a.nickname}" อัตโนมัติไม่สำเร็จ 3 ครั้งใน 1 ชม. — หยุดลองแล้ว เปิด MT5 เองได้`); } continue; }
       launchAccount(a, { withEA: d.withEA, min: true });
