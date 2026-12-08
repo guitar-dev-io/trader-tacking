@@ -134,6 +134,18 @@ module.exports = async function tradingScenario({ A, ipcMain, check, sleep }) {
     check('trading: one-click panel folds to a small tab and opens again', !fd.panel && fd.tab && await J(`!!document.querySelector('[data-one-click]')`), fd);
     await setv('[data-one-click] input', '0.01'); await click('[data-act=oc-instant]'); await sleep(150);
     check('trading: ⚡ off at once, no question', await J(`document.querySelector('[data-one-click]').dataset.instant === 'false' && !document.querySelector('[data-oc-warn]')`));
+    // 7c. pending order from the chart: right-click low on the chart → Buy Limit / Sell Stop at that price (lot from the panel)
+    await setv('[data-one-click] input', '0.02'); await sleep(100);
+    const cm = await J(`(() => { const w = document.getElementById('chart-wrap'), r = document.getElementById('chart').getBoundingClientRect();
+      w.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + r.width * 0.6, clientY: r.top + r.height * 0.85 }));
+      const m = document.querySelector('.ctx-menu:not(.hidden)'); if (!m) return null;
+      return { head: (m.querySelector('[data-pend-h]') || {}).textContent || '', opts: [...m.querySelectorAll('[data-pend]')].map((b) => b.dataset.pend) }; })()`);
+    check('trading: right-click low on the chart offers Buy Limit / Sell Stop at that price', !!cm && /ออเดอร์รอ @/.test(cm.head) && /0\.02 lot/.test(cm.head) && cm.opts.join() === 'buy-limit,sell-stop', cm);
+    await click('.ctx-menu [data-pend=buy-limit]'); await sleep(250);
+    m = await modal();
+    check('trading: chart Buy Limit opens the confirmation with one limit order', m && m.state === 'confirm' && m.rows === 1 && /Buy Limit XAUUSD 0\.02 lot @/.test(m.text) && !m.blocked, m);
+    await click('[data-trade-modal] [data-act=cancel]'); await sleep(150);
+    await setv('[data-one-click] input', '0.01'); await sleep(100);
     calls.length = 0;
     // 7. order ticket: the same limits inline, and N=3 ladder → 3 orders in one confirmation
     await setv('[data-f=symbol]', 'XAUUSD'); await setv('[data-f=n]', 21); await sleep(150);

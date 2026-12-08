@@ -6,6 +6,7 @@ import { toast } from '../ui/toast';
 import { ICON } from '../app/icons';
 import { $, S, TC, digits, drawings, esc, fmt, saveDrawings, store, tgt, mk } from '../app/app-core';
 import { addAlert } from '../app/app-data';
+import { tradeReady, chartLot, choicesAt, placePending } from '../ui/trade/chart-pending';
 import { el, yOf } from '../ui/overlay';
 import { chartHooks as hook } from './hooks';
 import type { DPoint, Drawing, TextAlign } from './types';
@@ -279,6 +280,15 @@ export const TXT = (() => {
   // ---- right-click / long-press menu: "บันทึกราคา"
   const menu = mk('div'); menu.className = CTX_MENU + ' hidden';
   function closeMenu(): void { menu.classList.add('hidden'); }
+  // pending orders at the clicked price (src/ui/trade/chart-pending.ts), only while trading is on for the shown account
+  function pendingRows(price: number): string {
+    if (!tradeReady()) return '';
+    const ch = choicesAt(price), lot = chartLot();
+    const head = `<div class="ctx-sep"></div><div class="ctx-h" data-pend-h>ออเดอร์รอ @ ${fmt(ch.price)}${lot ? ` · ${lot} lot` : ''}</div>`;
+    if (!lot) return head + `<div class="ctx-h" style="font-weight:400">ใส่ lot ที่แผง Buy | Sell ก่อน</div>`;
+    if (!ch.list.length) return head + `<div class="ctx-h" style="font-weight:400">${esc(ch.why || '')}</div>`;
+    return head + ch.list.map((o, i) => `<button data-c="pend" data-i="${i}" data-pend="${o.side}-${o.type}"><span style="width:16px;display:inline-block;color:${o.side === 'buy' ? '#2962ff' : 'var(--down)'};font-weight:700">${o.side === 'buy' ? 'B' : 'S'}</span>${o.label} ${lot} lot @ ${fmt(ch.price)}</button>`).join('');
+  }
   function openMenu(cx: number, cy: number, x: number, y: number): void {
     const p = hook.pointAt(x, y, false); if (!p) return;
     const pt = { time: p.time, price: p.price };
@@ -287,6 +297,7 @@ export const TXT = (() => {
       <button data-c="callout">${ic('callout')}เพิ่มโน้ตชี้จุดตรงนี้</button>
       <button data-c="hline">${ic('hline')}เพิ่มเส้นราคา + ข้อความ</button>
       <button data-c="alert">${ic('bell')}ตั้งแจ้งเตือนที่ราคานี้</button>
+      ${pendingRows(p.price)}
       <div class="ctx-sep"></div>
       <button data-c="notes">${ic('sticky-note')}โน้ตของฉัน (${esc(S.symbol)})</button>`;
     document.body.appendChild(menu); menu.classList.remove('hidden');
@@ -303,6 +314,7 @@ export const TXT = (() => {
         edit({ kind: 'label', target: d, x: Math.max(20, $('chart').clientWidth - 380), y });
       } else if (c === 'alert') addAlert(+p.price.toFixed(digits()));
       else if (c === 'notes') NOTES.open();
+      else if (c === 'pend') { const ch = choicesAt(p.price), o = ch.list[Number(b.dataset.i)]; if (o) placePending(o, ch.price); }
     }));
   }
   document.addEventListener('pointerdown', (e) => { if (!menu.classList.contains('hidden') && !menu.contains(tgt(e) as Node)) closeMenu(); }, true);
