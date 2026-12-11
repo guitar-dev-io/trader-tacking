@@ -1,0 +1,25 @@
+- generic [ref=f2e2]:
+  - generic [ref=f2e3]:
+    - heading "ส่งสัญญาณเทรด" [level=1] [ref=f2e4]
+    - generic [ref=f2e5]:
+      - checkbox "โหมดด่วน" [checked] [ref=f2e6]
+      - text: โหมดด่วน
+  - generic [ref=f2e7]:
+    - generic [ref=f2e8]: ยังไม่มีออเดอร์ (ส่งจุดเข้าก่อน เช่น b 47)
+    - button "ออเดอร์ใหม่" [ref=f2e9] [cursor=pointer]
+  - generic [ref=f2e10]:
+    - text: Symbol
+    - textbox "Symbol" [ref=f2e11]:
+      - /placeholder: XAUUSD
+  - textbox "ข้อความสัญญาณ" [ref=f2e12]:
+    - /placeholder: b 47
+  - generic [ref=f2e13]: Enter = ส่ง · Shift+Enter = ขึ้นบรรทัดใหม่
+  - group [ref=f2e14]:
+    - generic "วิธีใช้" [ref=f2e15] [cursor=pointer]
+  - generic [ref=f2e16]:
+    - button "BUY" [ref=f2e17] [cursor=pointer]
+    - button "SELL" [ref=f2e18] [cursor=pointer]
+  - group [ref=f2e19]:
+    - generic "⚙ ตั้งค่า Passcode · Telegram · Discord" [ref=f2e20] [cursor=pointer]:
+      - text: ⚙ ตั้งค่า
+      - generic [ref=f2e21]: Passcode · Telegram · Discord

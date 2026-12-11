@@ -1,0 +1,44 @@
+- generic [ref=f3e2]:
+  - generic [ref=f3e3]:
+    - heading "ส่งสัญญาณเทรด" [level=1] [ref=f3e4]
+    - generic [ref=f3e5]:
+      - checkbox "โหมดด่วน" [ref=f3e6]
+      - text: โหมดด่วน
+  - text: ›
+  - generic [ref=f3e7]:
+    - generic [ref=f3e8]:
+      - text: Symbol
+      - textbox "Symbol" [ref=f3e9]:
+        - /placeholder: XAUUSD
+    - generic [ref=f3e10]:
+      - text: Side
+      - combobox "Side" [ref=f3e11]:
+        - option "BUY" [selected]
+        - option "SELL"
+  - generic [ref=f3e12]:
+    - generic [ref=f3e13]:
+      - text: ราคาเข้า (Entry)
+      - spinbutton "ราคาเข้า (Entry)" [ref=f3e14]
+    - generic [ref=f3e15]:
+      - text: SL
+      - spinbutton "SL" [ref=f3e16]
+  - generic [ref=f3e17]:
+    - text: จุดเติม (ไม่บังคับ คั่นด้วยเว้นวรรค ได้สูงสุด 5 จุด)
+    - textbox "จุดเติม (ไม่บังคับ คั่นด้วยเว้นวรรค ได้สูงสุด 5 จุด)" [ref=f3e18]:
+      - /placeholder: 2340 2330
+  - generic [ref=f3e19]:
+    - text: TP (ไม่บังคับ)
+    - spinbutton "TP (ไม่บังคับ)" [ref=f3e20]
+  - generic [ref=f3e21]:
+    - text: วันที่-เวลา (ไม่บังคับ เว้นว่าง = เวลาตอนส่ง, เวลาไทย)
+    - textbox "วันที่-เวลา (ไม่บังคับ เว้นว่าง = เวลาตอนส่ง, เวลาไทย)" [ref=f3e22]:
+      - /placeholder: dd/mm/yyyy HH:mm
+  - generic [ref=f3e23]:
+    - text: Note (ไม่บังคับ)
+    - textbox "Note (ไม่บังคับ)" [ref=f3e24]
+  - button "ส่งไป Telegram + Discord" [ref=f3e25] [cursor=pointer]
+  - group [ref=f3e26]:
+    - generic "› ⚙ ตั้งค่า Passcode · Telegram · Discord" [ref=f3e27] [cursor=pointer]:
+      - text: › ⚙ ตั้งค่า
+      - generic [ref=f3e28]: Passcode · Telegram · Discord
+    - text: ›

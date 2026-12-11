@@ -1,0 +1,16 @@
+- generic [ref=e2]:
+  - heading "ส่งสัญญาณเทรด" [level=1] [ref=e3]
+  - generic [ref=e4]:
+    - text: ข้อความสัญญาณ
+    - textbox "ข้อความสัญญาณ กด BUY / SELL เพื่อส่ง (หรือพิมพ์ buy/sell ในข้อความแล้วกด Enter)" [ref=e5]:
+      - /placeholder: XAUUSD buy 2350 sl 2340 tp 2370
+    - generic [ref=e6]: กด BUY / SELL เพื่อส่ง (หรือพิมพ์ buy/sell ในข้อความแล้วกด Enter)
+  - generic [ref=e7]:
+    - button "BUY" [ref=e8] [cursor=pointer]
+    - button "SELL" [ref=e9] [cursor=pointer]
+  - status [ref=e10]
+  - group [ref=e11]:
+    - generic "⚙ ตั้งค่า (Passcode / Telegram / Discord)" [ref=e12] [cursor=pointer]
+  - generic [ref=e13]:
+    - checkbox "โหมดด่วน (ช่องเดียว) — เอาออกเพื่อใช้ฟอร์มเต็ม" [checked] [ref=e14]
+    - text: โหมดด่วน (ช่องเดียว) — เอาออกเพื่อใช้ฟอร์มเต็ม

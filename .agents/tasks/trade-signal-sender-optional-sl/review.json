@@ -1,0 +1,8 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    "[blocking, confirmed] Quick-mode Symbol input, ts.symbol persistence and the symbol fallback for pieces were removed without being requested; a bare 'b 47' now sends '🟢 BUY' with no header symbol unless typed each order. Restore the optional Symbol field (empty = no symbol) and update the test at send.test.mjs:174 that asserts the field is ignored.",
+    "[likely, non-blocking] Length cap checks the raw input (1992/4096) but multi-line piece lists expand when templated (e.g. ~330 'tp 60' lines = ~1990 chars in, ~3900 out), so Discord can 400 while Telegram succeeds, contradicting the 'ไม่ได้ส่งอะไร' note. Check the formatted length against the cap or limit the line count."
+  ],
+  "reviewDoc": "/Users/anuwat.t/_private/trader-tacking/.agents/tasks/trade-signal-sender-optional-sl/review.md"
+}

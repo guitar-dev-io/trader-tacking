@@ -1,0 +1,20 @@
+- generic [ref=e2]:
+  - generic [ref=e3]:
+    - heading "ส่งสัญญาณเทรด" [level=1] [ref=e4]
+    - generic [ref=e5]:
+      - checkbox "โหมดด่วน" [checked] [ref=e6]
+      - text: โหมดด่วน
+  - generic [ref=e7]:
+    - generic [ref=e8]: ยังไม่มีออเดอร์ (เช่น b 47 หรือ sl 40 หรือพิมพ์อะไรก็ได้)
+    - button "ออเดอร์ใหม่" [ref=e9] [cursor=pointer]
+  - textbox "ข้อความสัญญาณ" [ref=e10]:
+    - /placeholder: พิมพ์อะไรก็ได้ เช่น b 47, เติม 45, sl 40 หรือข้อความทั่วไป
+  - generic [ref=e11]: พิมพ์แล้วกด ส่ง (หรือ Enter) · Shift+Enter = ขึ้นบรรทัดใหม่
+  - group [ref=e12]:
+    - generic "› วิธีใช้" [ref=e13] [cursor=pointer]
+  - button "ส่ง" [ref=e14] [cursor=pointer]
+  - group [ref=e15]:
+    - generic "› ⚙ ตั้งค่า Passcode · Telegram · Discord" [ref=e16] [cursor=pointer]:
+      - text: › ⚙ ตั้งค่า
+      - generic [ref=e17]: Passcode · Telegram · Discord
+    - text: ›
